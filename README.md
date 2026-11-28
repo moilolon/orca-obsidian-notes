@@ -36,6 +36,20 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 
 ---
 
+## 📦 What it includes
+
+| Part | What it holds |
+|---|---|
+| `orca-plugin.json` | The manifest: the Obsidian panel, the worker, the icon and cover, and the `trusted-worker` access with its own storage |
+| `src/protocol.ts` | The contract between the panel and the worker |
+| `src/panel/` | The panel (`panel.tsx`), the Markdown reading (`markdown.ts`), the texts in English and Spanish (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
+| `src/worker/` | The worker (`worker.ts`): vaults, search, backlinks and file watching, plus path handling, the folder picker and the drawing of Mermaid flowcharts and badges |
+| `assets/` | The icon, the cover and the social preview, and the script that draws them (`draw-images.ps1`) |
+| `.github/` | The `checks.yml` workflow, the labeler, Dependabot and `CODEOWNERS` |
+| `*.test.ts`, `*.test.tsx` | The tests, next to each module |
+
+---
+
 ## 🧭 How it works
 
 - **Two parts.** The panel runs inside Orca, with no access to the disk; the worker runs in
@@ -47,6 +61,17 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   `cache/` folder, a copy of the images it shows and the pictures it draws (up to 200 MB).
 - **Only the added vaults.** The worker refuses any path that leaves one, symbolic links
   included. It makes no network calls: nothing leaves the machine.
+
+---
+
+## ⚙️ Configuration
+
+| Name | What it is |
+|---|---|
+| Orca `>=1.4.246` | The version the plugin needs (`engines.orca` in the manifest) |
+| Access | `trusted-worker`, and `storage:own` for the list of vaults; Orca asks for the approval on install |
+| Vaults | Added in the panel's settings with the folder picker or by pasting the path; no environment variables |
+| Limits | Notes up to 1 MiB, 4000 entries in the tree, 50 search results, 50 backlinks, images up to 10 MiB and a 200 MB image cache |
 
 ---
 
