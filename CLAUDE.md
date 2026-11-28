@@ -77,16 +77,15 @@ job is `checks`, the status the `main` ruleset requires.
 
 ## Git
 
-- **Commits:** English, imperative, sentence case, one line of at most 72 characters with no
-  prefix and no trailing period (`Center the section title in its color band`). A body only
-  when the why is not obvious: a blank line, then lines wrapped at 72. No `Co-Authored-By` or
-  other attribution.
-- **Branches:** `<type>/<short-description>`, lowercase kebab-case, off `main`. Types: `feature`,
-  `bugfix`, `docs`, `refactor`, `chore`.
-- **Pull requests:** title like a commit; body with *What changes*, *Why* and *How to check it*;
+- **Commits:** conventional, `type(scope): description` (the scope is optional), imperative and
+  lowercase, one line of at most 72 characters with no trailing period (`feature(panel): center the section title in its color band`).
+  Types: `feature`, `bugfix`, `hotfix`, `refactor`, `docs`, `style`, `test`, `chore`. A body only when the why is not obvious: a blank line, then lines wrapped at
+  72. No `Co-Authored-By` or other attribution.
+- **Branches:** `<type>/<short-description>`, lowercase kebab-case, off `main`, with the same types.
+- **Pull requests:** title `type: Description`; body with *What changes*, *Why* and *How to check it*;
   assigned to `moilolon` (the labeler workflow does it if missing, and Dependabot's come assigned).
   Merged by squash, with the PR title and body as the commit.
-- **Versions:** a version bump is its own PR (`Bump the version to X.Y.Z`), then an annotated
+- **Versions:** a version bump is its own PR (`chore: bump the version to X.Y.Z`), then an annotated
   tag `vX.Y.Z` on its commit and a GitHub release with the changes. Check that `main` already
   has the new version before tagging: the catalog never accepts a moved tag. The Orca
   Community Plugins catalog lists the tag on its next run, as `moilolon.notes`.
