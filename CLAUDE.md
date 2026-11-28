@@ -77,23 +77,8 @@ job is `checks`, the status the `main` ruleset requires.
 
 ## Git
 
-- **Commits:** conventional, `type(scope): description` (the scope is optional), imperative and
-  lowercase, one line of at most 72 characters with no trailing period (`feature(panel): center the section title in its color band`).
-  Types: `feature`, `bugfix`, `hotfix`, `refactor`, `docs`, `style`, `test`, `chore`. A body only when the why is not obvious: a blank line, then lines wrapped at
-  72. No `Co-Authored-By` or other attribution.
-- **Branches:** `<type>/<short-description>`, lowercase kebab-case, off `main`, with the same types.
-- **Pull requests:** title `type: Description`; body with *What changes*, *Why* and *How to check it*;
-  assigned to `moilolon` (the labeler workflow does it if missing, and Dependabot's come assigned).
-  Merged by squash, with the PR title and body as the commit.
-- **Versions:** a version bump is its own PR (`chore: bump the version to X.Y.Z`), then an annotated
-  tag `vX.Y.Z` on its commit and a GitHub release with the changes. Check that `main` already
-  has the new version before tagging: the catalog never accepts a moved tag. The Orca
-  Community Plugins catalog lists the tag on its next run, as `moilolon.notes`.
-- **In Orca**, the plugin runs from this folder as a development plugin (`orca plugin dev load .`,
-  `local.notes`): Orca reloads it on every file change, so what the main checkout has, its
-  branch and its uncommitted edits, is what runs; nothing needs reinstalling. New access needs a
-  new approval. Do not install `moilolon.notes` next to it: Orca would show two *Obsidian*
-  panels.
+The full workflow (commits, branches and pull requests) is in `.claude/rules/git-workflow.md`.
+
 - **`gh`:** always as `GH_TOKEN=$(gh auth token --user moilolon) gh …`, command by command. gh's
   active account is the work one, which must not act on this repo; do not switch it. `git`
   already uses `moilolon` through the `includeIf` of `C:/Developer/PERSONAL/`.
