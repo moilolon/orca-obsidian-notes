@@ -53,12 +53,11 @@ type(scope): description
 - **Catalog:** the Orca Community Plugins catalog lists each new tag on its next run, as
   `moilolon.notes`, and never accepts a moved tag: every merged `feature` or `bugfix` reaches
   whoever installed the plugin from it.
-- **In Orca**, the plugin runs as a development plugin (`local.notes`) from a clean copy of
-  `main` outside the repository, never from this folder: Orca reloads a development folder on
-  every file change in it, the worktrees under `.claude/worktrees/` included, so agents at work
-  would restart the owner's panel. After a merge, extract `main` into that folder again
-  (`CLAUDE.md`, *Loading the plugin for a live check*): Orca reloads it once. New access needs a
-  new approval. Do not install `moilolon.notes` next to it: Orca would show two *Obsidian*
-  panels.
+- **In Orca**, the plugin runs from this folder as a development plugin (`orca plugin dev load .`,
+  `local.notes`): Orca reloads it on every file change, so what the main checkout has, its branch
+  and its uncommitted edits, is what runs; nothing needs reinstalling. While workers build a
+  phase it runs from a clean copy outside the repository instead, and comes back here when they
+  end (`CLAUDE.md`, *Where the plugin runs from*). New access needs a new approval. Do not
+  install `moilolon.notes` next to it: Orca would show two *Obsidian* panels.
 - **Phases:** a request too large for one pull request is built as `docs/plan.md` says: phases
   written there first, with the owner's yes, then a pull request per phase.

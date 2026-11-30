@@ -43,7 +43,8 @@ corrects this list in its pull request.
   line, breaks a line wherever the file does, and refuses a text over 16 KiB.
 - Orca's tones are four: a color of its own is a picture the worker draws.
 - Loaded as a development folder, the plugin is reloaded on every write inside that folder, the
-  worktrees under `.claude/worktrees/` included.
+  worktrees under `.claude/worktrees/` included, and is refused past 2,000 entries, which
+  several worktrees reach.
 - Loading a plugin that runs code needs the owner's approval, and so does every later change to
   its access list. Unit tests, `plugin check` and `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window and needs it hidden or minimized.
@@ -117,9 +118,16 @@ faults and checks the diff against section 1. *Fixer*: corrects what the reviewe
 check found. A worker that finds a problem outside its task reports it and does not fix it; the
 coordinator opens a new task or asks.
 
+**Where the plugin runs while a plan is built.** Day to day the owner's plugin runs from the
+repository's checkout, to show its changes. Before the first worker is sent, the coordinator
+moves it to a clean copy of `main` outside the repository, so the workers' saves do not restart
+the owner's panel; after each merge it extracts `main` into that copy again; and when the last
+phase is merged and its worktrees are removed, the plugin goes back to the checkout. Each move
+is the owner's to approve.
+
 **Live checks run one at a time.** Unit tests, `check`, `validate` and scenario captures run in
-any worktree with no approval. Loading the plugin into Orca is done for one branch at a time,
-after the review, from a clean copy outside the repository, by the coordinator's verifier task.
+any worktree with no approval. A branch is loaded into Orca one at a time, after the review,
+from that clean copy with the branch extracted into it, by the coordinator's verifier task.
 Every copy has the same id (`local.notes`), so Orca takes them as one development plugin.
 
 **What waits for the owner.**

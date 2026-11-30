@@ -116,19 +116,22 @@ latest release (its Linux package). The job is `checks`, the status the `main` r
   the owner approves it; never pass `--approve` on their behalf. Every worktree holds a copy
   with the same id, and a folder load is keyed `local.notes`, so Orca treats the copies as one
   development plugin: one copy loaded at a time. `orca plugin list --json` shows whether one is.
-- **Loading the plugin for a live check:** never from the repository's checkout. Orca watches
-  the whole development folder, `.claude/worktrees/` included, so a plugin loaded from the
-  checkout reloads, and its worker restarts, every time an agent saves a file in any worktree.
-  Load it from a clean copy of the branch outside the repository instead:
+- **Where the plugin runs from.** Day to day, from the repository's checkout: Orca reloads it
+  on every file change, so the owner sees what the checkout has. Not while workers build a
+  phase (`docs/plan.md`): Orca watches the whole development folder, `.claude/worktrees/`
+  included, so the plugin would reload, and its worker restart, every time an agent saves a file
+  in any worktree, and several worktrees push the folder past the 2,000 entries Orca loads
+  (`plugin_invalid`). For that time, and for a live check of a branch, it runs from a clean copy
+  outside the repository:
     1. `git archive <ref> | tar -x -C <dir>`, with `<dir>` a new, empty folder outside the
        repository (no worktrees, no `.git`, no `cache/`). It needs no `npm install`: the
        plugin has no runtime dependencies.
-    2. `orca plugin dev unload` the copy loaded before, if any, then the owner loads `<dir>`
-       (`orca plugin dev load <dir>`). It is a folder Orca has not seen, so it needs the owner's
-       approval once; never pass `--approve`.
+    2. `orca plugin dev unload` the folder loaded before, then the owner loads `<dir>`
+       (`orca plugin dev load <dir>`). A folder Orca has not approved needs the owner's
+       approval; never pass `--approve`.
   For the next round, extract the new ref into the same `<dir>` (empty it first, but for its
-  `cache/`): Orca reloads it once. The owner's own panel runs the same way, from a clean copy of
-  `main` (see `.claude/rules/git-workflow.md`).
+  `cache/`): Orca reloads it once. When the work ends and its worktrees are removed, unload the
+  copy and the owner loads the checkout again.
 - `node_modules` is shared by every worktree (an Orca shared path): never `npm install` from a
   worktree.
 
