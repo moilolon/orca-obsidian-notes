@@ -23,8 +23,9 @@ start as code: the coordinator first writes it here as phases (section 6) and a 
 5. One plugin, one panel (`notes`) and one worker. The access list is `storage:own`; a phase
    that needs more stops and asks.
 6. Every text the panel shows is in English and Spanish (`src/panel/i18n.ts`).
-7. A version the catalog listed never changes: a version bump is its own pull request, outside
-   every phase.
+7. A version the catalog listed never changes. No phase writes the version: the release app
+   does, from the pull request's title, and a merged `feature` or `bugfix` reaches whoever
+   installed the plugin from the catalog.
 8. Git as `CLAUDE.md` says.
 
 ## 2. What the host allows
@@ -126,10 +127,12 @@ Every copy has the same id (`local.notes`), so Orca takes them as one developmen
 - Approving the plugin in Orca: the access list is shown and nothing is approved on the
   owner's behalf. A phase that needs more than `storage:own` stops.
 - Any change to this file, any GitHub Actions workflow and any repository setting.
-- A version bump, its tag and its release, and anything else outside this repository.
+- Merging a pull request that releases a version (a `feature`, `bugfix` or `hotfix` title): it
+  reaches the catalog. And anything else outside this repository.
 - A spike that answers no: its phase stops and the alternative is proposed.
 
-Everything else is merged by squash once the reviewer approved and every check passes.
+Everything else (a `refactor`, `test`, `docs` or `chore` pull request) is merged by squash once
+the reviewer approved and every check passes.
 
 **On real vaults.** A live run reads the owner's vault and writes nothing to it. Note names,
 paths and contents never reach the repository, a commit, a pull request or a capture attached
