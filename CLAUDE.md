@@ -1,11 +1,14 @@
 # Obsidian Notes for Orca — Project Memory
 
-Orca plugin that shows an Obsidian vault in the sidebar: a components panel (`src/panel/`) and
-its Node worker (`src/worker/`).
+Orca plugin that shows an Obsidian vault in the sidebar: a components panel (`src/panel/`), its
+Node worker (`src/worker/`) and the reading of a note they share (`src/markdown/`).
 
 `README.md` is the cover for visitors, laid out like every moilolon repo: *What this is*, *How
 it works*, *Getting started* and the shared footer, with no folder tree, long code or roadmap.
-The details below are for Claude.
+The details below are for Claude. `docs/plan.md` is the build plan: ground rules, the shape of
+the plugin, how a phase is proven and merged by a coordinator and its workers, spikes and
+phases. Changing it needs the owner's yes, and a large request becomes phases there before any
+code.
 
 ## Structure
 
@@ -14,43 +17,75 @@ The details below are for Claude.
   catalog lists each version tag (`vX.Y.Z`) on its own; a listed version never changes.
 - `src/protocol.ts`: the contract between panel and worker. The panel cannot import Node
   modules: everything it reads from disk it asks the worker for.
-- `src/panel/`: `panel.tsx` (laid out like Orca's own sidebars: a head with back and forward
-  through the views and notes shown, as in a browser, the vault and its actions; a band of segments, as Orca's "Names |
-  Contents", for the tree with its filter, the search and the note; small-capital section
-  heads; the vaults page), `panel.check.ts` (the scenarios of `orca plugin check`), `markdown.ts`
-  (properties, comments, callouts, links, headings and each section's own color, a hue no
-  other section of the note has, drawn as a line under its heading because Orca's tones are
-  only four, tasks, which the panel
-  draws with components because Orca's `Markdown` gives them a bullet, wrapped lines joined
-  because it breaks wherever the file does, README HTML blocks read like the rest of the note
-  with their `align` kept, badge lines, and pieces under 16 KiB) and `i18n.ts` (texts per
-  language and the worker's error codes; a new language is a table with every key of the
-  English one).
-- `src/worker/`: `worker.ts` (reads the vaults, watches them with `fs.watch`, tells the panel
-  with `notes.changed` and answers; imports `markdown.ts` for the backlinks; copies the images
-  to `cache/` of the installed plugin, because Orca's `Image` only shows the plugin's own files,
-  and it does serve those that appear after installing; it writes there only when it must, since
-  in a development folder every write reloads the plugin and a write per view loops; opens the
-  other files a note links to in the system's app, never one that could run code), `vault.ts`
-  (paths inside the vault, ordering, link resolution, the Obsidian URL), `folder-picker.ts`
-  (PowerShell on Windows, `osascript` on macOS, `zenity` on Linux), and the drawings: `mermaid.ts`
-  (flowcharts parsed and laid out in ranks; a wide left-to-right chart goes top to bottom to fit
-  the sidebar; other diagrams stay as code) and `badges.ts` (README badges from their shields.io
-  address, nothing downloaded) make a scene that `raster.ts` draws into a PNG with the system's
-  TrueType fonts read by `font.ts` (color emojis from COLR on Windows).
+- `src/markdown/`: a note's text into what the panel draws. Pure: each module imports only the
+  files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
+  them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
+  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks,
+  wrapped lines joined because Orca's `Markdown` breaks wherever the file does, README HTML
+  blocks read like the rest of the note with their `align` kept), `front-matter.ts` (properties
+  and tags), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
+  below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
+  (fences, inline code, comments), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
+  the folders, and each section's own color, a hue no other section of the note has),
+  `plain.ts` and `paths.ts`.
+- `src/panel/`: laid out like Orca's own sidebars.
+    - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
+      as in a browser, the vault and its actions; a band of segments, as Orca's "Names |
+      Contents", for the tree, the search and the note; then the open view.
+    - `state.ts`: every atom, the persisted ones with their keys (a renamed key loses what the
+      person had), and the helpers every module uses (`text`, `guarded`, `errorText`). It asks
+      the worker nothing.
+    - `actions/`: what the panel does, and the only modules that call `plugin.request`:
+      `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
+      links), `vaults.ts` (the vault list, the tree, the panel's start and its retries),
+      `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker).
+      They import `state.ts` and each other, never a view.
+    - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
+      `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
+      and calls actions; it never awaits.
+    - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
+      the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
+      they share (alignment, image sizes, the bullet column).
+    - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip).
+    - `panel.check.ts` (the scenarios of `orca plugin check`) and `i18n.ts` (texts per language
+      and the worker's error codes; a new language is a table with every key of the English
+      one).
+- `src/worker/`: `worker.ts` holds `activate()`, one handler per request of the protocol, over
+  the modules beside it.
+    - `vault-list.ts` (the vaults the person added, in the plugin's storage, and the guard of
+      what the panel may reach: a known vault, a note inside it after following links),
+      `vault-index.ts` (a vault's tree and files, watched with `fs.watch`; a change tells the
+      panel with `notes.changed`), `notes.ts` (a note's text, the search, the tags, the
+      backlinks), `vault.ts` (paths inside the vault, ordering, link resolution, the Obsidian
+      URL), `open.ts` (opens the other files a note links to in the system's app, never one
+      that could run code), `folder-picker.ts` (PowerShell on Windows, `osascript` on macOS,
+      `zenity` on Linux).
+    - `cache.ts`: copies the images to `cache/` of the installed plugin, because Orca's `Image`
+      only shows the plugin's own files, and it does serve those that appear after installing;
+      it writes there only when it must, since in a development folder every write reloads the
+      plugin and a write per view loops.
+    - The drawings: `mermaid.ts` (flowcharts parsed and laid out in ranks; a wide left-to-right
+      chart goes top to bottom to fit the sidebar; other diagrams stay as code), `badges.ts`
+      (README badges from their shields.io address, nothing downloaded) and `scenes.ts` (the
+      line under a section, a pixel of its color) make a scene that `raster.ts` draws into a
+      PNG with the system's TrueType fonts read by `font.ts` (color emojis from COLR on
+      Windows).
 - The line under a `###` or `####` heading is as long as its text by layout, not by measuring:
   the worker cannot know the font Orca is set to. A `Box` in a `Row` is as wide as the heading
   it holds, and under it a `Box` 3 pixels tall holds an `Image` (`size="full"`, `fit="cover"`,
   `rounded`) of one pixel of the section's color, which fills the width and is clipped to the
-  height. The heading stays Orca's own text, so it can be copied and follows Orca's font.
+  height. The heading stays Orca's own text, so it can be copied and follows Orca's font. A
+  `##` heading has its line too, because Orca's tones are only four.
 - Orca's `Image`, and the images inside its `Markdown`, show only `.png`, `.jpg`/`.jpeg` and
   `.webp` files of the plugin, never SVG, and `Markdown` draws every image the full width,
   whatever its `width`: what needs a size or alignment is a segment the panel draws itself.
 - Orca's `Markdown` opens only `http`, `https` and `mailto` links: a link to a note or a file in
-  it is text that does nothing. So `markdown.ts` turns the paragraphs and lists that have such
-  links into runs, which the panel draws itself: the text as `Text`, each link as a small
-  outline `Button` that opens the note or the file.
-- Each module has its tests next to it (`*.test.ts`, `*.test.tsx`).
+  it is text that does nothing. So `inline.ts` turns the paragraphs and lists that have such
+  links into runs, which the panel draws itself (`segments/runs.tsx`): the text as `Text`, each
+  link as a small outline `Button` that opens the note or the file. Tasks are drawn with
+  components too, because Orca's `Markdown` gives them a bullet.
+- Each module has its tests next to it (`*.test.ts`, `*.test.tsx`); `panel.test.tsx` mounts the
+  whole panel, view by view.
 - `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws, from
   shapes, `icon.png` (the plugin's and the project's icon in Orca), `cover.png` (also the
   plugin's cover) and the GitHub social preview (`social-preview.png`, uploaded by hand in
@@ -61,19 +96,41 @@ The details below are for Claude.
 
 ```bash
 npm install           # only the types (TypeScript and @types/node)
-npm run typecheck     # tsc, emitting nothing
+npm run typecheck     # orca plugin types, then tsc, emitting nothing
 npm test              # orca plugin test .
 npm run check         # orca plugin check: renders each scenario of panel.check.ts
-orca plugin dev watch . --check --shot .orca/shots   # reloads on save and takes shots
+npm run validate      # orca plugin validate: the manifest and its access list
 powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover and preview
 ```
 
-The tests can pass with a blank panel: check each change with `orca plugin shot` or in the
-panel itself.
+All four must exit 0 before a pull request. `.github/workflows/checks.yml` runs the types, the
+tests and `orca plugin check` on every pull request (Dependabot's too) with the Orca CLI of the
+latest release (its Linux package). The job is `checks`, the status the `main` ruleset requires.
 
-`.github/workflows/checks.yml` runs the types, the tests and `orca plugin check` on every pull
-request (Dependabot's too) with the Orca CLI of the latest release (its Linux package). The
-job is `checks`, the status the `main` ruleset requires.
+- **Captures:** the tests can pass with a blank panel, so look at each change.
+  `orca plugin shot . --scenario <name> --json` draws a scenario of `src/panel/panel.check.ts`
+  with the worker on a stand-in host, without loading the plugin, into `.orca/shots/`. It needs
+  Orca's window hidden or minimized and fails otherwise: never bring the window forward or
+  change what the owner sees; report the error. Open the PNG and say what it shows.
+- **Loading the plugin** (`orca plugin dev load`) runs its code with its access list, so only
+  the owner approves it; never pass `--approve` on their behalf. Every worktree holds a copy
+  with the same id, and a folder load is keyed `local.notes`, so Orca treats the copies as one
+  development plugin: one copy loaded at a time. `orca plugin list --json` shows whether one is.
+- **Loading the plugin for a live check:** never from the repository's checkout. Orca watches
+  the whole development folder, `.claude/worktrees/` included, so a plugin loaded from the
+  checkout reloads, and its worker restarts, every time an agent saves a file in any worktree.
+  Load it from a clean copy of the branch outside the repository instead:
+    1. `git archive <ref> | tar -x -C <dir>`, with `<dir>` a new, empty folder outside the
+       repository (no worktrees, no `.git`, no `cache/`). It needs no `npm install`: the
+       plugin has no runtime dependencies.
+    2. `orca plugin dev unload` the copy loaded before, if any, then the owner loads `<dir>`
+       (`orca plugin dev load <dir>`). It is a folder Orca has not seen, so it needs the owner's
+       approval once; never pass `--approve`.
+  For the next round, extract the new ref into the same `<dir>` (empty it first, but for its
+  `cache/`): Orca reloads it once. The owner's own panel runs the same way, from a clean copy of
+  `main` (see `.claude/rules/git-workflow.md`).
+- `node_modules` is shared by every worktree (an Orca shared path): never `npm install` from a
+  worktree.
 
 ## Git
 
