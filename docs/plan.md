@@ -96,9 +96,10 @@ by keeping both. A phase that has to rewrite a shared module (the shell, `state.
 
 ## 4. How a phase is proven and merged
 
-Each phase, or each numbered part of a phase too large for one review, is one pull request.
+The roles, what a phase is and what waits for the owner are in `.claude/rules/orchestration.md`.
+In this repo:
 
-**Done** means all of:
+**Done** means, besides the independent review the rule asks for, all of:
 
 1. `npm run typecheck`, `npm test`, `npm run check` and `npm run validate` pass. The job
    `checks` runs the first three on the pull request; the output of the fourth goes in it.
@@ -107,16 +108,6 @@ Each phase, or each numbered part of a phase too large for one review, is one pu
 3. A real run on a vault, where the phase changes what a note shows or how a vault is read:
    the plugin loaded from a clean copy of the branch (`CLAUDE.md`, *Loading the plugin for a
    live check*), by the owner or with the owner there.
-4. An independent reviewer with a clean context, given the diff and the acceptance criteria but
-   not the implementer's conclusions, approved it.
-
-**Roles.** The coordinator is the session the owner talks to: it keeps this file, sends the
-workers with Orca's `orchestration` skill, reads their results and reports. One worker per task,
-each in its own child worktree, at most four at a time. *Spike*: answers one open question with
-a minimal proof. *Implementer*: a phase or a part of one, with its tests. *Reviewer*: finds
-faults and checks the diff against section 1. *Fixer*: corrects what the reviewer or a failing
-check found. A worker that finds a problem outside its task reports it and does not fix it; the
-coordinator opens a new task or asks.
 
 **Where the plugin runs while a plan is built.** Day to day the owner's plugin runs from the
 repository's checkout, to show its changes. Before the first worker is sent, the coordinator
@@ -130,17 +121,11 @@ any worktree with no approval. A branch is loaded into Orca one at a time, after
 from that clean copy with the branch extracted into it, by the coordinator's verifier task.
 Every copy has the same id (`local.notes`), so Orca takes them as one development plugin.
 
-**What waits for the owner.**
+**What waits for the owner here**, beyond the common rule.
 
 - Approving the plugin in Orca: the access list is shown and nothing is approved on the
   owner's behalf. A phase that needs more than `storage:own` stops.
-- Any change to this file, any GitHub Actions workflow and any repository setting.
-- Merging a pull request that releases a version (a `feature`, `bugfix` or `hotfix` title): it
-  reaches the catalog. And anything else outside this repository.
-- A spike that answers no: its phase stops and the alternative is proposed.
-
-Everything else (a `refactor`, `test`, `docs` or `chore` pull request) is merged by squash once
-the reviewer approved and every check passes.
+- A pull request that releases a version reaches the catalog (rule 7 of section 1).
 
 **On real vaults.** A live run reads the owner's vault and writes nothing to it. Note names,
 paths and contents never reach the repository, a commit, a pull request or a capture attached
