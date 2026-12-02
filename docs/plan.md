@@ -48,6 +48,13 @@ corrects this list in its pull request.
 - Loading a plugin that runs code needs the owner's approval, and so does every later change to
   its access list. Unit tests, `plugin check` and `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window and needs it hidden or minimized.
+- An installed plugin lives in a folder named by the hash of its files, and Orca hashes it again
+  each time a panel mounts: a file the plugin writes there (`cache/`) changes the hash, and Orca
+  then refuses to serve the panel (issue #38). Only a development folder can be written to.
+- An html panel (the `panel` template, an `.html` entry) runs in a frame whose policy allows
+  images from `data:` and `blob:` addresses and inline SVG, with `window.orca` to reach the
+  plugin's worker and storage. `orca plugin check` and `shot --scenario` render only components
+  panels; `shot` takes an html panel live, without `--act`.
 
 ## 3. Shape of the plugin
 
@@ -141,8 +148,9 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
-
-None is open.
+| S1 | Can this plugin's panel be an html panel beside its own worker, with the access it has (`trusted-worker`, `storage:own`)? In it: `orca.plugin.request` reaches the worker, a PNG sent as `data:` shows, an inline SVG shows, and `<script type="module">` loads the plugin's `.js` files by relative path. Does Orca serve a `.ts` file to the frame, stripped of its types? | Phase 2 | The html panel is not possible: the plan stops at phase 1 and we ask Orca for an `Image` that takes `data:`. |
+| S2 | How is an html panel tested and captured with no real vault? Its code mounted in Node against a stand-in DOM (with no runtime dependency), and a `shot` of the live panel with only an invented vault added. | Phase 2 | Phase 2 also writes the stand-in it needs, or a capture is taken by hand on an invented vault and attached. |
+| S3 | Do the `--orca-*` variables the frame gets carry enough of Orca's look (colors in light and dark, font, radii, spacing) for a tree, a segmented band, buttons and a search box that read like Orca's own? | Phase 2 | The panel keeps its own small palette, following only light and dark. |
 
 ### Answered
 
@@ -179,15 +187,135 @@ change to what the plugin does; this file; and the checks and the live-check pro
 **Risks.** A refactor of this size hides a dropped line; the code was moved by line ranges, not
 retyped, and the panel's tests mount every view.
 
-### Next
+### The html panel
 
-No phase is planned. A request too large for one pull request becomes phases here first.
+Orca's `Image` shows only files of the plugin, and an installed plugin cannot write any (section
+2): the pictures the worker makes (section lines, badges, diagrams, copies of the vault's
+images) break the installed panel. An html panel shows them from `data:` addresses and draws
+diagrams as SVG, so nothing is written to the plugin's folder. Phase 1 stops the breakage now;
+phases 2 to 5 build the html panel on the branch `feature/html-panel`, each phase a pull request
+into that branch, and phase 5 takes it to `main` in one release. Until then `main` keeps the
+components panel, so a `bugfix` can still be released from it.
+
+### Phase 1. Installed copies write nothing
+
+**Scope.** In an installed copy (its folder named by a 64-digit hash) `cache.ts` writes nothing.
+The section lines come from one-pixel PNGs drawn ahead into `assets/rules/` for the first 24
+colors of each theme; past those, a section has no line. A vault image shows its name as a
+button that opens it in the system's app; badges show as Orca's `Badge`; a diagram shows as
+code. A development folder keeps drawing as today. Closes issue #38. Title `bugfix:`.
+
+**Out.** Any new kind of picture. The html panel.
+
+**Files.** `src/worker/cache.ts`, `src/worker/worker.ts`, `src/panel/segments/{image,heading}.tsx`,
+`assets/rules/*.png`, the script that draws them, `CLAUDE.md`.
+
+**Contract.** `cache.ts` stays the only writer of `cache/`, and never writes in an installed copy.
+
+**Accepted when.**
+- A test fails when `cache.ts` writes in a folder named by a hash.
+- Installed from a folder (`orca plugin install`), the panel mounts again after switching tabs,
+  with section lines on a note with headings.
+- The four checks pass.
+
+**Spikes.** None.
+
+**Risks.** Only the owner can check the installed copy: installing needs approval.
+
+### Phase 2. The html shell
+
+**Scope.** The panel becomes an html page (`src/frame/index.html`, its scripts beside it) with
+the head (back and forward, the vault and its actions), the band of views and the tree view,
+asking the worker through `orca.plugin.request` as today. The components panel stays in
+`src/panel/` until phase 5; on the branch the manifest points at the new entry.
+
+**Out.** The reading view, the search and every picture.
+
+**Files.** `src/frame/*` (new), `orca-plugin.json`, `src/protocol.ts` (if the frame needs a
+request the panel did not), `CLAUDE.md`, this file.
+
+**Contract.** The frame reaches the disk only through the requests of `src/protocol.ts`.
+
+**Accepted when.** The four checks pass; the frame's tests pass under S2's stand-in; a capture
+of the tree on an invented vault, in light and dark.
+
+**Spikes.** S1, S2, S3.
+
+**Risks.** Without a bundler, the frame's code is plain `.js` checked by `tsc` (`checkJs`), unless
+S1 finds Orca strips `.ts` for frames.
+
+### Phase 3. Reading a note
+
+**Scope.** The reading view in html: the note's head, each kind of segment as html (headings with
+their section's color in CSS, callouts, tasks, tables, lists, code, links to notes and files as
+buttons), backlinks, and Markdown turned into html by the plugin's own code, with no dependency.
+
+**Out.** Pictures; the search.
+
+**Files.** `src/frame/reading/*` (new), `src/markdown/` (additions only: html from inline runs and
+blocks), this file.
+
+**Contract.** `noteSegments` stays the one way a note becomes segments.
+
+**Accepted when.** The four checks pass; captures of the scenarios' notes in light and dark; a
+live run on the owner's vault.
+
+**Spikes.** None.
+
+**Risks.** Markdown to html by hand is the largest piece; tables, nested lists and escaping need
+tests from invented notes.
+
+### Phase 4. Pictures without files
+
+**Scope.** Vault images sent by the worker as bytes and shown as `data:` images, with their size
+and alignment; Mermaid flowcharts drawn as SVG in Orca's colors; README badges drawn as SVG
+from their address; nothing written to `cache/`.
+
+**Out.** Diagrams other than flowcharts, which stay as code.
+
+**Files.** `src/frame/pictures/*` (new), `src/worker/{mermaid,badges}.ts`, a request for image
+bytes (`src/protocol.ts`, `src/worker/worker.ts`), this file.
+
+**Contract.** The worker sends at most 10 MiB per image, the limit it has today.
+
+**Accepted when.** The four checks pass; captures of an image, a badge row and a flowchart in
+light and dark; a live run.
+
+**Spikes.** None.
+
+**Risks.** SVG text uses the frame's fonts, so a diagram's boxes are measured in the frame,
+not in the worker.
+
+### Phase 5. Search, and the switch
+
+**Scope.** The search view (names, contents, tags) in html; the components panel, `cache.ts`,
+`raster.ts`, `font.ts` and `scenes.ts` removed; ground rule 2 and section 2 updated;
+`feature/html-panel` merged into `main` as one `feature` release.
+
+**Out.** New features.
+
+**Files.** `src/frame/search/*` (new), removal of `src/panel/` and of the worker's drawing files,
+`orca-plugin.json`, `CLAUDE.md`, `README.md`, this file. A shared rewrite: no phase runs beside it.
+
+**Accepted when.** The four checks pass; captures of every view; installed from a folder, the
+panel shows every picture after remounting; a live run.
+
+**Spikes.** None.
+
+**Risks.** A person's persisted keys (`state.ts`) must carry over to the frame's storage, or
+they lose their vault list and recent notes.
 
 ## 7. Task graph
 
 ```mermaid
 graph TD
-  PLAN[Plan approved] --> P0[0 Modules]
+  PLAN[Plan approved] --> P1[1 Installed copies write nothing]
+  PLAN --> S[S1 S2 S3]
+  S --> P2[2 Html shell]
+  P2 --> P3[3 Reading]
+  P2 --> P4[4 Pictures]
+  P3 --> P5[5 Search and switch]
+  P4 --> P5
 ```
 
 Every phase node stands for the same chain: implementer, reviewer, fixer until the reviewer
@@ -195,7 +323,10 @@ approves, live check, merge, report.
 
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
-| Now | 0 | the panel read on a real vault |
+| 1 | phase 1; spikes S1, S2, S3 | the installed copy checked; the release of phase 1 |
+| 2 | phase 2 | its capture |
+| 3 | phases 3 and 4 | a live run of each |
+| 4 | phase 5 | the live run, installed from a folder, and the release |
 
 At the end of each phase the owner gets: what went in, the proof (check output and capture),
 what was not verified, the problems found and what comes next.
