@@ -60,10 +60,13 @@ code.
       URL), `open.ts` (opens the other files a note links to in the system's app, never one
       that could run code), `folder-picker.ts` (PowerShell on Windows, `osascript` on macOS,
       `zenity` on Linux).
-    - `cache.ts`: copies the images to `cache/` of the installed plugin, because Orca's `Image`
-      only shows the plugin's own files, and it does serve those that appear after installing;
-      it writes there only when it must, since in a development folder every write reloads the
-      plugin and a write per view loops.
+    - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
+      `Image` only shows the plugin's own files; it writes there only when it must, since every
+      write reloads the plugin and a write per view loops. An installed copy (its folder named
+      by a 64-digit hash) writes nothing: Orca checks it against its hash each time the panel
+      mounts and refuses the panel once a file was added. There the section lines come from
+      `assets/sections/` (drawn by `node assets/draw-sections.mjs`, from `sections-ahead.ts`; a
+      test fails when they are stale), and images, badges and diagrams show as text.
     - The drawings: `mermaid.ts` (flowcharts parsed and laid out in ranks; a wide left-to-right
       chart goes top to bottom to fit the sidebar; other diagrams stay as code), `badges.ts`
       (README badges from their shields.io address, nothing downloaded) and `scenes.ts` (the
@@ -110,6 +113,7 @@ npm test              # orca plugin test .
 npm run check         # orca plugin check: renders each scenario of panel.check.ts
 npm run validate      # orca plugin validate: the manifest and its access list
 powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover and preview
+node assets/draw-sections.mjs                        # redraws the section lines shipped in assets/sections/
 ```
 
 All four must exit 0 before a pull request. `.github/workflows/checks.yml` runs the types, the

@@ -58,8 +58,10 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   `src/protocol.ts`.
 - **No build step.** Orca loads the `.ts` and `.tsx` files as they are; `node_modules` only
   brings the development types.
-- **Read-only.** It never writes to a vault. It keeps the list of vaults and, in the plugin's
-  `cache/` folder, a copy of the images it shows and the pictures it draws (up to 200 MB).
+- **Read-only.** It never writes to a vault. It keeps the list of vaults and, when it runs
+  from a development folder, a copy of the images it shows and the pictures it draws in its
+  `cache/` folder (up to 200 MB). Installed, it writes nothing: images, badges and diagrams
+  show as text until Orca can show pictures a plugin makes.
 - **Only the added vaults.** The worker refuses any path that leaves one, symbolic links
   included. It makes no network calls: nothing leaves the machine.
 

@@ -14,7 +14,8 @@ start as code: the coordinator first writes it here as phases (section 6) and a 
    and no runtime npm dependencies: the fonts, the rasteriser and the diagrams are the plugin's
    own.
 2. The plugin reads the vaults the person added and writes nothing to them. Its only writes are
-   the vault list, in the plugin's own storage, and the pictures of its own `cache/` folder.
+   the vault list, in the plugin's own storage, and, in a development folder only, the
+   pictures of its own `cache/` folder: an installed copy writes nothing there.
 3. Nothing leaves the machine and nothing is downloaded: a README badge is drawn from its
    address, never fetched.
 4. The repository is public and holds nothing of any vault it is used on: no note names, paths
@@ -92,7 +93,7 @@ by keeping both. A phase that has to rewrite a shared module (the shell, `state.
 | `src/panel/views/`, `segments/` | Draw from atoms and call actions; a render never awaits. A segment's drawer takes its segment and nothing else of the note. |
 | `src/worker/vault-list.ts` | The only reader of the vault list, and the guard of what the panel may reach: a known vault, a note inside it after following links. |
 | `src/worker/vault-index.ts` | A vault's tree and files, kept while a watcher says when the disk changes; without a watcher, read on every request. |
-| `src/worker/cache.ts` | The only writer of `cache/`: it writes only when it must, since in a development folder every write reloads the plugin. |
+| `src/worker/cache.ts` | The only writer of `cache/`: it writes only when it must, since in a development folder every write reloads the plugin, and never in an installed copy, which Orca checks against its hash. |
 
 ## 4. How a phase is proven and merged
 
