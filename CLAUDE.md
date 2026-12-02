@@ -94,10 +94,7 @@ code.
   it works*, *Getting started*) and fails if the output names a local path; TypeDoc
   (`typedoc.json`, intro in `reference.md`) writes the reference to `out/reference/`. It has its
   own `package.json` because TypeDoc supports TypeScript up to 6 and the plugin uses 7. The
-  workflow builds it; nobody needs to build it by hand. In a development folder Orca skips
-  `node_modules`, `.git` and `.orca` when it counts the 2,000 entries, so `site/node_modules`
-  costs nothing there; `site/out/` (about 300 entries) does count, and writing it reloads the
-  plugin.
+  workflow builds it.
 - `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws, from
   shapes, `icon.png` (the plugin's and the project's icon in Orca), `cover.png` (also the
   plugin's cover) and the GitHub social preview (`social-preview.png`, uploaded by hand in
