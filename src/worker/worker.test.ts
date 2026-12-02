@@ -1,9 +1,13 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as main from './worker'
+
+/** The plugin's own folder, which the worker must never write to. */
+const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
 function makeVault(): string {
   const root = mkdtempSync(join(tmpdir(), 'obsidian-notes-'))
@@ -121,25 +125,25 @@ test('tells the panels when a note changes on disk, and lists the new one', asyn
   }
 })
 
-test('copies a vault image into the plugin cache, once, and names it for the panel', async () => {
+test('sends a vault image as a data address, and nothing for a missing, unshown or too large one', async () => {
   const root = makeVault()
-  const copied: string[] = []
   try {
     mkdirSync(join(root, 'Adjuntos'))
     writeFileSync(join(root, 'Adjuntos', 'pic.png'), 'png bytes')
+    writeFileSync(join(root, 'Adjuntos', 'anim.gif'), 'gif bytes')
+    writeFileSync(join(root, 'Adjuntos', 'huge.jpg'), Buffer.alloc(2 * 1024 * 1024 + 1))
+    const before = readdirSync(PLUGIN_ROOT).sort()
     const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
     const first = await worker.request('notes.image', { vault: root, target: 'pic.png' })
-    assert.ok(first.src && /^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
-    assert.equal(readFileSync(copied[0], 'utf8'), 'png bytes')
-    // Asking again writes nothing: in a development folder any write reloads the plugin.
-    const before = statSync(copied[0]).mtimeMs
+    assert.equal(first.src, `data:image/png;base64,${Buffer.from('png bytes').toString('base64')}`)
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'Adjuntos/pic.png' }), first)
-    assert.equal(statSync(copied[0]).mtimeMs, before)
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'missing.png' }), { src: null })
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'anim.gif' }), { src: null })
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'huge.jpg' }), { src: null })
+    // Nothing written to the plugin's folder: an installed copy is checked against its hash.
+    assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
     await worker.deactivate()
   } finally {
-    for (const file of copied) rmSync(file, { force: true })
     rmSync(root, { recursive: true, force: true })
   }
 })
@@ -160,28 +164,28 @@ test('finds the files a note links to, and opens none that is missing or could r
   }
 })
 
-test('draws a flowchart and a row of badges as PNG files in the plugin cache, once, and nothing for another diagram', async () => {
+test('draws a flowchart, a row of badges and section lines as PNG data addresses, and nothing for another diagram', async () => {
+  const before = readdirSync(PLUGIN_ROOT).sort()
   const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
-  const copied: string[] = []
   try {
+    const png = (src: string | null): boolean => src !== null && Buffer.from(src.slice('data:image/png;base64,'.length), 'base64').toString('latin1', 1, 4) === 'PNG'
+    const rules = await worker.request('notes.rules', { colors: ['#3366cc', 'red'] })
+    assert.ok(png(rules.srcs[0]), String(rules.srcs[0]).slice(0, 40))
+    assert.equal(rules.srcs[1], null)
+    assert.ok(png((await worker.request('notes.swatches', { colors: ['#3366cc'] })).srcs[0]))
     const code = 'flowchart TD\nA --> B'
     const first = await worker.request('notes.diagram', { code, scheme: 'dark' })
-    // With no system font there is nothing to draw with: the panel shows the code.
-    if (first.src === null) return
-    assert.ok(/^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    assert.ok(first.width > 0)
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
-    assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
-    const before = statSync(copied[0]).mtimeMs
-    assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
-    assert.equal(statSync(copied[0]).mtimeMs, before)
     assert.deepEqual(await worker.request('notes.diagram', { code: 'pie\n"a": 1', scheme: 'dark' }), { src: null, width: 0 })
+    // With no system font there is nothing to draw text with: the panel shows the code.
+    if (first.src === null) return
+    assert.ok(png(first.src))
+    assert.ok(first.width > 0)
+    assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
     const badges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
-    assert.ok(badges.src && /^cache\/[0-9a-f]{24}\.png$/.test(badges.src), String(badges.src))
-    copied.push(join(main.CACHE_DIR, badges.src.slice('cache/'.length)))
-    await worker.deactivate()
+    assert.ok(png(badges.src))
   } finally {
-    for (const file of copied) rmSync(file, { force: true })
+    await worker.deactivate()
+    assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
   }
 })
 

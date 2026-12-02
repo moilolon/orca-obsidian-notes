@@ -55,7 +55,7 @@ export const tagOrder = atom('tagOrder', 'used' as 'used' | 'az', { persist: 'pl
 export const vaultTags = atom<{ tag: string; count: number }[] | null>(null)
 /** The notes linking to the open one; null while they are being looked for. */
 export const backlinks = atom<NoteFile[] | null>(null)
-/** Each image target of the vault as a plugin file (`cache/…`), or null when it cannot be shown. */
+/** Each image target of the vault as a `data:` address, or null when it cannot be shown. */
 export const imageSources = atom<Record<string, string | null>>({})
 /** A drawing the worker made (a diagram, a row of badges): its PNG in the plugin and its width in CSS pixels. */
 export type Drawing = { src: string; width: number }
