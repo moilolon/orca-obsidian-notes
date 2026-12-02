@@ -1,13 +1,17 @@
 /**
  * The plugin's `cache/` folder: the vault's images copied there and the drawings written there.
  *
- * Orca's Image shows only files of the plugin.
+ * Orca's Image shows only files of the plugin. An installed copy writes nothing: Orca checks
+ * its folder against its hash each time the panel mounts, and refuses the panel once a file
+ * was added. There the section lines come drawn ahead (`assets/sections/`), and the rest shows
+ * as text.
  *
  * @module
  */
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, realpath, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises'
-import { extname, join, resolve } from 'node:path'
+import { basename, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { systemFonts } from './font'
 import { renderPng, type Scene } from './raster'
@@ -32,11 +36,30 @@ const CACHE_FOLDER = 'cache'
 const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const CACHE_DIR = join(PLUGIN_ROOT, CACHE_FOLDER)
 
+/** An installed copy: Orca names its folder by the 64-digit hash of its files. */
+export function isInstalledCopy(root: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(basename(root.replace(/[\\/]+$/, '')))
+}
+const INSTALLED = isInstalledCopy(PLUGIN_ROOT)
+
+/** The section drawings shipped with the plugin, by kind and color. */
+export const SECTIONS_FOLDER = 'assets/sections'
+
+/**
+ * A section line or swatch drawn ahead into `assets/sections/`, or null when that color was
+ * not: `assets/draw-sections.mjs` draws the first section colors of each theme.
+ */
+export function predrawn(kind: 'rule' | 'swatch', color: string): string | null {
+  const file = `${SECTIONS_FOLDER}/${kind}-${color.slice(1).toLowerCase()}.png`
+  return existsSync(join(PLUGIN_ROOT, file)) ? file : null
+}
+
 /**
  * The vault image as a file of the plugin: `cache/<hash>.<ext>`, named by the file and its
  * version, so an unchanged image is copied once and a changed one gets a new name.
  */
 export async function cachedImage(root: string, key: string): Promise<string | null> {
+  if (INSTALLED) return null
   const file = resolve(root, key)
   let real: string
   try {
@@ -75,6 +98,7 @@ const DRAWING_VERSION = 1
  * written once, so seeing it again writes nothing. `width` is its size in CSS pixels.
  */
 export async function cachedScene(scene: Scene): Promise<{ src: string | null; width: number }> {
+  if (INSTALLED) return { src: null, width: scene.width }
   const fonts = systemFonts()
   // Shapes alone need no font; text with no font to draw it is not worth a picture.
   if (!fonts && scene.shapes.some((shape) => shape.kind === 'text')) return { src: null, width: scene.width }

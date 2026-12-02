@@ -11,7 +11,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { badgeOf, badgesScene } from './badges'
-import { cachedImage, cachedScene } from './cache'
+import { cachedImage, cachedScene, predrawn } from './cache'
 import { pickFolder } from './folder-picker'
 import { flowchartScene } from './mermaid'
 import { backlinks, forgetLinks, readNote, searchVault, vaultTags } from './notes'
@@ -98,11 +98,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('notes.badges', async ({ items, centre }) => cachedScene(badgesScene(items.map((item) => badgeOf(item.alt, item.url)), measure, centre === true)))
 
   orca.panels.handle('notes.rules', async ({ colors }) => ({
-    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? (await cachedScene(ruleScene(color.toLowerCase()))).src : null)))
+    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? predrawn('rule', color) ?? (await cachedScene(ruleScene(color.toLowerCase()))).src : null)))
   }))
 
   orca.panels.handle('notes.swatches', async ({ colors }) => ({
-    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? (await cachedScene(swatchScene(color.toLowerCase()))).src : null)))
+    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? predrawn('swatch', color) ?? (await cachedScene(swatchScene(color.toLowerCase()))).src : null)))
   }))
 
   orca.panels.handle('notes.resolveFiles', async ({ vault, targets }) => {
