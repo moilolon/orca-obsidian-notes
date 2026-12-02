@@ -1,5 +1,10 @@
-// The images of a note: on a line of their own, inside its text, and a README's badges.
-// No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * The images of a note: on a line of their own, inside its text, and a README's badges.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import { fenceAfter, mapOutsideCode } from './code'
 import { HTML_IMAGE, INLINE_WRAPPER, htmlAttribute } from './html'
 import { isImageName, joinNotePath, safeDecode } from './paths'

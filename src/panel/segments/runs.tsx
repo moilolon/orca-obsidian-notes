@@ -1,3 +1,8 @@
+/**
+ * A segment of runs: text with its links to notes and files as buttons.
+ *
+ * @module
+ */
 import { Box, Button, Code, Link, read, Row, Stack, Text } from 'orca'
 import type { Inline, Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'

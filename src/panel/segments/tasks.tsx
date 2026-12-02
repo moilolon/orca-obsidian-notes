@@ -1,3 +1,8 @@
+/**
+ * A segment of tasks, each with its box.
+ *
+ * @module
+ */
 import { Box, Markdown, Stack, Text } from 'orca'
 import type { Segment, TaskStatus } from '../../markdown/types'
 import { TASK_BOX_WIDTH } from './layout'

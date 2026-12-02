@@ -1,5 +1,11 @@
-// What the panel knows: its atoms, the ones kept from one session to the next included, and the
-// few helpers every module of the panel uses. It asks the worker nothing: src/panel/actions/ does.
+/**
+ * What the panel knows: its atoms and the few helpers every module of the panel uses.
+ *
+ * The atoms kept from one session to the next are here too. It asks the worker nothing:
+ * src/panel/actions/ does.
+ *
+ * @module
+ */
 import { atom, env, set, type TreeItem } from 'orca'
 import type { NoteLink, Property, Segment } from '../markdown/types'
 import type { NoteFile } from '../protocol'

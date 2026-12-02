@@ -1,5 +1,11 @@
-// The panel's texts in each language Orca can show it in. English is the fallback: a locale
-// whose language has no table here reads English. No imports, so the panel and tests load it.
+/**
+ * The panel's texts in each language Orca can show it in.
+ *
+ * English is the fallback: a locale whose language has no table here reads English. No imports, so
+ * the panel and tests load it.
+ *
+ * @module
+ */
 
 const en = {
   history: 'History',

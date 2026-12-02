@@ -1,4 +1,10 @@
-// Long Markdown cut into pieces that fit Orca's limit on a text. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * Long Markdown cut into pieces that fit Orca's limit on a text.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import { fenceAfter } from './code'
 
 /** Where the Markdown is split when it can be: at the next blank line past this many characters. */

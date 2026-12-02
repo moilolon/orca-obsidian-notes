@@ -1,4 +1,10 @@
-// A note's body as the segments the panel draws, in order. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * A note's body as the segments the panel draws, in order.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
 import { fenceAfter, mapOutsideCode, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'

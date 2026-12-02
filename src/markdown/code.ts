@@ -1,5 +1,10 @@
-// Code fences, inline code and Obsidian comments: where a note's text is not prose.
-// No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * Code fences, inline code and Obsidian comments: where a note's text is not prose.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 

@@ -1,4 +1,8 @@
-// Opening a note, and following what it links to.
+/**
+ * Opening a note, and following what it links to.
+ *
+ * @module
+ */
 import { plugin, read, set } from 'orca'
 import { frontMatterProperties } from '../../markdown/front-matter'
 import { fileLinks, noteLinks } from '../../markdown/links'

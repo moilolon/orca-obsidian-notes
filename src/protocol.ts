@@ -1,4 +1,10 @@
-// The panel <-> worker contract, declared once: src/panel/panel.tsx and src/worker/worker.ts both read it.
+/**
+ * The contract between the panel and the worker, declared once.
+ *
+ * src/panel/ and src/worker/worker.ts both read it.
+ *
+ * @module
+ */
 import type { TreeItem } from 'orca'
 
 export type NoteFile = {

@@ -1,5 +1,11 @@
-// Lays a Mermaid flowchart out as a scene the worker draws into a PNG: Orca has no Mermaid, and
-// its Image shows only PNG, JPEG and WebP files of the plugin. Other Mermaid diagrams return null.
+/**
+ * Lays a Mermaid flowchart out as a scene the worker draws into a PNG.
+ *
+ * Orca has no Mermaid, and its Image shows only PNG, JPEG and WebP files of the plugin. Other
+ * Mermaid diagrams return null.
+ *
+ * @module
+ */
 import type { Point } from './font'
 import type { PathCommand, Scene, Shape } from './raster'
 

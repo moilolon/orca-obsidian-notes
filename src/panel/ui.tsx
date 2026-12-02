@@ -1,4 +1,8 @@
-// The blocks more than one view draws.
+/**
+ * The blocks more than one view draws.
+ *
+ * @module
+ */
 import { Box, Button, env, Text } from 'orca'
 import { searchTag } from './actions/search'
 import { guarded, text } from './state'

@@ -1,4 +1,8 @@
-// What is read out of the notes of a vault: a note's text, the search, the tags and the backlinks.
+/**
+ * What is read out of the notes of a vault: a note's text, the search, the tags and the backlinks.
+ *
+ * @module
+ */
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { noteTags } from '../markdown/front-matter'

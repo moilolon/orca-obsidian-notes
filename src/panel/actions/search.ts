@@ -1,4 +1,8 @@
-// The search and the vault's tags.
+/**
+ * The search and the vault's tags.
+ *
+ * @module
+ */
 import { plugin, read, set } from 'orca'
 import { foldedGroups, guarded, query, results, resultsTruncated, vault, vaultTags } from '../state'
 import { showView } from './navigation'

@@ -1,5 +1,10 @@
-// What a note is read into: the segments the panel draws, and the pieces they are made of.
-// No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * What a note is read into: the segments the panel draws, and the pieces they are made of.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 
 export type CalloutTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
 

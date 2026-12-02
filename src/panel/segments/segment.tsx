@@ -1,5 +1,10 @@
-// One segment of a note, drawn by the module of its kind: a new kind of segment is a new file
-// beside this one and a line here.
+/**
+ * One segment of a note, drawn by the module of its kind.
+ *
+ * A new kind of segment is a new file beside this one and a line here.
+ *
+ * @module
+ */
 import { Callout, Markdown } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { BadgesView } from './badges'

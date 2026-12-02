@@ -1,3 +1,8 @@
+/**
+ * A segment drawn by Orca's Markdown viewer.
+ *
+ * @module
+ */
 import { Markdown, read } from 'orca'
 import { mapImages } from '../../markdown/images'
 import type { Segment } from '../../markdown/types'

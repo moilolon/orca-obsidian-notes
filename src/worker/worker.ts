@@ -1,7 +1,12 @@
-// The worker answers the panel: each request of src/protocol.ts is handled here, with what the
-// modules beside it read. It writes nothing to a vault: the only writes are the vault list, in
-// the plugin's own storage, and the pictures of its `cache/` folder. Every disk read is
-// asynchronous, so a long search never holds up the panel's other requests.
+/**
+ * The worker answers the panel: each request of src/protocol.ts has its handler here.
+ *
+ * The handlers use what the modules beside it read. It writes nothing to a vault: the only writes
+ * are the vault list, in the plugin's own storage, and the pictures of its `cache/` folder. Every
+ * disk read is asynchronous, so a long search never holds up the panel's other requests.
+ *
+ * @module
+ */
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'

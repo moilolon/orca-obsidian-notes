@@ -1,6 +1,11 @@
-// README badges (`[![Obsidian](https://img.shields.io/badge/Obsidian-7C3AED?style=for-the-badge)](…)`)
-// laid out as a scene the worker draws into a PNG, with nothing downloaded: a shields.io address
-// carries their text and colors, and Orca shows no web image.
+/**
+ * README badges laid out as a scene the worker draws into a PNG, with nothing downloaded.
+ *
+ * A badge such as `[![Obsidian](https://img.shields.io/badge/Obsidian-7C3AED?style=for-the-badge)](…)`
+ * carries its text and colors in its shields.io address, and Orca shows no web image.
+ *
+ * @module
+ */
 import type { Scene, Shape } from './raster'
 
 export type Badge = { label: string; message: string; color: string; labelColor: string; large: boolean }

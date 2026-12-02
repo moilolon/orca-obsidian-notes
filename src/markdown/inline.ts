@@ -1,5 +1,10 @@
-// A line of text as runs the panel draws itself, so its links to notes and files can be pressed.
-// No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * A line of text as runs the panel draws itself, so its links to notes and files can be pressed.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import { HTML_TAG } from './html'
 import { markdownFileAddress, markdownNoteAddress } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'

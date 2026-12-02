@@ -1,4 +1,10 @@
-// Markdown as plain text, its marks dropped: a heading's text, a search hit. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * Markdown as plain text, its marks dropped: a heading's text, a search hit.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 
 /** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets. */
 const INLINE_MARKS = /\*\*|__|\*|`|\[|\]\([^)]*\)|\]/g
