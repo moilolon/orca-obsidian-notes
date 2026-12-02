@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, realpath, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises'
-import { basename, extname, join, resolve } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { systemFonts } from './font'
 import { renderPng, type Scene } from './raster'
@@ -36,9 +36,12 @@ const CACHE_FOLDER = 'cache'
 const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const CACHE_DIR = join(PLUGIN_ROOT, CACHE_FOLDER)
 
-/** An installed copy: Orca names its folder by the 64-digit hash of its files. */
+/**
+ * An installed copy: Orca names its folder by the 64-digit hash of its files. Split by both
+ * separators: `basename` only knows the system's, and a Windows path would not split on Linux.
+ */
 export function isInstalledCopy(root: string): boolean {
-  return /^[0-9a-f]{64}$/i.test(basename(root.replace(/[\\/]+$/, '')))
+  return /^[0-9a-f]{64}$/i.test(root.split(/[\\/]+/).filter(Boolean).pop() ?? '')
 }
 const INSTALLED = isInstalledCopy(PLUGIN_ROOT)
 
