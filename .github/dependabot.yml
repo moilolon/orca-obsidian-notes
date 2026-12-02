@@ -29,6 +29,25 @@ updates:
             update-types:
                 - "version-update:semver-major"
 
+    # The web page's tooling (TypeDoc and the TypeScript it supports), apart from the plugin's
+    - package-ecosystem: "npm"
+      directory: "/site"
+      assignees:
+          - "moilolon"
+      schedule:
+          interval: "weekly"
+          day: "monday"
+      open-pull-requests-limit: 5
+      versioning-strategy: "increase"
+      commit-message:
+          prefix: "chore"
+          include: "scope"
+      groups:
+          site-minor-and-patch:
+              update-types:
+                  - "minor"
+                  - "patch"
+
     - package-ecosystem: "github-actions"
       directory: "/"
       assignees:
