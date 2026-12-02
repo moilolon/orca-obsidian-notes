@@ -1,5 +1,10 @@
-// The operating system's folder dialog, for the worker: Orca gives plugins no folder picker.
-// Resolves to the chosen folder, or null when the person cancels.
+/**
+ * The operating system's folder dialog, for the worker: Orca gives plugins no folder picker.
+ *
+ * Resolves to the chosen folder, or null when the person cancels.
+ *
+ * @module
+ */
 import { execFile } from 'node:child_process'
 
 /** How long the dialog may stay open before the worker gives up on it. */

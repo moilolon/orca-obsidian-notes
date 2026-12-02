@@ -1,3 +1,8 @@
+/**
+ * A segment of one image of the vault.
+ *
+ * @module
+ */
 import { Image, read, Skeleton, Text } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { imageSources, text } from '../state'

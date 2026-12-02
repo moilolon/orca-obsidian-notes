@@ -1,4 +1,8 @@
-// Which view is shown, and the trail of where the person has been.
+/**
+ * Which view is shown, and the trail of where the person has been.
+ *
+ * @module
+ */
 import { read, set } from 'orca'
 import { expanded, note, steps, stepsAt, view, type View } from '../state'
 

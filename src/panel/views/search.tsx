@@ -1,4 +1,8 @@
-// The search view: the box, the vault's tags, the notes read last and the hits by folder.
+/**
+ * The search view: the box, the vault's tags, the notes read last and the hits by folder.
+ *
+ * @module
+ */
 import { Badge, Box, Button, EmptyState, env, IconButton, Input, List, ListItem, read, Row, set, Stack, Text, Toolbar } from 'orca'
 import { plainSnippet } from '../../markdown/plain'
 import type { NoteFile } from '../../protocol'

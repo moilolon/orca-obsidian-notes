@@ -1,3 +1,8 @@
+/**
+ * A heading segment, with the line in its section's color.
+ *
+ * @module
+ */
 import { Box, env, Heading, Image, Markdown, read, Row, Text } from 'orca'
 import { sectionColor } from '../../markdown/sections'
 import type { Segment } from '../../markdown/types'

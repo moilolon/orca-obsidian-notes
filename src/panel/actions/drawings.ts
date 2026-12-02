@@ -1,4 +1,8 @@
-// The pictures a note needs, asked of the worker: its images, and what the worker draws.
+/**
+ * The pictures a note needs, asked of the worker: its images, and what the worker draws.
+ *
+ * @module
+ */
 import { plugin, read, set } from 'orca'
 import type { BadgeImage, Segment } from '../../markdown/types'
 import { badgeSources, diagramSources, imageSources, ruleSources, swatchSources, vault, type Drawing } from '../state'

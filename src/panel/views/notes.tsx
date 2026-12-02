@@ -1,4 +1,8 @@
-// The notes view: the vault's tree and its filter.
+/**
+ * The notes view: the vault's tree and its filter.
+ *
+ * @module
+ */
 import { Box, EmptyState, IconButton, Input, read, set, Spinner, Stack, Text, Toolbar, Tree, type TreeItem } from 'orca'
 import { openNote } from '../actions/note'
 import { expanded, filterFolded, guarded, lastNote, problem, text, tree, treeFilter, treeLimit, truncated } from '../state'

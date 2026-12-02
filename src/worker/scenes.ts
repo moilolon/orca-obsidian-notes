@@ -1,4 +1,8 @@
-// The small drawings the worker makes itself: the line under a section, a pixel of its color.
+/**
+ * The small drawings the worker makes itself: the line under a section, a pixel of its color.
+ *
+ * @module
+ */
 import { measureText, systemFonts } from './font'
 import type { Scene } from './raster'
 

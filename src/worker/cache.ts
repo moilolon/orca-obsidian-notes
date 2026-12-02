@@ -1,5 +1,10 @@
-// The plugin's `cache/` folder: the vault's images copied there and the drawings written there,
-// since Orca's Image shows only files of the plugin.
+/**
+ * The plugin's `cache/` folder: the vault's images copied there and the drawings written there.
+ *
+ * Orca's Image shows only files of the plugin.
+ *
+ * @module
+ */
 import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readdir, realpath, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'

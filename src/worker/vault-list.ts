@@ -1,5 +1,10 @@
-// The vaults the person added, kept in the plugin's own storage, and what the panel may reach
-// in one: nothing outside it.
+/**
+ * The vaults the person added, in the plugin's own storage, and what the panel may reach in them.
+ *
+ * The panel reaches nothing outside an added vault.
+ *
+ * @module
+ */
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'

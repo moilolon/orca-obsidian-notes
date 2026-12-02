@@ -1,4 +1,10 @@
-// File names and vault paths, as a note writes them. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * File names and vault paths, as a note writes them.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 
 /** The image files the panel shows in a note, by extension. */
 export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']

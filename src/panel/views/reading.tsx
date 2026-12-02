@@ -1,4 +1,8 @@
-// The reading view: the open note, then what it links to and what links to it.
+/**
+ * The reading view: the open note, then what it links to and what links to it.
+ *
+ * @module
+ */
 import { Box, EmptyState, env, List, ListItem, read, Separator, Stack } from 'orca'
 import { sectionColor, sectionIndexes, splitTitle } from '../../markdown/sections'
 import { loadRules, loadSwatches } from '../actions/drawings'

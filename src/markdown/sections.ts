@@ -1,4 +1,10 @@
-// Where a note sits, its title, and the sections of its body with a color each. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * Where a note sits, its title, and the sections of its body with a color each.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import type { Align, Crumb, Segment } from './types'
 
 /** The folders a note sits in, outermost first: `A/B/note.md` gives `A` and `A/B`. */

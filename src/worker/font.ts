@@ -1,6 +1,11 @@
-// The system's TrueType fonts, read with no library: each character's outline and width, so the
-// worker can draw text into a PNG (Orca shows no SVG). Color emojis come from Windows' COLR
-// layers; fonts with PostScript outlines (CFF) or bitmap emojis are skipped.
+/**
+ * The system's TrueType fonts, read with no library, so the worker can draw text into a PNG.
+ *
+ * Each character's outline and width; Orca shows no SVG. Color emojis come from Windows' COLR
+ * layers; fonts with PostScript outlines (CFF) or bitmap emojis are skipped.
+ *
+ * @module
+ */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 

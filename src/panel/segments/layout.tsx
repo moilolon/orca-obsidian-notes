@@ -1,4 +1,8 @@
-// How the segments of a note line up: alignment, image sizes, the bullet column.
+/**
+ * How the segments of a note line up: alignment, image sizes, the bullet column.
+ *
+ * @module
+ */
 import { Row, type Text } from 'orca'
 import type { Align } from '../../markdown/types'
 

@@ -1,4 +1,8 @@
-// The head of the open note: where it is, its title, its tags and its properties.
+/**
+ * The head of the open note: where it is, its title, its tags and its properties.
+ *
+ * @module
+ */
 import { Badge, Box, Button, Heading, IconButton, Image, KeyValue, read, Row, Separator, set, Stack, Text } from 'orca'
 import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
 import { folderCrumbs, splitTitle } from '../../markdown/sections'

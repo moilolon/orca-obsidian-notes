@@ -1,7 +1,13 @@
-// The sidebar panel's shell: the head (back and forward, the vault and its actions), the band
-// of views, and the open one. Each view is a file of src/panel/views/, what they do is in
-// src/panel/actions/, and what they know in src/panel/state.ts. Orca strips the types and
-// compiles the JSX on load. Every text comes from src/panel/i18n.ts, in Orca's language.
+/**
+ * The sidebar panel's shell: the head, the band of views and the open one.
+ *
+ * The head holds back and forward, the vault and its actions. Each view is a file of
+ * src/panel/views/, what they do is in src/panel/actions/, and what they know in src/panel/state.ts.
+ * Orca strips the types and compiles the JSX on load. Every text comes from src/panel/i18n.ts, in
+ * Orca's language.
+ *
+ * @module
+ */
 import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
 import { showView, toggleView } from './actions/navigation'
 import { openInObsidian, walkTrail } from './actions/note'

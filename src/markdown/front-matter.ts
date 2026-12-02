@@ -1,4 +1,10 @@
-// The YAML front matter: the note's properties and its tags. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * The YAML front matter: the note's properties and its tags.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import { isAttachmentName } from './paths'
 import type { NoteLink, Property } from './types'
 

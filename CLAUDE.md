@@ -86,6 +86,15 @@ code.
   components too, because Orca's `Markdown` gives them a bullet.
 - Each module has its tests next to it (`*.test.ts`, `*.test.tsx`); `panel.test.tsx` mounts the
   whole panel, view by view.
+- Each module opens with a `/** … @module */` comment whose first sentence says what it is, in
+  one line: the code reference shows it beside the module. A new module starts with one.
+- `site/`: the project's page on GitHub Pages (https://moilolon.github.io/orca-obsidian-notes/),
+  published by `.github/workflows/pages.yml` on each push to `main` and built on every pull
+  request. `build.mjs` writes the cover from three sections of the README (*What this is*, *How
+  it works*, *Getting started*) and fails if the output names a local path; TypeDoc
+  (`typedoc.json`, intro in `reference.md`) writes the reference to `out/reference/`. It has its
+  own `package.json` because TypeDoc supports TypeScript up to 6 and the plugin uses 7. The
+  workflow builds it.
 - `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws, from
   shapes, `icon.png` (the plugin's and the project's icon in Orca), `cover.png` (also the
   plugin's cover) and the GitHub social preview (`social-preview.png`, uploaded by hand in

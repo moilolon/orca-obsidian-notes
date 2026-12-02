@@ -1,3 +1,8 @@
+/**
+ * A segment of the files a note links to or attaches, and the rows of its links.
+ *
+ * @module
+ */
 import { List, ListItem, read } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'

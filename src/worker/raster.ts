@@ -1,6 +1,12 @@
-// Draws a scene of shapes and text into a PNG, with no library: Orca's Image shows PNG, JPEG and
-// WebP only, so the worker turns its drawings (Mermaid charts, README badges) into PNG files.
-// Fills are antialiased by sampling each pixel row four times; text uses the system's fonts.
+/**
+ * Draws a scene of shapes and text into a PNG, with no library.
+ *
+ * Orca's Image shows PNG, JPEG and WebP only, so the worker turns its drawings (Mermaid charts,
+ * README badges) into PNG files. Fills are antialiased by sampling each pixel row four times; text
+ * uses the system's fonts.
+ *
+ * @module
+ */
 import { deflateSync } from 'node:zlib'
 import { shapeText, type Fonts, type Point } from './font'
 

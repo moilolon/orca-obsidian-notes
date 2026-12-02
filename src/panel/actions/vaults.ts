@@ -1,4 +1,8 @@
-// The vault list, the vault in use and its tree; and the panel's start.
+/**
+ * The vault list, the vault in use and its tree; and the panel's start.
+ *
+ * @module
+ */
 import { plugin, read, set } from 'orca'
 import { backlinks, errorText, expanded, imageSources, lastNote, newVault, note, problem, recent, results, steps, stepsAt, tree, treeLimit, truncated, vault, vaults, vaultsLoaded, vaultTags, view, type OpenNote } from '../state'
 import { recordStep, showView } from './navigation'

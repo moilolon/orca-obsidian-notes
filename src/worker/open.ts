@@ -1,4 +1,8 @@
-// What the worker hands to the operating system to open: an `obsidian://` address, a file.
+/**
+ * What the worker hands to the operating system to open: an `obsidian://` address, a file.
+ *
+ * @module
+ */
 import { spawn } from 'node:child_process'
 
 /** Hands the URL to the operating system, which passes `obsidian://` to Obsidian. */

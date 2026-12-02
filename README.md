@@ -45,7 +45,8 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | `src/panel/` | The panel (`panel.tsx`), the Markdown reading (`markdown.ts`), the texts in English and Spanish (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
 | `src/worker/` | The worker (`worker.ts`): vaults, search, backlinks and file watching, plus path handling, the folder picker and the drawing of Mermaid flowcharts and badges |
 | `assets/` | The icon, the cover and the social preview, and the script that draws them (`draw-images.ps1`) |
-| `.github/` | The `checks.yml` workflow, the labeler, Dependabot and `CODEOWNERS` |
+| `site/` | The [project's page](https://moilolon.github.io/orca-obsidian-notes/): a cover and the code reference, made with TypeDoc |
+| `.github/` | The `checks.yml` and `pages.yml` workflows, the labeler, Dependabot and `CODEOWNERS` |
 | `*.test.ts`, `*.test.tsx` | The tests, next to each module |
 
 ---

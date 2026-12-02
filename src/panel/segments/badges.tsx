@@ -1,3 +1,8 @@
+/**
+ * A segment of README badges.
+ *
+ * @module
+ */
 import { Badge, Image, read, Row } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { loadBadges } from '../actions/drawings'

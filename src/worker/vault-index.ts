@@ -1,5 +1,8 @@
-// A vault's tree and the files it holds, read once and kept while a watcher says when the disk
-// changes.
+/**
+ * A vault's tree and the files it holds, read once and kept while a watcher follows the disk.
+ *
+ * @module
+ */
 import { watch, type FSWatcher } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'

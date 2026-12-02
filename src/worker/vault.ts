@@ -1,4 +1,8 @@
-// Rules over vault paths, without touching the disk: the worker does the reading.
+/**
+ * Rules over vault paths, without touching the disk: the worker does the reading.
+ *
+ * @module
+ */
 import { isAbsolute, relative, resolve } from 'node:path'
 
 /** Folders a vault keeps for itself or for tools: never listed or searched. */

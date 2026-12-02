@@ -1,4 +1,8 @@
-// The vaults page: the vaults added, and how to add another.
+/**
+ * The vaults page: the vaults added, and how to add another.
+ *
+ * @module
+ */
 import { Box, Button, EmptyState, IconButton, Input, read, Row, Separator, set, Stack, Text } from 'orca'
 import { addVault, pickVault, removeVault, switchVault } from '../actions/vaults'
 import { folderName, guarded, newVault, text, vault, vaults } from '../state'

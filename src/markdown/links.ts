@@ -1,4 +1,10 @@
-// The notes and files a note links to, as wikilinks or Markdown links. No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * The notes and files a note links to, as wikilinks or Markdown links.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import { eachProse, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'

@@ -1,5 +1,10 @@
-// The HTML a note may hold, as READMEs do: its tags, their attributes and their alignment.
-// No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+/**
+ * The HTML a note may hold, as READMEs do: its tags, their attributes and their alignment.
+ *
+ * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
+ *
+ * @module
+ */
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi

@@ -1,3 +1,8 @@
+/**
+ * A segment of a Mermaid diagram, drawn by the worker.
+ *
+ * @module
+ */
 import { env, Image, Markdown, read, Skeleton } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { loadDiagram } from '../actions/drawings'
