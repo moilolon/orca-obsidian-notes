@@ -38,7 +38,8 @@ code.
     - `actions/`: what the panel does, and the only modules that call `plugin.request`:
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
       links), `vaults.ts` (the vault list, the tree, the panel's start and its retries),
-      `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker).
+      `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker,
+      again each time a note is opened, since Orca may have dropped one).
       They import `state.ts` and each other, never a view.
     - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
       `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms

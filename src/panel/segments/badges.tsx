@@ -17,7 +17,7 @@ export function BadgesView(segment: Extract<Segment, { kind: 'badges' }>) {
   const centre = segment.align === 'center'
   const key = `${centre}\n${segment.items.map((item) => item.url).join('\n')}`
   const sources = read(badgeSources)
-  if (!(key in sources)) void loadBadges(key, segment.items, centre)
+  void loadBadges(key, segment.items, centre)
   const drawing = sources[key]
   if (!drawing) {
     return aligned(
