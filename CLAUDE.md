@@ -60,9 +60,12 @@ code.
       URL), `open.ts` (opens the other files a note links to in the system's app, never one
       that could run code), `folder-picker.ts` (PowerShell on Windows, `osascript` on macOS,
       `zenity` on Linux).
-    - `pictures.ts`: the vault's images and the drawings, sent to the panel as `data:`
-      addresses. Nothing is written to the plugin's folder: Orca checks an installed plugin
-      against its hash each time the panel mounts, and refuses the panel once a file was added.
+    - `pictures.ts`: the vault's images and the drawings, registered with Orca
+      (`images.register`, host API 1.11), which keeps their bytes in memory and names each
+      `orca-image:<sha256>`; the panel gets the name. A picture is registered every time its
+      name is sent, never the name kept: Orca drops the least shown past 64 MiB. Nothing is
+      written to the plugin's folder: Orca checks an installed plugin against its hash each
+      time the panel mounts, and refuses the panel once a file was added.
     - The drawings: `mermaid.ts` (flowcharts parsed and laid out in ranks; a wide left-to-right
       chart goes top to bottom to fit the sidebar; other diagrams stay as code), `badges.ts`
       (README badges from their shields.io address, nothing downloaded) and `scenes.ts` (the
@@ -75,10 +78,11 @@ code.
   `rounded`) of one pixel of the section's color, which fills the width and is clipped to the
   height. The heading stays Orca's own text, so it can be copied and follows Orca's font. A
   `##` heading has its line too, because Orca's tones are only four.
-- Orca's `Image`, and the images inside its `Markdown`, show `.png`, `.jpg`/`.jpeg` and
-  `.webp` images, as files of the plugin or `data:` addresses (stablyai/orca#52947), never SVG
-  or a web address, and `Markdown` draws every image the full width,
-  whatever its `width`: what needs a size or alignment is a segment the panel draws itself.
+- Orca's `Image`, and the images inside its `Markdown`, show static PNG, JPEG and WebP images
+  up to 8 MiB and 4096 pixels a side, as files of the plugin or under the `orca-image:` name
+  its worker registered (stablyai/orca#52947), never SVG, a `data:` address or a web address,
+  and `Markdown` draws every image the full width, whatever its `width`: what needs a size or
+  alignment is a segment the panel draws itself.
 - Orca's `Markdown` opens only `http`, `https` and `mailto` links: a link to a note or a file in
   it is text that does nothing. So `inline.ts` turns the paragraphs and lists that have such
   links into runs, which the panel draws itself (`segments/runs.tsx`): the text as `Text`, each

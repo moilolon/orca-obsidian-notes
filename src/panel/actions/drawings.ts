@@ -7,7 +7,7 @@ import { plugin, read, set } from 'orca'
 import type { BadgeImage, Segment } from '../../markdown/types'
 import { badgeSources, diagramSources, imageSources, ruleSources, swatchSources, vault, type Drawing } from '../state'
 
-/** Asks the worker for the note's images it has not copied yet, one after another. */
+/** Asks the worker for the note's images it has not asked for yet, one after another. */
 export async function loadImages(segments: readonly Segment[]): Promise<void> {
   // The images of the note, those inside its text and the icon a heading shows before its text.
   const targets = segments.flatMap((segment) =>

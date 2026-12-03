@@ -1,28 +1,46 @@
 /**
- * The pictures the panel shows, as `data:` addresses: the vault's images and the drawings.
+ * The pictures the panel shows, registered with Orca: the vault's images and the drawings.
  *
- * The vault's images are read from the disk and the drawings rendered to PNG. Nothing is
- * written: an installed plugin's folder is checked against its hash each time the panel
- * mounts, so a file written there breaks the panel.
+ * The vault's images are read from the disk and the drawings rendered to PNG. Orca keeps the
+ * bytes (`images.register`) and gives a name, `orca-image:<sha256>`, which its `Image` and
+ * `Markdown` take as an address. Nothing is written: an installed plugin's folder is checked
+ * against its hash each time the panel mounts, so a file written there breaks the panel.
+ *
+ * Orca keeps the pictures in memory and drops the least shown ones past its limit, so a
+ * picture is registered every time its name is sent, and no name is kept here: the same bytes
+ * get the same name, and registering them again takes no more memory.
  *
  * @module
  */
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { extname, resolve } from 'node:path'
+import type { OrcaWorkerApi } from 'orca/worker'
 import { systemFonts } from './font'
 import { renderPng, type Scene } from './raster'
 import { isInside } from './vault'
 
-/** Larger images are not sent: the panel shows their name instead. */
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+/** Orca registers no larger image: the panel shows its name instead. */
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 /** The formats Orca's Image shows, by extension: a GIF, SVG or other image is named instead. */
-const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
+const IMAGE_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp'])
 
-const dataUrl = (type: string, bytes: Uint8Array): string => `data:${type};base64,${Buffer.from(bytes).toString('base64')}`
+/**
+ * Hands the bytes to Orca and answers the name it gives them, or null when Orca refuses them:
+ * not a static PNG, JPEG or WebP, over 8 MiB, or over 4096 pixels a side.
+ */
+async function registered(orca: OrcaWorkerApi, bytes: Uint8Array): Promise<string | null> {
+  try {
+    // Its own buffer: a file read or a drawing may be a view of a larger, shared one.
+    const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+    return (await orca.host.call('images.register', { data })).src
+  } catch {
+    return null
+  }
+}
 
-/** The vault image as a `data:` address, or null when it is missing, outside the vault, too large or of a kind Orca does not show. */
-export async function imageData(root: string, key: string): Promise<string | null> {
+/** The vault image's name in Orca, or null when it is missing, outside the vault, or Orca would not show it. */
+export async function imageData(orca: OrcaWorkerApi, root: string, key: string): Promise<string | null> {
   let real: string
   try {
     real = await realpath(resolve(root, key))
@@ -30,28 +48,28 @@ export async function imageData(root: string, key: string): Promise<string | nul
     return null
   }
   if (!isInside(await realpath(root), real)) return null
-  const type = IMAGE_TYPES[extname(real).toLowerCase()]
-  if (!type || (await stat(real)).size > MAX_IMAGE_BYTES) return null
-  return dataUrl(type, await readFile(real))
+  if (!IMAGE_TYPES.has(extname(real).toLowerCase()) || (await stat(real)).size > MAX_IMAGE_BYTES) return null
+  return registered(orca, await readFile(real))
 }
 
-/** Scenes already drawn, by what they draw: the section lines are asked for on every note. */
-const drawn = new Map<string, string>()
+/** The PNG of each scene already drawn, by what it draws: the section lines are asked for on every note. */
+const drawn = new Map<string, Uint8Array>()
 const MAX_DRAWN = 200
 
 /**
- * A scene as a PNG `data:` address; `width` is its size in CSS pixels. `src` is null when the
- * scene has text and the system has no font to draw it with.
+ * A scene drawn as a PNG, by its name in Orca; `width` is its size in CSS pixels. `src` is
+ * null when the scene has text and the system has no font to draw it with, or when Orca
+ * refuses the drawing.
  */
-export function sceneData(scene: Scene): { src: string | null; width: number } {
+export async function sceneData(orca: OrcaWorkerApi, scene: Scene): Promise<{ src: string | null; width: number }> {
   const fonts = systemFonts()
   if (!fonts && scene.shapes.some((shape) => shape.kind === 'text')) return { src: null, width: scene.width }
   const key = JSON.stringify(scene)
-  let src = drawn.get(key)
-  if (src === undefined) {
-    src = dataUrl('image/png', renderPng(scene, fonts))
+  let png = drawn.get(key)
+  if (png === undefined) {
+    png = renderPng(scene, fonts)
     if (drawn.size >= MAX_DRAWN) drawn.delete(drawn.keys().next().value as string)
-    drawn.set(key, src)
+    drawn.set(key, png)
   }
-  return { src, width: scene.width }
+  return { src: await registered(orca, png), width: scene.width }
 }

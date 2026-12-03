@@ -38,7 +38,7 @@ async function loadTree(options: { refresh?: boolean; quiet?: boolean } = {}): P
 /** The vault changed on disk: the tree and the open note follow it without a spinner. */
 export async function followDisk(): Promise<void> {
   set(vaultTags, null)
-  // An image may have changed too: its copy gets a new name, so ask again.
+  // An image may have changed too: its new bytes get a new name, so ask again.
   set(imageSources, {})
   await loadTree({ quiet: true })
   const open = read(note)
