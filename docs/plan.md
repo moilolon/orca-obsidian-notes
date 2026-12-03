@@ -13,9 +13,9 @@ start as code: the coordinator first writes it here as phases (section 6) and a 
 1. Everything is written in this repository. No binaries, no code from other tool repositories
    and no runtime npm dependencies: the fonts, the rasteriser and the diagrams are the plugin's
    own.
-2. The plugin reads the vaults the person added and writes nothing to them. Its only writes are
-   the vault list, in the plugin's own storage, and, in a development folder only, the
-   pictures of its own `cache/` folder: an installed copy writes nothing there.
+2. The plugin reads the vaults the person added and writes nothing to them. Its only write is
+   the vault list, in the plugin's own storage: an installed plugin's folder is checked against
+   its hash each time the panel mounts, so nothing is ever written there.
 3. Nothing leaves the machine and nothing is downloaded: a README badge is drawn from its
    address, never fetched.
 4. The repository is public and holds nothing of any vault it is used on: no note names, paths
@@ -37,9 +37,12 @@ corrects this list in its pull request.
 - A panel imports only `orca` and relative files; there is no bundler and no Node. Everything
   it reads from disk it asks the worker for, through the requests of `src/protocol.ts`.
 - A components panel has no DOM and no CSS: a view is built from Orca's components only.
-- Orca's `Image`, and the images inside its `Markdown`, show only `.png`, `.jpg`/`.jpeg` and
-  `.webp` files of the plugin itself, never SVG and never a web address. `Markdown` draws every
-  image the full width, whatever its `width`.
+- Orca's `Image`, and the images inside its `Markdown`, show static PNG, JPEG and WebP images
+  up to 8 MiB and 4096 pixels a side, as files of the plugin or under the `orca-image:` name
+  the worker got from `images.register` (host API 1.11, stablyai/orca#52947), never SVG, a
+  `data:` address or a web address. Orca keeps the registered images in memory, up to 64 MiB a
+  plugin, and drops the least shown first. `Markdown` draws every image the full width,
+  whatever its `width`.
 - Orca's `Markdown` opens only `http`, `https` and `mailto` links, adds a bullet to a task
   line, breaks a line wherever the file does, and refuses a text over 16 KiB.
 - Orca's tones are four: a color of its own is a picture the worker draws.
@@ -93,7 +96,7 @@ by keeping both. A phase that has to rewrite a shared module (the shell, `state.
 | `src/panel/views/`, `segments/` | Draw from atoms and call actions; a render never awaits. A segment's drawer takes its segment and nothing else of the note. |
 | `src/worker/vault-list.ts` | The only reader of the vault list, and the guard of what the panel may reach: a known vault, a note inside it after following links. |
 | `src/worker/vault-index.ts` | A vault's tree and files, kept while a watcher says when the disk changes; without a watcher, read on every request. |
-| `src/worker/cache.ts` | The only writer of `cache/`: it writes only when it must, since in a development folder every write reloads the plugin, and never in an installed copy, which Orca checks against its hash. |
+| `src/worker/pictures.ts` | Every picture the panel shows, registered with Orca each time its name is sent; it writes nothing. |
 
 ## 4. How a phase is proven and merged
 

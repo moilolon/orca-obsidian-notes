@@ -55,17 +55,17 @@ export const tagOrder = atom('tagOrder', 'used' as 'used' | 'az', { persist: 'pl
 export const vaultTags = atom<{ tag: string; count: number }[] | null>(null)
 /** The notes linking to the open one; null while they are being looked for. */
 export const backlinks = atom<NoteFile[] | null>(null)
-/** Each image target of the vault as a plugin file (`cache/…`), or null when it cannot be shown. */
+/** Each image target of the vault by the name Orca gave it (`orca-image:`), or null when it cannot be shown. */
 export const imageSources = atom<Record<string, string | null>>({})
-/** A drawing the worker made (a diagram, a row of badges): its PNG in the plugin and its width in CSS pixels. */
+/** A drawing the worker made (a diagram, a row of badges): its PNG's name in Orca and its width in CSS pixels. */
 export type Drawing = { src: string; width: number }
-/** Each Mermaid diagram, by its colors and code, as a PNG of the plugin, or null when it cannot be drawn. */
+/** Each Mermaid diagram, by its colors and code, as the name of its PNG in Orca, or null when it cannot be drawn. */
 export const diagramSources = atom<Record<string, Drawing | null>>({})
-/** Each row of README badges, by their addresses and alignment, as a PNG of the plugin, or null when it cannot be drawn. */
+/** Each row of README badges, by their addresses and alignment, as the name of its PNG in Orca, or null when it cannot be drawn. */
 export const badgeSources = atom<Record<string, Drawing | null>>({})
-/** The line under a section heading, by its color, as a PNG of the plugin, or null when it cannot be drawn. */
+/** The line under a section heading, by its color, as the name of its PNG in Orca, or null when it cannot be drawn. */
 export const ruleSources = atom<Record<string, string | null>>({})
-/** One pixel of each section color, as a PNG of the plugin, or null when it cannot be drawn: stretched into the line under a subsection. */
+/** One pixel of each section color, as the name of its PNG in Orca, or null when it cannot be drawn: stretched into the line under a subsection. */
 export const swatchSources = atom<Record<string, string | null>>({})
 /** Whether the open note's properties are unfolded; remembered from one note to the next. */
 export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' })

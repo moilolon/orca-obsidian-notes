@@ -3,6 +3,8 @@ import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 
 const VAULT = 'C:\\vault'
+/** A name as Orca gives an image the worker registered. */
+const REGISTERED = `orca-image:${'ab'.repeat(32)}`
 const NOTES: Record<string, string> = {
   'Docs/TODO.md': '---\ntags:\n  - todo\n---\n# TODO\n\n- One\n    - Nested\n\n> [!warning] Careful\n> Only one client.\n\nSee [[Release]] and [[Missing]].\n',
   'Docs/Release.md': '# Release\n'
@@ -196,25 +198,33 @@ test('shows where each search hit matched and says when the list is cut', async 
   await view.unmount()
 })
 
-test('draws an image of the note from the copy the worker made, and names one it could not', async () => {
+test('draws an image of the note under the name the worker sent, and names one it could not', async () => {
   const notes: Record<string, string> = { ...NOTES, 'Docs/Release.md': '# Release\n![[pic.png]]\n![[huge.png]]\n' }
+  const asked: string[] = []
   const view = await mount(panel, {
     host: mockHost({
       requests: {
         'vaults.list': () => ({ vaults: [VAULT] }),
-        'notes.tree': () => ({ truncated: false, limit: 4000, items: [] }),
         'notes.read': ({ path }) => ({ path, title: 'Release', text: notes[path] }),
-        'notes.backlinks': () => ({ results: [] }),
-        'notes.image': ({ target }) => ({ src: target === 'pic.png' ? 'cache/abc.png' : null })
+        'notes.tree': () => ({ truncated: false, limit: 4000, items: [] }),
+        'notes.backlinks': () => ({ results: [{ path: 'Docs/Release.md', name: 'Release' }] }),
+        'notes.image': ({ target }) => (asked.push(target), { src: target === 'pic.png' ? REGISTERED : null })
       }
     }),
     locale: 'en',
     persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Release.md' } }
   })
   await view.settled()
-  assert.equal(view.find({ type: 'Image' })?.props.src, 'cache/abc.png')
+  assert.equal(view.find({ type: 'Image' })?.props.src, REGISTERED)
   assert.ok(view.find({ text: '(huge.png)' }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
+  assert.deepEqual(asked, ['pic.png', 'huge.png'])
+  // Opened again, its pictures are asked for again, so the worker registers them again: Orca
+  // may have dropped them. What was shown stays meanwhile.
+  await view.press({ type: 'ListItem', text: /^Release/ })
+  await view.settled()
+  assert.deepEqual(asked, ['pic.png', 'huge.png', 'pic.png', 'huge.png'])
+  assert.equal(view.find({ type: 'Image' })?.props.src, REGISTERED)
   await view.unmount()
 })
 

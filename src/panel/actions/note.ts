@@ -11,7 +11,7 @@ import { noteSegments } from '../../markdown/segments'
 import type { NoteLink } from '../../markdown/types'
 import type { NoteFile } from '../../protocol'
 import { backlinks, expanded, lastNote, note, recent, steps, stepsAt, text, vault, view, type ResolvedLink, type View } from '../state'
-import { loadImages } from './drawings'
+import { askPicturesAgain, loadImages } from './drawings'
 import { NOTE_STEP, recordStep } from './navigation'
 
 const MAX_RECENT = 10
@@ -69,6 +69,8 @@ export async function openNote(path: string, show: boolean = true, record: boole
   // The files drawn where they are: on lines of their own, and as the values of a property.
   const onLines = [...segments.flatMap((segment) => (segment.kind === 'files' ? segment.items : [])), ...properties.flatMap((property) => property.files || [])]
   const [links, files, placed] = await Promise.all([resolveLinks(noteLinks(answer.text, answer.path)), resolveFiles(fileLinks(answer.text, answer.path)), resolveFiles(onLines)])
+  // Orca may have dropped a picture shown before: each one is asked for, and so registered, again.
+  askPicturesAgain()
   set(note, {
     path: answer.path,
     title: answer.title,

@@ -17,10 +17,8 @@ export function DiagramView(segment: Extract<Segment, { kind: 'diagram' }>) {
   const scheme = env.theme.colorScheme === 'light' ? 'light' : 'dark'
   const key = `${scheme}\n${segment.code}`
   const sources = read(diagramSources)
-  if (!(key in sources)) {
-    void loadDiagram(key, segment.code, scheme)
-    return <Skeleton shape="block" label={text('loadingImage')} />
-  }
+  void loadDiagram(key, segment.code, scheme)
+  if (!(key in sources)) return <Skeleton shape="block" label={text('loadingImage')} />
   const drawing = sources[key]
   if (!drawing) return <Markdown content={segment.markdown} />
   return aligned('center', <Image src={drawing.src} alt={segment.code.split('\n')[0]} size={imageSize(drawing.width)} fit="contain" />)

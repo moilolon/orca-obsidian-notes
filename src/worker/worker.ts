@@ -1,9 +1,9 @@
 /**
  * The worker answers the panel: each request of src/protocol.ts has its handler here.
  *
- * The handlers use what the modules beside it read. It writes nothing to a vault: the only writes
- * are the vault list, in the plugin's own storage, and the pictures of its `cache/` folder. Every
- * disk read is asynchronous, so a long search never holds up the panel's other requests.
+ * The handlers use what the modules beside it read. It writes nothing to a vault: its only write
+ * is the vault list, in the plugin's own storage; pictures are registered with Orca, in memory.
+ * Every disk read is asynchronous, so a long search never holds up the panel's other requests.
  *
  * @module
  */
@@ -11,7 +11,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { badgeOf, badgesScene } from './badges'
-import { cachedImage, cachedScene, predrawn } from './cache'
+import { imageData, sceneData } from './pictures'
 import { pickFolder } from './folder-picker'
 import { flowchartScene } from './mermaid'
 import { backlinks, forgetLinks, readNote, searchVault, vaultTags } from './notes'
@@ -22,7 +22,6 @@ import { forget, forgetAll, MAX_TREE_ENTRIES, vaultIndex } from './vault-index'
 import { invalid, knownVault, noteInVault, sameFolder, storedVaults, VAULTS_KEY } from './vault-list'
 
 /** Where the pictures are written: the tests look there. */
-export { CACHE_DIR } from './cache'
 
 export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('vaults.list', async () => ({ vaults: await storedVaults(orca) }))
@@ -87,22 +86,22 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('notes.image', async ({ vault, target }) => {
     const { root, index } = await vaultIndex(orca, vault)
     const key = resolveAttachment(index.images, target)
-    return { src: key ? await cachedImage(root, key) : null }
+    return { src: key ? await imageData(orca, root, key) : null }
   })
 
   orca.panels.handle('notes.diagram', async ({ code, scheme }) => {
     const scene = flowchartScene(code, scheme === 'light' ? 'light' : 'dark', (text, size) => measure(text, size))
-    return scene ? cachedScene(scene) : { src: null, width: 0 }
+    return scene ? sceneData(orca, scene) : { src: null, width: 0 }
   })
 
-  orca.panels.handle('notes.badges', async ({ items, centre }) => cachedScene(badgesScene(items.map((item) => badgeOf(item.alt, item.url)), measure, centre === true)))
+  orca.panels.handle('notes.badges', async ({ items, centre }) => sceneData(orca, badgesScene(items.map((item) => badgeOf(item.alt, item.url)), measure, centre === true)))
 
   orca.panels.handle('notes.rules', async ({ colors }) => ({
-    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? predrawn('rule', color) ?? (await cachedScene(ruleScene(color.toLowerCase()))).src : null)))
+    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? (await sceneData(orca, ruleScene(color.toLowerCase()))).src : null)))
   }))
 
   orca.panels.handle('notes.swatches', async ({ colors }) => ({
-    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? predrawn('swatch', color) ?? (await cachedScene(swatchScene(color.toLowerCase()))).src : null)))
+    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? (await sceneData(orca, swatchScene(color.toLowerCase()))).src : null)))
   }))
 
   orca.panels.handle('notes.resolveFiles', async ({ vault, targets }) => {

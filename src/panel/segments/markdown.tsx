@@ -10,9 +10,9 @@ import { imageSources, note } from '../state'
 import { alignedMarkdown } from './layout'
 
 /**
- * Markdown with its vault images pointed at their copies in the plugin, the only files Orca's
- * Markdown shows; a web image, or one not ready yet, is left out rather than taken from the
- * plugin's own files. Lined up as its HTML block says.
+ * Markdown with its vault images under the names Orca gave them (`orca-image:`), the only
+ * images of the note Orca's Markdown shows; a web image, or one not ready yet, is left out.
+ * Lined up as its HTML block says.
  */
 export function MarkdownView(segment: Extract<Segment, { kind: 'markdown' }>) {
   const images = read(imageSources)

@@ -1,9 +1,23 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as main from './worker'
+
+/** The plugin's own folder, which the worker must never write to. */
+const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+
+/** A PNG of one pixel: Orca reads an image's header before it registers it. */
+const PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+
+/** The name Orca gives the bytes it registers. */
+const nameOf = (bytes: Uint8Array): string => `orca-image:${createHash('sha256').update(bytes).digest('hex')}`
+
+/** The bytes of each image the worker registered with the host, in order. */
+const registeredIn = (host: ReturnType<typeof mockHost>): Buffer[] => host.callsOf('images.register').map((params) => Buffer.from((params as { data: ArrayBuffer }).data))
 
 function makeVault(): string {
   const root = mkdtempSync(join(tmpdir(), 'obsidian-notes-'))
@@ -121,25 +135,33 @@ test('tells the panels when a note changes on disk, and lists the new one', asyn
   }
 })
 
-test('copies a vault image into the plugin cache, once, and names it for the panel', async () => {
+test('registers a vault image with Orca each time it is asked for, and sends nothing for a missing, unshown, too large or refused one', async () => {
   const root = makeVault()
-  const copied: string[] = []
   try {
     mkdirSync(join(root, 'Adjuntos'))
-    writeFileSync(join(root, 'Adjuntos', 'pic.png'), 'png bytes')
-    const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
+    writeFileSync(join(root, 'Adjuntos', 'pic.png'), PIXEL_PNG)
+    writeFileSync(join(root, 'Adjuntos', 'anim.gif'), 'gif bytes')
+    writeFileSync(join(root, 'Adjuntos', 'huge.jpg'), Buffer.alloc(8 * 1024 * 1024 + 1))
+    writeFileSync(join(root, 'Adjuntos', 'broken.png'), 'not the bytes of a PNG')
+    const before = readdirSync(PLUGIN_ROOT).sort()
+    const host = mockHost({ storage: { vaults: [root] } })
+    const worker = await mountWorker(main, { host })
     const first = await worker.request('notes.image', { vault: root, target: 'pic.png' })
-    assert.ok(first.src && /^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
-    assert.equal(readFileSync(copied[0], 'utf8'), 'png bytes')
-    // Asking again writes nothing: in a development folder any write reloads the plugin.
-    const before = statSync(copied[0]).mtimeMs
+    assert.equal(first.src, nameOf(PIXEL_PNG))
+    // Asked again, registered again: Orca may have dropped it since, and the name is the same.
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'Adjuntos/pic.png' }), first)
-    assert.equal(statSync(copied[0]).mtimeMs, before)
+    assert.deepEqual(registeredIn(host), [PIXEL_PNG, PIXEL_PNG])
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'missing.png' }), { src: null })
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'anim.gif' }), { src: null })
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'huge.jpg' }), { src: null })
+    // None of those reached Orca; one that does and is refused there is named by the panel too.
+    assert.equal(host.callsOf('images.register').length, 2)
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'broken.png' }), { src: null })
+    assert.equal(host.callsOf('images.register').length, 3)
+    // Nothing written to the plugin's folder: an installed copy is checked against its hash.
+    assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
     await worker.deactivate()
   } finally {
-    for (const file of copied) rmSync(file, { force: true })
     rmSync(root, { recursive: true, force: true })
   }
 })
@@ -160,28 +182,33 @@ test('finds the files a note links to, and opens none that is missing or could r
   }
 })
 
-test('draws a flowchart and a row of badges as PNG files in the plugin cache, once, and nothing for another diagram', async () => {
-  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
-  const copied: string[] = []
+test('draws a flowchart, a row of badges and section lines as PNGs registered with Orca, and nothing for another diagram', async () => {
+  const before = readdirSync(PLUGIN_ROOT).sort()
+  const host = mockHost({ storage: { vaults: [] } })
+  const worker = await mountWorker(main, { host })
   try {
+    /** Whether the name is the one of a PNG the worker registered. */
+    const png = (src: string | null): boolean => registeredIn(host).some((bytes) => nameOf(bytes) === src && bytes.toString('latin1', 1, 4) === 'PNG')
+    const rules = await worker.request('notes.rules', { colors: ['#3366cc', 'red'] })
+    assert.ok(png(rules.srcs[0]), String(rules.srcs[0]).slice(0, 40))
+    assert.equal(rules.srcs[1], null)
+    assert.ok(png((await worker.request('notes.swatches', { colors: ['#3366cc'] })).srcs[0]))
     const code = 'flowchart TD\nA --> B'
     const first = await worker.request('notes.diagram', { code, scheme: 'dark' })
-    // With no system font there is nothing to draw with: the panel shows the code.
-    if (first.src === null) return
-    assert.ok(/^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    assert.ok(first.width > 0)
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
-    assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
-    const before = statSync(copied[0]).mtimeMs
-    assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
-    assert.equal(statSync(copied[0]).mtimeMs, before)
     assert.deepEqual(await worker.request('notes.diagram', { code: 'pie\n"a": 1', scheme: 'dark' }), { src: null, width: 0 })
+    // With no system font there is nothing to draw text with: the panel shows the code.
+    if (first.src === null) return
+    assert.ok(png(first.src))
+    assert.ok(first.width > 0)
+    // Drawn once, registered each time its name is sent: Orca may have dropped it since.
+    const registered = host.callsOf('images.register').length
+    assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
+    assert.equal(host.callsOf('images.register').length, registered + 1)
     const badges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
-    assert.ok(badges.src && /^cache\/[0-9a-f]{24}\.png$/.test(badges.src), String(badges.src))
-    copied.push(join(main.CACHE_DIR, badges.src.slice('cache/'.length)))
-    await worker.deactivate()
+    assert.ok(png(badges.src))
   } finally {
-    for (const file of copied) rmSync(file, { force: true })
+    await worker.deactivate()
+    assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
   }
 })
 
