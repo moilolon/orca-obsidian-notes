@@ -2,6 +2,7 @@
 import { assert, test } from 'orca/testing'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { inflateSync } from 'node:zlib'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { sectionColor } from '../markdown/sections'
 import { isInstalledCopy, predrawn, SECTIONS_FOLDER } from './cache'
@@ -9,12 +10,30 @@ import { sectionDrawings } from './sections-ahead'
 
 const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
+/**
+ * A PNG's header and its pixel rows, inflated. The same pixels can compress to other bytes,
+ * since zlib's output depends on the build and the machine, so the drawings are compared by
+ * these and not by their bytes.
+ */
+function image(png: Buffer): Buffer {
+  const parts: Buffer[] = []
+  let header: Buffer = Buffer.alloc(0)
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at)
+    const type = png.toString('latin1', at + 4, at + 8)
+    const data = png.subarray(at + 8, at + 8 + length)
+    if (type === 'IHDR') header = data
+    if (type === 'IDAT') parts.push(data)
+    at += length + 12
+  }
+  return Buffer.concat([header, inflateSync(Buffer.concat(parts))])
+}
+
 test('assets/sections holds exactly what the code draws: run assets/draw-sections.mjs when it does not', () => {
   const drawings = sectionDrawings()
   assert.deepEqual(readdirSync(join(PLUGIN_ROOT, SECTIONS_FOLDER)).sort(), drawings.map((drawing) => drawing.file.slice(SECTIONS_FOLDER.length + 1)).sort())
-  for (const { file, png } of drawings) assert.ok(readFileSync(join(PLUGIN_ROOT, file)).equals(png), file)
+  for (const { file, png } of drawings) assert.ok(image(readFileSync(join(PLUGIN_ROOT, file))).equals(image(png)), file)
 })
-
 test('finds the drawing of a section color drawn ahead, and none for another color', () => {
   assert.equal(predrawn('rule', sectionColor(0, 'dark')), `${SECTIONS_FOLDER}/rule-${sectionColor(0, 'dark').slice(1)}.png`)
   assert.equal(predrawn('swatch', sectionColor(24, 'light').toUpperCase()), `${SECTIONS_FOLDER}/swatch-${sectionColor(24, 'light').slice(1)}.png`)
