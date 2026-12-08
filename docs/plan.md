@@ -11,8 +11,8 @@ phases here first, and who reads and approves them before any worker is sent, is
 ## 1. Ground rules
 
 1. The plugin is written in this repository. It ships no executables, no code from other tool
-   repositories and no runtime npm dependencies: the fonts, the rasteriser and the diagrams are the plugin's
-   own. What comes from workbench is not the plugin's: the version workflows
+   repositories and no runtime npm dependencies: the fonts, the rasteriser and the diagrams are
+   the plugin's own. What comes from workbench is not the plugin's: the version workflows
    (`.claude/rules/git-workflow.md`, *Versions*) and the base of `assets/draw-images.ps1`
    (`CLAUDE.md`, *Structure*).
 2. The plugin reads the vaults the person added and writes nothing to them. Its only writes are
