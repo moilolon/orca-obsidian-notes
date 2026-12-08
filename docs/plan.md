@@ -4,15 +4,17 @@ How the plugin gets built: what each phase delivers, what it leaves out, where i
 what it promises the rest, how it is proven, and what has to be answered first. This file
 describes the current plan only; when the plan changes, the text changes with it.
 
-What is built is what `main` holds; this file is the plan for the rest. A large request does not
-start as code: the coordinator first writes it here as phases (section 6) and a task graph
-(section 7), the owner says yes to that change, and only then are workers sent.
+What is built is what `main` holds; this file is the plan for the rest. When a request becomes
+phases here first, and who reads and approves them before any worker is sent, is in
+`.claude/rules/orchestration.md`.
 
 ## 1. Ground rules
 
-1. Everything is written in this repository. No binaries, no code from other tool repositories
+1. The plugin is written in this repository. No binaries, no code from other tool repositories
    and no runtime npm dependencies: the fonts, the rasteriser and the diagrams are the plugin's
-   own.
+   own. What comes from workbench is not the plugin's: the version workflows
+   (`.claude/rules/git-workflow.md`, *Versions*) and the base of `assets/draw-images.ps1`
+   (`CLAUDE.md`, *Structure*).
 2. The plugin reads the vaults the person added and writes nothing to them. Its only writes are
    the vault list and what the panel remembers (the persisted atoms of `src/panel/state.ts`),
    in the plugin's own storage, and, in a development folder only, the pictures of its own
@@ -81,7 +83,7 @@ The table adds what it does not say.
 | --- | --- |
 | `src/protocol.ts` | The only contract between panel and worker: request names start with `vaults.` or `notes.`, and the panel words a worker error from its code (`WORKER_ERRORS`). |
 | `src/markdown/` | A segment carries data, never a component. |
-| `src/panel/segments/` | A drawer renders as a view does, and takes its segment and nothing else of the note. |
+| `src/panel/segments/` | A drawer renders as a view does, and takes its segment and, to color a heading, the index of its section: nothing else of the note. |
 | `src/worker/vault-list.ts` | The only reader of the vault list, and the guard of what the panel may reach. |
 | `src/worker/vault-index.ts` | A vault's tree and files, kept while a watcher says when the disk changes; without a watcher, read on every request. |
 | `src/worker/cache.ts` | The only writer of `cache/`. |
@@ -110,7 +112,7 @@ approve.
 
 **Live checks run one at a time.** Unit tests, `check`, `validate` and scenario captures run in
 any worktree with no approval. A branch is loaded into Orca one at a time, after the review,
-from that clean copy with the branch extracted into it, by the coordinator's verifier task.
+from that clean copy with the branch extracted into it, by the coordinator.
 Why only one is in `CLAUDE.md`, *Loading the plugin*.
 
 **What waits for the owner here**, beyond the common rule.
@@ -148,9 +150,9 @@ None yet.
 ### Phase 0. Modules
 
 **Scope.** The three files that held almost everything (`src/panel/panel.tsx`,
-`src/panel/markdown.ts`, `src/worker/worker.ts`) split into the modules of section 3, with no
-change to what the plugin does; this file; and the checks and the live-check procedure of
-`CLAUDE.md`.
+`src/panel/markdown.ts`, `src/worker/worker.ts`) split into the modules of `CLAUDE.md`, *Structure*,
+with no change to what the plugin does; this file; and the checks and the live-check procedure
+of `CLAUDE.md`.
 
 **Out.** Any feature. Any change to a request, a text, a persisted key or the manifest.
 
