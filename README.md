@@ -42,7 +42,8 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 |---|---|
 | `orca-plugin.json` | The manifest: the Obsidian panel, the worker, the icon and cover, and the `trusted-worker` access with its own storage |
 | `src/protocol.ts` | The contract between the panel and the worker |
-| `src/panel/` | The panel (`panel.tsx`), the Markdown reading (`markdown.ts`), the texts in English, Spanish and Korean (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
+| `src/markdown/` | The Markdown reading: a note's text into the segments the panel draws (`segments.ts`) |
+| `src/panel/` | The panel (`panel.tsx`), the texts in English, Spanish and Korean (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
 | `src/worker/` | The worker (`worker.ts`): vaults, search, backlinks and file watching, plus path handling, the folder picker and the drawing of Mermaid flowcharts and badges |
 | `assets/` | The icon, the cover and the social preview, and the script that draws them (`draw-images.ps1`) |
 | `site/` | The [project's page](https://moilolon.github.io/orca-obsidian-notes/): a cover and the code reference, made with TypeDoc |
