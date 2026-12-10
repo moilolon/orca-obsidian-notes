@@ -60,8 +60,27 @@ export type Inline =
 /** A list item: how deep it is nested (0 at the left), its bullet or number, and its text. */
 export type ListLine = { level: number; marker: string; runs: Inline[] }
 
-/** A task line: how deep it is nested (0 at the left), its status and its text as Markdown. */
-export type Task = { level: number; status: TaskStatus; text: string }
+/** The priority signs of Obsidian's Tasks plugin: 🔺 ⏫ 🔼 🔽 ⏬. */
+export type TaskPriority = 'highest' | 'high' | 'medium' | 'low' | 'lowest'
+
+/**
+ * A task line: how deep it is nested (0 at the left), its status and its text as Markdown, without
+ * the fields the Tasks plugin writes at the end of the line. Each field is there only when the line
+ * has it; days are `YYYY-MM-DD`. `others` names the fields that have no chip (created, cancelled,
+ * id, depends on, on completion): they stay in `text`.
+ */
+export type Task = {
+  level: number
+  status: TaskStatus
+  text: string
+  priority?: TaskPriority
+  due?: string
+  scheduled?: string
+  start?: string
+  done?: string
+  recurrence?: string
+  others?: ('created' | 'cancelled' | 'id' | 'dependsOn' | 'onCompletion')[]
+}
 
 /** A note the text links to: what the button reads and the target the worker resolves. */
 export type NoteLink = { label: string; target: string }

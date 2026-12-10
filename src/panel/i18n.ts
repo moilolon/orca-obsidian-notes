@@ -78,7 +78,19 @@ const en = {
   notANote: 'That file is not a note in this vault',
   noteTooLarge: 'The note is larger than 1 MiB',
   noteMissing: 'That note no longer exists',
-  pickerUnavailable: 'The folder dialog is not available on this system: paste the path instead'
+  pickerUnavailable: 'The folder dialog is not available on this system: paste the path instead',
+  priorityHighest: '🔺 Highest priority',
+  priorityHigh: '⏫ High priority',
+  priorityMedium: '🔼 Medium priority',
+  priorityLow: '🔽 Low priority',
+  priorityLowest: '⏬ Lowest priority',
+  dueOn: 'Due {day}',
+  dueToday: 'Due today',
+  dueOverdue: 'Overdue: {day}',
+  scheduledOn: 'Scheduled {day}',
+  startsOn: 'Starts {day}',
+  doneOn: 'Done {day}',
+  repeats: 'Repeats: {rule}'
 }
 
 export type MessageKey = keyof typeof en
@@ -154,7 +166,19 @@ const es: Record<MessageKey, string> = {
   notANote: 'Ese fichero no es una nota de esta bóveda',
   noteTooLarge: 'La nota ocupa más de 1 MiB',
   noteMissing: 'Esa nota ya no existe',
-  pickerUnavailable: 'El selector de carpetas no está disponible en este sistema: pega la ruta'
+  pickerUnavailable: 'El selector de carpetas no está disponible en este sistema: pega la ruta',
+  priorityHighest: '🔺 Prioridad máxima',
+  priorityHigh: '⏫ Prioridad alta',
+  priorityMedium: '🔼 Prioridad media',
+  priorityLow: '🔽 Prioridad baja',
+  priorityLowest: '⏬ Prioridad mínima',
+  dueOn: 'Vence el {day}',
+  dueToday: 'Vence hoy',
+  dueOverdue: 'Vencida: {day}',
+  scheduledOn: 'Prevista el {day}',
+  startsOn: 'Empieza el {day}',
+  doneOn: 'Hecha el {day}',
+  repeats: 'Se repite: {rule}'
 }
 
 const ko: Record<MessageKey, string> = {
@@ -228,7 +252,19 @@ const ko: Record<MessageKey, string> = {
   notANote: '이 보관함의 노트가 아닌 파일입니다',
   noteTooLarge: '노트가 1 MiB보다 큽니다',
   noteMissing: '노트가 더 이상 없습니다',
-  pickerUnavailable: '이 시스템에서는 폴더 선택 창을 쓸 수 없습니다. 경로를 붙여 넣으세요'
+  pickerUnavailable: '이 시스템에서는 폴더 선택 창을 쓸 수 없습니다. 경로를 붙여 넣으세요',
+  priorityHighest: '🔺 최우선',
+  priorityHigh: '⏫ 높은 우선순위',
+  priorityMedium: '🔼 보통 우선순위',
+  priorityLow: '🔽 낮은 우선순위',
+  priorityLowest: '⏬ 가장 낮은 우선순위',
+  dueOn: '기한 {day}',
+  dueToday: '오늘 마감',
+  dueOverdue: '기한 초과: {day}',
+  scheduledOn: '예정 {day}',
+  startsOn: '시작 {day}',
+  doneOn: '완료 {day}',
+  repeats: '반복: {rule}'
 }
 
 const TABLES: Record<string, Record<MessageKey, string>> = { en, es, ko }
