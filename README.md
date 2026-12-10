@@ -32,7 +32,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | 🔄 | **Up to date** | When a note changes on disk, the tree and the open note follow |
 | 🔎 | **Search** | By name and by content as you type, grouped by folder, or by `#tag` from the vault's tags |
 | ↗️ | **Open in Obsidian** | Opens the note in the app, even when the added folder is a subfolder of the vault |
-| 🌍 | **In Orca's language** | English, Spanish or Korean |
+| 🌍 | **In Orca's language** | English, Spanish, Korean or Japanese |
 
 ---
 
@@ -43,7 +43,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | `orca-plugin.json` | The manifest: the Obsidian panel, the worker, the icon and cover, and the `trusted-worker` access with its own storage |
 | `src/protocol.ts` | The contract between the panel and the worker |
 | `src/markdown/` | The Markdown reading: a note's text into the segments the panel draws (`segments.ts`) |
-| `src/panel/` | The panel (`panel.tsx`), the texts in English, Spanish and Korean (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
+| `src/panel/` | The panel (`panel.tsx`), the texts in English, Spanish, Korean and Japanese (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
 | `src/worker/` | The worker (`worker.ts`): vaults, search, backlinks and file watching, plus path handling, the folder picker and the drawing of Mermaid flowcharts and badges |
 | `assets/` | The icon, the cover and the social preview, and the script that draws them (`draw-images.ps1`) |
 | `site/` | The [project's page](https://moilolon.github.io/orca-obsidian-notes/): a cover and the code reference, made with TypeDoc |

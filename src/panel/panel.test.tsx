@@ -87,6 +87,14 @@ test('speaks Korean when Orca does', async () => {
   await view.unmount()
 })
 
+test('speaks Japanese when Orca does', async () => {
+  const view = await mount(panel, { host: host([]), locale: 'ja-JP' })
+  const summary = view.summary().join(' | ')
+  assert.ok(summary.includes('保管庫を追加'), summary)
+  assert.ok(view.find({ text: '参照…' }))
+  await view.unmount()
+})
+
 test('adds the folder picked in the system dialog and shows its notes', async () => {
   const testHost = host([])
   const view = await mount(panel, { host: testHost, locale: 'en' })
