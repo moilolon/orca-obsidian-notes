@@ -168,13 +168,16 @@ All four must exit 0 before a pull request. `.github/workflows/checks.yml` runs 
 tests and `orca plugin check` on every pull request (Dependabot's too) with the Orca CLI of the
 latest release (its Linux package). The job is `checks`, the status the `main` ruleset requires.
 
-- **Captures:** the tests can pass with a blank panel, so look at each change.
+- **Captures:** the tests can pass with a blank panel, so look at each change to a view.
   `orca plugin shot . --scenario <name> --json` draws a scenario of `src/panel/panel.check.ts`
-  with the worker on a stand-in host, without loading the plugin, into `.orca/shots/`. It needs
-  Orca's window hidden or minimized: with the window visible it fails, or exits 0 having drawn
-  Orca's own sidebar in place of the panel. Never bring the window forward or change what the
-  owner sees; report the error. Open the PNG and say what it shows; one that is not the panel
-  is never attached. While a plan is built, who takes it is in `docs/plan.md`, section 4.
+  with the worker on a stand-in host, without loading the plugin, into `.orca/shots/`. It is
+  not reliable: it has exited 0 having drawn Orca's own sidebar, the owner's sessions in it,
+  with Orca's window visible and with it minimized, or the scenario asked before; `--theme`
+  may not show; and a scenario draws images as placeholders. Open every PNG: one that is not
+  the panel on the scenario asked is deleted at once and never attached anywhere. Never bring
+  the window forward or change what the owner sees. When no capture comes out right, say so
+  and the owner looks at the panel in Orca. While a plan is built, who takes it is in
+  `docs/plan.md`, section 4.
 - **Loading the plugin** (`orca plugin dev load`) runs its code with its access list, so only
   the owner approves it; never pass `--approve` on their behalf. Every worktree holds a copy
   with the same id, and a folder load is keyed `local.notes`, so Orca treats the copies as one
