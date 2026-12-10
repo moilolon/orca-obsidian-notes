@@ -360,7 +360,7 @@ test('what follows the blank line is said to be the note, and it is counted in t
 })
 
 test('a path with a control or an invisible format character has no running agent, as one with a shell character; a new agent gets it', async () => {
-  for (const char of ['\u202e', '\u200b', '\ufeff', '\u0007']) assert.equal(hasUnsafeChar(`C:${sep}vault${sep}a${char}b.md`), true, JSON.stringify(char))
+  for (const char of ['\u202e', '\u200b', '\ufeff', '\u0007', '\u2060']) assert.equal(hasUnsafeChar(`C:${sep}vault${sep}a${char}b.md`), true, JSON.stringify(char))
   assert.equal(hasUnsafeChar(join('C:', 'vault', 'Plan é.md')), false)
   const { root, host, worker, done } = await setup({ agents: { 'ws-a': [row('t1', 'claude')] } }, { 'Zero\u200bwidth.md': 'invented\n' })
   try {
@@ -400,5 +400,22 @@ test('a host error from the list shows as it is when a running agent is checked,
     assert.deepEqual(host.callsOf('terminal.sendText'), [])
   } finally {
     await done()
+  }
+})
+
+test('the joiners of Persian, Devanagari and emoji names do not make a path unsafe; every other format character still does', () => {
+  for (const name of ['می\u200cخواهم.md', 'क्\u200dष.md', '👨\u200d👩\u200d👧.md']) assert.equal(hasUnsafeChar(join('C:', 'vault', name)), false, name)
+  for (const char of ['\u200b', '\u200e', '\u202e', '\u2066', '\ufeff', '\u00ad']) assert.equal(hasUnsafeChar(join('C:', 'vault', `a${char}.md`)), true, JSON.stringify(char))
+})
+
+test('a missing or odd host API version counts as older than 1.10: no running agent, agent_list_unsupported, a new agent still works', async () => {
+  for (const api of [undefined, null, {}, { major: 1 }, { major: '1', minor: '10' }, { major: 1, minor: Number.NaN }]) {
+    const old = olderOrca(10)
+    const orca = { ...(old.orca as object), api } as never
+    const found = await agentTargets(orca, '/vault/Plan.md')
+    assert.equal(found.oldHost, true, JSON.stringify(api))
+    assert.deepEqual(found.running, [])
+    await assert.rejects(() => sendNote(orca, '/vault/Plan.md', async () => null, { kind: 'running', terminalId: 't1', workspaceId: 'ws-a' }), /agent_list_unsupported/)
+    assert.equal((await sendNote(orca, '/vault/Plan.md', async () => 'text', { kind: 'new', agent: 'claude', workspaceId: 'ws-a' })).whole, true)
   }
 })

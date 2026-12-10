@@ -27,8 +27,11 @@ const SHELL_CHARS = /[`$;&|<>(){}[\]!%^*?~#'"\\]/
 /** Control characters and line ends of every kind, the ones a terminal acts on included. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g
 
-/** The invisible format characters (Unicode category Cf): they can reorder or hide what a line shows. */
-const FORMAT = /\p{Cf}/u
+/**
+ * The invisible format characters (Unicode category Cf): they can reorder or hide what a line
+ * shows. The joiners U+200C and U+200D are let through: Persian, Devanagari and emoji names need them.
+ */
+const FORMAT = /(?![\u200c\u200d])\p{Cf}/u
 const CONTROL_ANY = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
 
 /** The first host API in which `agents.list` answers for the workspace it is given. */
@@ -36,7 +39,9 @@ const LIST_BY_WORKSPACE = { major: 1, minor: 10 }
 
 /** Whether this host's `agents.list` takes a workspace: before, it answers for the focused one, which may be on another host. */
 export function canListByWorkspace(orca: OrcaWorkerApi): boolean {
-  const { major, minor } = orca.api
+  // A missing or odd version is taken as older than 1.10.
+  const { major, minor } = (orca.api ?? {}) as { major?: unknown; minor?: unknown }
+  if (typeof major !== 'number' || typeof minor !== 'number' || !Number.isFinite(major) || !Number.isFinite(minor)) return false
   return major > LIST_BY_WORKSPACE.major || (major === LIST_BY_WORKSPACE.major && minor >= LIST_BY_WORKSPACE.minor)
 }
 

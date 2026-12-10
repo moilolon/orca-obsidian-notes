@@ -121,7 +121,9 @@ code.
       `engines.orca` is 1.4.248. Before host API 1.10 (`orca.api`), `agents.list` cannot be asked per
       workspace: no running agent is offered, and a running target is refused. A new agent is
       offered only the kinds of the list (`claude`, `codex` and those running). A path with a shell
-      character, a control character or a Unicode format one gets no running agent. Its tests use a stand-in host and never start an agent or type into a terminal.
+      character, a control character or a Unicode format one (the joiners U+200C and U+200D
+      excepted) gets no running agent. A missing or odd `orca.api` counts as older than 1.10. Its
+      tests use a stand-in host and never start an agent or type into a terminal.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops. An installed copy (its folder named

@@ -1382,7 +1382,7 @@ test('with no focused workspace of this machine, the person picks one before a n
 test('a note whose path a shell acts on says why no running agent is offered', async () => {
   const { view } = await sendView({ ...TARGETS, running: [], shellPath: true })
   await view.press({ label: 'Send to an agent' })
-  assert.ok(shows(view, 'No running agent is offered: the path of this note has a character a shell acts on'))
+  assert.ok(shows(view, 'No running agent is offered: the path of this note has a character a terminal could act on or that cannot be seen'))
   assert.equal(view.findAll({ type: 'Button', text: 'claude in greenhouse' }).length, 0)
   assert.ok(view.find({ type: 'Button', text: 'New claude' }))
   await view.unmount()
