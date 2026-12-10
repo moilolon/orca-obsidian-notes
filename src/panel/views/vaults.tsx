@@ -1,5 +1,5 @@
 /**
- * The vaults page: the vaults added, and how to add another.
+ * The vaults page: the vaults added, how to add another, and the switch for the section lines.
  *
  * @module
  */

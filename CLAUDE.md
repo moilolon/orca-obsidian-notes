@@ -43,7 +43,7 @@ code.
       `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker).
       They import `state.ts` and each other, never a view.
     - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
-      `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
+      `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page, with the switch for the section lines). A render reads atoms
       and calls actions; it never awaits.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
@@ -95,6 +95,9 @@ code.
   `rounded`) of one pixel of the section's color, which fills the width and is clipped to the
   height. The heading stays Orca's own text, so it can be copied and follows Orca's font. A
   `##` heading has its line too, because Orca's tones are only four.
+  The person can turn the lines off with a switch on the vaults page (`sectionLines` in `state.ts`,
+  on by default, persisted under the plugin's own key, no new access): off, the headings keep their
+  room and the neutral band, and the reading view does not ask the worker for the lines.
 - Orca's `Image`, and the images inside its `Markdown`, show only `.png`, `.jpg`/`.jpeg` and
   `.webp` files of the plugin, never SVG, and `Markdown` draws every image the full width,
   whatever its `width`: what needs a size or alignment is a segment the panel draws itself.

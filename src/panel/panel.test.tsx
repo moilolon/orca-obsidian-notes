@@ -16,6 +16,9 @@ let commandPending = false
 /** How many times the panel asked, so the flag it clears is counted. */
 let commandAsks = 0
 
+/** What the panel asked the worker to draw for the section lines, in order. */
+const drawn: string[] = []
+
 /** What the panel asked the worker to open, in order. */
 const opened: unknown[] = []
 
@@ -47,8 +50,8 @@ function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES,
         commandPending = false
         return { pending }
       },
-      'notes.rules': ({ colors }) => ({ srcs: colors.map((color) => `assets/sections/rule-${color.slice(1)}.png`) }),
-      'notes.swatches': ({ colors }) => ({ srcs: colors.map((color) => `assets/sections/swatch-${color.slice(1)}.png`) })
+      'notes.rules': ({ colors }) => (drawn.push('rules'), { srcs: colors.map((color) => `assets/sections/rule-${color.slice(1)}.png`) }),
+      'notes.swatches': ({ colors }) => (drawn.push('swatches'), { srcs: colors.map((color) => `assets/sections/swatch-${color.slice(1)}.png`) })
     }
   })
 }
@@ -255,6 +258,7 @@ test('heads the note with its folders, its title once and its tags; other proper
   const notes: Record<string, string> = {
     'Docs/TODO.md': '---\ntags: [todo, "#work"]\nstatus: open\n---\n# My list\n\n## Today\nSomething\n'
   }
+  drawn.length = 0
   const testHost = host([VAULT], notes)
   const view = await mount(panel, { host: testHost, locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
@@ -479,12 +483,15 @@ test('draws the line in each section’s color until the person turns it off', a
   await view.settled()
   const lines = () => view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('assets/sections/'))
   assert.equal(lines().length, 2, view.summary().join(' | '))
+  assert.ok(drawn.length > 0)
+  drawn.length = 0
   await view.press({ label: 'Vaults' })
   await view.toggle({ label: 'A line in each section’s color under its heading' })
   assert.equal(view.persisted.plugin.sectionLines, false)
   await view.press({ label: 'Vaults' })
   assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
   assert.equal(lines().length, 0)
+  assert.deepEqual(drawn, [], 'with the lines off the worker is not asked for them')
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
