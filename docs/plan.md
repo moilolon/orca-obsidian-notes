@@ -64,8 +64,8 @@ told again.
   the branch of a `feature` or `bugfix` pull request, and `main` after its merge, ask the
   owner again. Unit tests, `plugin check` and
   `plugin validate` need none.
-- `orca plugin shot --scenario` draws inside Orca's window and cannot be trusted on this
-  panel (`CLAUDE.md`, *Captures*). Seen on 2026-12-10: with the window visible, twice, and
+- `orca plugin shot --scenario` draws inside Orca's window and sometimes draws something
+  else than the scenario asked (`CLAUDE.md`, *Captures*). Seen on 2026-12-10: with the window visible, twice, and
   with it minimized, in three of the six captures looked at, of eight taken, it exited 0 with no error having
   drawn Orca's own sidebar, the person's sessions in it; minimized, one capture showed the
   scenario asked before it, and two asked in light came out dark while the result said the
@@ -186,16 +186,16 @@ In this repo:
 
 1. `npm run typecheck`, `npm test`, `npm run check` and `npm run validate` pass. The job
    `checks` runs the first three on the pull request; the output of the fourth goes in it.
-2. The panel looked at: the tests can pass with a blank panel. While the panel is a
-   components panel nobody takes a capture, since `orca plugin shot` cannot be trusted
-   (section 2). Every phase that changes a view is looked at by the owner in Orca before it
-   is merged: on the invented vault (`src/panel/fixtures/vault/` of the clean copy, added as a
-   vault in the panel), item by item of what its **Accepted when** asked a capture of, in
-   light and dark where the phase asks both. The proof is a line in the pull request: the
-   commit looked at, the day, and what the owner said of each item, in words and with no
-   picture. Once the panel is an HTML page, the capture is the one S4's tooling takes.
-   Phases 1, 2 and 8 were merged before this rule and without that look: it is owed
-   (section 7).
+2. A capture from `orca plugin shot`, looked at by the coordinator, who takes it: the tests
+   can pass with a blank panel. The command sometimes draws something else (section 2), so a
+   capture counts only if it shows the panel and the scenario asked, known by the note's
+   title or the view; any other is deleted at once, and none that shows anything of the
+   owner's Orca is kept or attached. Workers do not take it. The coordinator tries a few
+   times, as Orca's window is, without asking the owner to move it. If no capture counts, the
+   coordinator says so and the owner looks at the panel in Orca instead, before the merge
+   where the phase releases a version; the pull request says which of the two happened.
+   Phases 1, 2, 3, 4 and 8 were merged with no capture: the coordinator tries theirs
+   (section 7). Once the panel is an HTML page, the capture is the one S4's tooling takes.
 3. A real run on a vault, where the phase changes what a note shows or how a vault is read:
    the plugin loaded from a clean copy of the branch (`CLAUDE.md`, *Where the plugin runs
    from*), by the owner or with the owner there.
@@ -224,9 +224,8 @@ Why only one is in `CLAUDE.md`, *Loading the plugin*.
 presses no task in it: what writes (phases 4, 5 and 9) is proven on an invented vault in a
 temporary folder, and on the owner's vault only by the owner. Note names,
 paths and contents never reach the repository, a commit, a pull request or a capture attached
-to one. No picture of the owner's look reaches a pull request: until the HTML panel a pull
-request carries no capture, and after it captures come from S4's tooling on the scenarios of
-`src/panel/panel.check.ts`, whose vaults are invented.
+to one: captures for a pull request come from the scenarios of `src/panel/panel.check.ts`,
+whose vaults are invented, and no picture of the owner's own look reaches one.
 
 ## 5. Spikes
 
@@ -295,8 +294,7 @@ them.
 
 **Captures and presses.** A scenario of `src/panel/panel.check.ts` holds a state and cannot
 press. So a phase proves a press in `src/panel/panel.test.tsx` (mount, press, assert), and a
-capture shows only a state a scenario can hold. Until the HTML panel the owner's look stands
-for the capture (section 4), and can press.
+capture shows only a state a scenario can hold.
 
 ### Phase 1. Task fields
 
@@ -637,16 +635,16 @@ repo's workers, which are never sent a real note).
 vault (rule 4), showing what phases 1 to 6 and 8 added, and 9 if it was built. They are drawn
 once the panel has its final form: after the move to an HTML panel, with the tooling of S4
 and Orca's real theme values (S6), in another font where Geist is not installed, which the
-owner accepts or not when the phase is built, or, if the move is dropped, taken by the owner
-from Orca's window with only the invented vault added, in each of Orca's two themes, and
-cropped to the panel so nothing else of the owner's Orca shows. A `chore`: it
+owner accepts or not when the phase is built, or, if the move is dropped, by `orca plugin
+shot` where its captures count (section 4) and otherwise taken by the owner from Orca's window
+with only the invented vault added, in each of Orca's two themes, and cropped to the panel so
+nothing else of the owner's Orca shows. A `chore`: it
 releases nothing, so the catalog shows them with the next version a later request releases.
 
 **Out.** A new cover or icon.
 
 **Files.** `assets/screenshots/*`, `orca-plugin.json`, scenarios in `src/panel/panel.check.ts`,
-`CLAUDE.md` (how they are redrawn). Taken by the owner, there are no scenarios to add and
-`CLAUDE.md` says they are redrawn by hand.
+`CLAUDE.md` (how they are redrawn; by hand, where the owner took them).
 
 **Accepted when.** `npm run validate` passes; each picture was opened and shows what its `alt`
 says; no name or path of a real vault, and nothing of Orca outside the panel, is in any.
@@ -831,11 +829,11 @@ approves, live check, merge, report.
 | --- | --- | --- |
 | Done | 0, 1, 2, 3, 4, 8, S1, S2, S3, S4, S6 | |
 | 3 | S5, S7 | the golden lines of phase 5; the golden files of S5; installing and loading S7's throwaway panels |
-| 4 | 5, 6 | the new access list; the look at each; merging each; phase 9's contract, with S5's answer |
-| 5 | 9 | the look; merging; a completion, live |
+| 4 | 5, 6 | the new access list; merging each; phase 9's contract, with S5's answer |
+| 5 | 9 | merging; a completion, live |
 | 6 | The plan for the HTML panel | reading it, with its review |
 | Last | 7 | |
-| Any | | the look owed at phases 1, 2 and 8, on the invented vault |
+| Any | The captures owed by phases 1, 2, 3, 4 and 8, by the coordinator | a look, where no capture counts |
 
-At the end of each phase the owner gets: what went in, the proof (check output and the owner's look, or the capture of S4's tooling after the move),
+At the end of each phase the owner gets: what went in, the proof (check output and the capture, or the owner's look where none counted),
 what was not verified, the problems found and what comes next.
