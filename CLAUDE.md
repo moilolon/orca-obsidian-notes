@@ -97,6 +97,9 @@ code.
   `rounded`) of one pixel of the section's color, which fills the width and is clipped to the
   height. The heading stays Orca's own text, so it can be copied and follows Orca's font. A
   `##` heading has its line too, because Orca's tones are only four.
+  The person can turn the lines off with a switch on the vaults page (`sectionLines` in `state.ts`,
+  on by default, persisted under the plugin's own key, no new access): off, the headings keep their
+  room and the neutral band, and the reading view does not ask the worker for the lines.
 - Orca's `Image`, and the images inside its `Markdown`, show only `.png`, `.jpg`/`.jpeg` and
   `.webp` files of the plugin, never SVG, and `Markdown` draws every image the full width,
   whatever its `width`: what needs a size or alignment is a segment the panel draws itself.

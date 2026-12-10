@@ -1,11 +1,11 @@
 /**
- * The vaults page: the vaults added, and how to add another.
+ * The vaults page: the vaults added, how to add another, and the switch for the section lines.
  *
  * @module
  */
-import { Box, Button, EmptyState, IconButton, Input, read, Row, Separator, set, Stack, Text } from 'orca'
+import { Box, Button, EmptyState, IconButton, Input, read, Row, Separator, set, Stack, Switch, Text } from 'orca'
 import { addVault, pickVault, removeVault, switchVault } from '../actions/vaults'
-import { folderName, guarded, newVault, text, vault, vaults } from '../state'
+import { folderName, guarded, newVault, sectionLines, text, vault, vaults } from '../state'
 import { SectionHeader } from '../ui'
 
 /** The add-a-vault block stays this wide on a wide panel, so the field is not a long thin bar. */
@@ -76,6 +76,14 @@ export function VaultsView() {
       <Stack gap="sm">
         {SectionHeader(text('addAnotherVault'))}
         {AddVault()}
+      </Stack>
+      <Separator />
+      {/* How a note reads, for every vault. */}
+      <Stack gap="xs">
+        {SectionHeader(text('reading'))}
+        <Box paddingX="sm">
+          <Switch label={text('sectionLines')} checked={read(sectionLines)} onChange={(on) => set(sectionLines, on)} />
+        </Box>
       </Stack>
     </Stack>
   )
