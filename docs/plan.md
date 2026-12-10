@@ -64,9 +64,13 @@ told again.
   the branch of a `feature` or `bugfix` pull request, and `main` after its merge, ask the
   owner again. Unit tests, `plugin check` and
   `plugin validate` need none.
-- `orca plugin shot --scenario` draws inside Orca's window: what it needs of it is in
-  `CLAUDE.md`, *Captures*, with what it does when the window is visible (seen twice on
-  2026-12-10, by a reviewer and by a worker).
+- `orca plugin shot --scenario` draws inside Orca's window and cannot be trusted on this
+  panel (`CLAUDE.md`, *Captures*). Seen on 2026-12-10: with the window visible, twice, and
+  with it minimized, in three of six captures looked at, it exited 0 with no error having
+  drawn Orca's own sidebar, the person's sessions in it; minimized, one capture showed the
+  scenario asked before it, two asked in light came out dark while the result said the theme
+  was applied, and a scenario draws every image as a placeholder, the section lines among
+  them.
 - No host call shows a plugin's own panel: only the CLI does (`orca plugin open <key>
   --panel <id>`), which opens the right sidebar if it is closed. From a worker on Windows a
   bare `orca` resolves to the app's `Orca.exe`, which runs as Node and fails: the launcher is
@@ -182,13 +186,12 @@ In this repo:
 
 1. `npm run typecheck`, `npm test`, `npm run check` and `npm run validate` pass. The job
    `checks` runs the first three on the pull request; the output of the fourth goes in it.
-2. A capture from `orca plugin shot`, looked at by whoever took it: the tests can pass with a
-   blank panel. Workers do not take it: with Orca's window visible it can draw the owner's
-   sidebar (section 2). The coordinator takes it when the owner says the window is minimized,
-   and checks it shows the panel; a phase merged without one says so in its report, and then
-   the owner's look at the panel in item 3 stands in for it. Phases 1, 2, 3, 4 and 8 were
-   merged with no capture: theirs are owed, and are taken together the first time the owner
-   says the window is minimized (section 7).
+2. The panel looked at: the tests can pass with a blank panel. While the panel is a
+   components panel nobody takes a capture, since `orca plugin shot` cannot be trusted
+   (section 2): the owner's look at the panel in Orca, in item 3, is the proof, and where a
+   phase's **Accepted when** asks for a capture, that look stands for it. A phase that changes
+   a view is therefore not merged before the owner looked, or its report says the look is
+   owed. Once the panel is an HTML page, the capture is the one S4's tooling takes.
 3. A real run on a vault, where the phase changes what a note shows or how a vault is read:
    the plugin loaded from a clean copy of the branch (`CLAUDE.md`, *Where the plugin runs
    from*), by the owner or with the owner there.
@@ -628,8 +631,8 @@ repo's workers, which are never sent a real note).
 vault (rule 4), showing what phases 1 to 6 and 8 added, and 9 if it was built. They are drawn
 once the panel has its final form: after the move to an HTML panel, with the tooling of S4
 and Orca's real theme values (S6), in another font where Geist is not installed, which the
-owner accepts or not when the phase is built, or, if the move is dropped, by `orca plugin shot` on the
-components panel. A `chore`: it
+owner accepts or not when the phase is built, or, if the move is dropped, taken by the owner
+from Orca's window on the invented vault. A `chore`: it
 releases nothing, so the catalog shows them with the next version a later request releases.
 
 **Out.** A new cover or icon.
@@ -643,7 +646,7 @@ says; no name or path of a real vault is in any.
 **Spikes.** None.
 
 **Risks.** `orca plugin validate` may refuse `screenshots` in this manifest: the phase then
-stops and reports. `orca plugin shot` may draw one theme only: the phase then ships that one
+stops and reports. The tooling may draw one theme only: the phase then ships that one
 and says so.
 
 ### Phase 8. Task notes
@@ -824,7 +827,6 @@ approves, live check, merge, report.
 | 5 | 9 | merging; a completion, live |
 | 6 | The plan for the HTML panel | reading it, with its review |
 | Last | 7 | |
-| Any | The captures owed by phases 1, 2, 3, 4 and 8 | saying Orca's window is minimized |
 
 At the end of each phase the owner gets: what went in, the proof (check output and capture),
 what was not verified, the problems found and what comes next.
