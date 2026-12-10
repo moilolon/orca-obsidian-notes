@@ -114,13 +114,14 @@ code.
       the note's full path holds none of the characters a shell acts on. A new agent gets the
       opening lines (English, fixed), the path and the note's text as its prompt (over 4,096
       characters, the lines and the path only), in the focused workspace only if `workspace.list`
-      holds it. A running agent is asked again first, and gets one line, `enter: false`, with the
+      holds it. A running agent is asked again first, and gets one line, `enter: true` (typed and sent), with the
       path and every control character and line end taken out, and no text of the note. The panel
       shows it in the note's header (`views/note-header.tsx`); the four accesses it needs
       (`workspace:read`, `agent:read`, `agent:launch`, `terminal:send`) are in the manifest, and
       `engines.orca` is 1.4.248. Before host API 1.10 (`orca.api`), `agents.list` cannot be asked per
       workspace: no running agent is offered, and a running target is refused. A new agent is
-      offered only the kinds of the list (`claude`, `codex` and those running). A path with a shell
+      offered only the kinds of the list (`claude` and those running: Orca lists no installed agents, and its session history needs
+      `history:read`, which the plugin does not ask for). A path with a shell
       character, a control character or a Unicode format one (the joiners U+200C and U+200D
       excepted) gets no running agent. A missing or odd `orca.api` counts as older than 1.10. Its
       tests use a stand-in host and never start an agent or type into a terminal.

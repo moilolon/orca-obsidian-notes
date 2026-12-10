@@ -42,7 +42,7 @@ export type AgentTargets = {
   workspaces: AgentWorkspace[]
   /** The workspace focused in Orca, only when `workspaces` holds it; otherwise null and the person picks one. */
   focused: string | null
-  /** The kinds of agent a new one can be: `claude`, `codex` and those the list shows running. */
+  /** The kinds of agent a new one can be: `claude` and those the list shows running. */
   kinds: string[]
   running: RunningAgent[]
   /** The note's path holds a character a shell acts on, a control character or an invisible one, so no running agent is offered. */
@@ -128,7 +128,7 @@ declare module 'orca' {
      * Sends the note to a target of `agents.targets`, never a text: the worker reads the note
      * itself. A new agent gets the opening lines, the path and the note's text as its prompt (over
      * 4,096 characters, the lines and the path only: `whole` is false); a running agent, asked
-     * again first, gets one line with the path in its terminal, not submitted.
+     * again first, gets one line with the path typed into its terminal and sent.
      */
     'agents.send': { input: { vault: string; path: string; target: SendTarget }; output: { terminalId: string; whole: boolean } }
     /** Opens the note in Obsidian through an `obsidian://` URL. */

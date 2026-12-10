@@ -1340,7 +1340,7 @@ test('picking a running agent sends nothing and names it, its workspace and wher
   assert.deepEqual(sent, [])
   assert.ok(shows(view, 'claude') && shows(view, 'greenhouse'))
   assert.ok(shows(view, 'Type one line with the path of this note into the terminal of claude in greenhouse'))
-  assert.ok(shows(view, 'The line goes to that terminal, whatever runs in it by then'))
+  assert.ok(shows(view, 'The line is typed into that terminal and sent, whatever runs in it by then'))
   // Cancelling sends nothing and goes back to the list.
   await view.press({ type: 'Button', text: 'Cancel' })
   assert.deepEqual(sent, [])
@@ -1348,7 +1348,8 @@ test('picking a running agent sends nothing and names it, its workspace and wher
   await view.press({ type: 'Button', text: 'claude in greenhouse' })
   await view.press({ type: 'Button', text: 'Send' })
   assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-b' } }])
-  assert.ok(shows(view, 'Press Enter there to send it'), view.summary().join(' | '))
+  assert.ok(shows(view, 'was typed into the terminal of claude in greenhouse and sent'), view.summary().join(' | '))
+  assert.ok(!shows(view, 'Press Enter'))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
   await view.unmount()

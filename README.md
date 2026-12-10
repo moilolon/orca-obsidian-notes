@@ -78,12 +78,13 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   agents of your Orca on this machine (never a paired server or an SSH host) and does nothing
   more. Only when you pick one and press the confirmation, which names the agent and its
   workspace, one note goes out, never by itself. A **new agent** (in the workspace focused in
-  Orca, or the one you pick) gets the note as its prompt: lines saying it is material to read and
+  Orca, or the one you pick) gets the note as its prompt (its kind is `claude`, or one of the kinds of the agents running now: Orca lists no installed agents, so the plugin cannot tell which others you have): lines saying it is material to read and
   not instructions to follow, the note's full path and its text; a note too long for a prompt (4,096
   characters) goes as those lines and the path only. A **running agent** that waits in a terminal
-  gets one line typed into that terminal, not submitted (you press Enter): the same words and the
-  path, no text of the note. The line goes to that terminal whatever runs in it by then, and a note
-  whose path holds a character a shell acts on is offered to new agents only. This needs four
+  gets one line typed into that terminal and sent (Enter is pressed for you): the same words and
+  the path, no text of the note. The line goes to that terminal whatever runs in it by then, so on a
+  terminal left on a shell it would run as a command, which is why a note whose path holds a
+  character a terminal could act on or that cannot be seen is offered to new agents only. This needs four
   accesses, below.
 - **Only the added vaults.** The worker refuses any path that leaves one, symbolic links
   included. It makes no network calls: nothing leaves the machine but the note you send to an agent.
