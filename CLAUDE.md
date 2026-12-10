@@ -172,7 +172,7 @@ latest release (its Linux package). The job is `checks`, the status the `main` r
   `orca plugin shot . --scenario <name> --json` draws a scenario of `src/panel/panel.check.ts`
   with the worker on a stand-in host, without loading the plugin, into `.orca/shots/`. It is
   not reliable: it has exited 0 having drawn Orca's own sidebar, the owner's sessions in it,
-  or the scenario asked before, with Orca's window visible and with it minimized; `--theme`
+  with Orca's window visible and with it minimized, or the scenario asked before; `--theme`
   may not show; and a scenario draws images as placeholders. Open every PNG: one that is not
   the panel on the scenario asked is deleted at once and never attached anywhere. Never bring
   the window forward or change what the owner sees. When no capture comes out right, say so

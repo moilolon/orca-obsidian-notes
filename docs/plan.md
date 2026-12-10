@@ -65,12 +65,12 @@ told again.
   owner again. Unit tests, `plugin check` and
   `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window and sometimes draws something
-  else than the scenario asked (`CLAUDE.md`, *Captures*). Seen on 2026-12-10: with the window visible, twice, and
-  with it minimized, in three of the six captures looked at, of eight taken, it exited 0 with no error having
-  drawn Orca's own sidebar, the person's sessions in it; minimized, one capture showed the
-  scenario asked before it, and two asked in light came out dark while the result said the
-  theme was applied. The command says a scenario draws images as placeholders (the section
-  lines are images).
+  else than the scenario asked (`CLAUDE.md`, *Captures*). Seen on 2026-12-10, each time with
+  exit 0: with the window visible, twice, Orca's own sidebar, the person's sessions in it;
+  with it minimized and no error reported, the same sidebar in three of the six captures
+  looked at, of eight taken, the scenario asked before in one, and two asked in light that
+  came out dark while the result said the theme was applied. The command says a scenario
+  draws images as placeholders (the section lines are images).
 - No host call shows a plugin's own panel: only the CLI does (`orca plugin open <key>
   --panel <id>`), which opens the right sidebar if it is closed. From a worker on Windows a
   bare `orca` resolves to the app's `Orca.exe`, which runs as Node and fails: the launcher is
@@ -188,14 +188,17 @@ In this repo:
    `checks` runs the first three on the pull request; the output of the fourth goes in it.
 2. A capture from `orca plugin shot`, looked at by the coordinator, who takes it: the tests
    can pass with a blank panel. The command sometimes draws something else (section 2), so a
-   capture counts only if it shows the panel and the scenario asked, known by the note's
-   title or the view; any other is deleted at once, and none that shows anything of the
-   owner's Orca is kept or attached. Workers do not take it. The coordinator tries a few
-   times, as Orca's window is, without asking the owner to move it. If no capture counts, the
-   coordinator says so and the owner looks at the panel in Orca instead, before the merge
-   where the phase releases a version; the pull request says which of the two happened.
-   Phases 1, 2, 3, 4 and 8 were merged with no capture: the coordinator tries theirs
-   (section 7). Once the panel is an HTML page, the capture is the one S4's tooling takes.
+   capture counts only if it shows the panel, the scenario asked (known by the note's title
+   or the view) and the theme asked; any other is deleted at once, and none that shows
+   anything of the owner's Orca is kept or attached. Workers do not take it. The coordinator
+   tries a few times, as Orca's window is, without asking the owner to move it. A capture
+   that counts is attached to the pull request, or to a comment on it when the phase is
+   already merged. If none counts, the coordinator says so and the owner looks at the panel
+   in Orca, on the invented vault the scenario reads (`src/panel/fixtures/vault/`), before
+   the merge; the pull request then says so in words, with the commit looked at and what the
+   owner saw, and with no picture. Phases 1, 2, 3, 4 and 8 were merged with no capture: the
+   coordinator tries theirs (section 7). Once the panel is an HTML page, the capture is the
+   one S4's tooling takes.
 3. A real run on a vault, where the phase changes what a note shows or how a vault is read:
    the plugin loaded from a clean copy of the branch (`CLAUDE.md`, *Where the plugin runs
    from*), by the owner or with the owner there.
