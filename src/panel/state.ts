@@ -9,7 +9,7 @@
 import { atom, derived, env, read, set, type TreeItem } from 'orca'
 import { localDay } from '../markdown/task-fields'
 import type { NoteLink, Property, Segment } from '../markdown/types'
-import type { NoteFile } from '../protocol'
+import type { AgentTargets, NoteFile, SendTarget } from '../protocol'
 import { format, messagesFor, WORKER_ERRORS, type MessageKey } from './i18n'
 
 export type View = 'notes' | 'search' | 'vaults' | 'reading'
@@ -93,6 +93,20 @@ export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' 
  * views scroll in a box keyed by it: Orca gives a panel no way to scroll, so a new key does it.
  */
 export const toTop = atom(0)
+/**
+ * Sending the open note to an agent (not persisted). `sendFor` is the note the send was opened
+ * for, '' when closed: the panel shows it only while that note is the one open. `agentTargets`
+ * is what the worker listed, null while it looks. `sendPick` is the target the person picked and
+ * has not confirmed: picking asks the worker nothing, only the confirming press does.
+ * `sendWorkspace` is the workspace a new agent starts in, null until chosen when Orca's focused
+ * one is not on this machine. `sendDone` words what was sent, once it was.
+ */
+export const sendFor = atom('')
+export const agentTargets = atom<AgentTargets | null>(null)
+export const sendPick = atom<SendTarget | null>(null)
+export const sendWorkspace = atom<string | null>(null)
+export const sending = atom(false)
+export const sendDone = atom('')
 export const newVault = atom('')
 export const problem = atom('')
 

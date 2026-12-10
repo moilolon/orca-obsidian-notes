@@ -51,7 +51,9 @@ code.
     - `actions/`: what the panel does, and the only modules that call `plugin.request`:
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
       links), `vaults.ts` (the vault list, the tree, the panel's start and its retries),
-      `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker).
+      `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker),
+      `agents.ts` (sending the open note to an agent: the targets, the pick and the confirming
+      press; picking asks the worker nothing, only `confirmSend` asks `agents.send`).
       They import `state.ts` and each other, never a view.
     - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
       `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
@@ -105,6 +107,18 @@ code.
       view on the post or on asking `notes.searchPending` when it mounts, both after the panel's
       start, and either clears the flag; one launcher runs at a time, and a press while it runs
       joins it. The search box takes no focus: Orca's `Input` cannot.
+    - `agents.ts`: the one place a note's text leaves the plugin, only on `agents.send`, which takes
+      the vault, the note and a target of `agents.targets`, never a text: the worker reads the note
+      itself through the guard of `vault-list.ts`. The targets are this machine's (`hostId` local):
+      a running agent is one with a `terminalId` and a state of `waiting` or `done`, and only when
+      the note's full path holds none of the characters a shell acts on. A new agent gets the
+      opening lines (English, fixed), the path and the note's text as its prompt (over 4,096
+      characters, the lines and the path only), in the focused workspace only if `workspace.list`
+      holds it. A running agent is asked again first, and gets one line, `enter: false`, with the
+      path and every control character and line end taken out, and no text of the note. The panel
+      shows it in the note's header (`views/note-header.tsx`); the four accesses it needs
+      (`workspace:read`, `agent:read`, `agent:launch`, `terminal:send`, `engines.orca` 1.4.248) are
+      in the manifest. Its tests use a stand-in host and never start an agent or type into a terminal.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops. An installed copy (its folder named

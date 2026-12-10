@@ -74,8 +74,19 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   `plugin open` for this plugin's panel, under one of its two keys (`local.notes` from a
   development folder, `moilolon.notes` from the catalog); nothing from a vault or from you
   reaches it.
+- **A note leaves the plugin in one case.** In a note's header, *Send to an agent* lists the
+  agents of your Orca on this machine (never a paired server or an SSH host) and does nothing
+  more. Only when you pick one and press the confirmation, which names the agent and its
+  workspace, one note goes out, never by itself. A **new agent** (in the workspace focused in
+  Orca, or the one you pick) gets the note as its prompt: lines saying it is material to read and
+  not instructions to follow, the note's full path and its text; a note too long for a prompt (4,096
+  characters) goes as those lines and the path only. A **running agent** that waits in a terminal
+  gets one line typed into that terminal, not submitted (you press Enter): the same words and the
+  path, no text of the note. The line goes to that terminal whatever runs in it by then, and a note
+  whose path holds a character a shell acts on is offered to new agents only. This needs four
+  accesses, below.
 - **Only the added vaults.** The worker refuses any path that leaves one, symbolic links
-  included. It makes no network calls: nothing leaves the machine.
+  included. It makes no network calls: nothing leaves the machine but the note you send to an agent.
 
 ---
 
@@ -83,8 +94,8 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 
 | Name | What it is |
 |---|---|
-| Orca `>=1.4.246` | The version the plugin needs (`engines.orca` in the manifest) |
-| Access | `trusted-worker`, and `storage:own` for the list of vaults; Orca asks for the approval on install |
+| Orca `>=1.4.248` | The version the plugin needs (`engines.orca` in the manifest) |
+| Access | `trusted-worker`, `storage:own` for the list of vaults, and, to send a note to an agent, `workspace:read` and `agent:read` (list your workspaces and agents), `agent:launch` (start an agent) and `terminal:send` (type into a terminal). Orca words the last two as starting agents and typing into terminals, local and SSH: the plugin keeps to this machine itself. Orca asks for the approval on install |
 | Vaults | Added in the panel's settings with the folder picker or by pasting the path; no environment variables |
 | Limits | Notes up to 1 MiB, 4000 entries in the tree (2000 rows drawn at once), 50 search results, 50 backlinks, images up to 10 MiB and a 200 MB image cache |
 

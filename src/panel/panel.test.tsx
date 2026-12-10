@@ -1277,3 +1277,141 @@ test('a note opened while a tick runs is not replaced when the tick ends', async
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+const TARGETS = {
+  workspaces: [
+    { id: 'ws-a', name: 'shed / garden' },
+    { id: 'ws-b', name: 'greenhouse' }
+  ],
+  focused: 'ws-a' as string | null,
+  kinds: ['claude', 'codex'],
+  running: [{ terminalId: 't1', workspaceId: 'ws-b', workspace: 'greenhouse', agent: 'claude' as string | null, title: 'tidy the notes', state: 'waiting' as const }],
+  shellPath: false
+}
+
+/** Whether the panel draws a text, a button or a callout holding these words. */
+function shows(view: { find(query: { text: RegExp }): unknown }, words: string): boolean {
+  return view.find({ text: new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, '\\/** A panel on the note TODO')) }) !== null
+}
+
+/** A panel on the note TODO, with a stand-in worker that answers the targets and records every send. */
+async function sendView(targets = TARGETS, fails?: string, locale = 'en') {
+  const targetsAsked: unknown[] = []
+  const sent: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT], NOTES, undefined, DOCS, {
+      'agents.targets': (params) => (targetsAsked.push(params), targets),
+      'agents.send': (params) => {
+        sent.push(params)
+        if (fails) throw hostError('invalid_params', fails)
+        return { terminalId: 't9', whole: true }
+      }
+    }),
+    locale,
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } }
+  })
+  return { view, targetsAsked, sent }
+}
+
+test('the note header has a button that sends nothing: it only lists what the note can go to', async () => {
+  const { view, targetsAsked, sent } = await sendView()
+  assert.ok(view.find({ label: 'Send to an agent' }))
+  assert.deepEqual(targetsAsked, [])
+  await view.press({ label: 'Send to an agent' })
+  assert.deepEqual(targetsAsked, [{ vault: VAULT, path: 'Docs/TODO.md' }])
+  assert.ok(shows(view, 'Running agents'))
+  assert.ok(shows(view, 'claude in greenhouse'))
+  assert.ok(shows(view, 'New claude') && shows(view, 'New codex'))
+  assert.deepEqual(sent, [])
+  // Pressing the button again closes it.
+  await view.press({ label: 'Send to an agent' })
+  assert.ok(!shows(view, 'Running agents'))
+  assert.deepEqual(sent, [])
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('picking a running agent sends nothing and names it, its workspace and where the line goes; the confirming press sends', async () => {
+  const { view, sent } = await sendView()
+  await view.press({ label: 'Send to an agent' })
+  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  assert.deepEqual(sent, [])
+  assert.ok(shows(view, 'claude') && shows(view, 'greenhouse'))
+  assert.ok(shows(view, 'Type one line with the path of this note into the terminal of claude in greenhouse'))
+  assert.ok(shows(view, 'The line goes to that terminal, whatever runs in it by then'))
+  // Cancelling sends nothing and goes back to the list.
+  await view.press({ type: 'Button', text: 'Cancel' })
+  assert.deepEqual(sent, [])
+  assert.ok(view.find({ type: 'Button', text: 'claude in greenhouse' }))
+  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  await view.press({ type: 'Button', text: 'Send' })
+  assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-b' } }])
+  assert.ok(shows(view, 'Press Enter there to send it'), view.summary().join(' | '))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('picking a new agent names its kind and the focused workspace, and sends only when confirmed', async () => {
+  const { view, sent } = await sendView()
+  await view.press({ label: 'Send to an agent' })
+  await view.press({ type: 'Button', text: 'New codex' })
+  assert.deepEqual(sent, [])
+  assert.ok(shows(view, 'Start codex in shed / garden with this note as its prompt'))
+  await view.press({ type: 'Button', text: 'Send' })
+  assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'new', agent: 'codex', workspaceId: 'ws-a' } }])
+  assert.ok(shows(view, 'Started codex in shed / garden with this note'), view.summary().join(' | '))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('with no focused workspace of this machine, the person picks one before a new agent can be picked', async () => {
+  const { view, sent } = await sendView({ ...TARGETS, focused: null })
+  await view.press({ label: 'Send to an agent' })
+  assert.equal(view.find({ type: 'Button', text: 'New claude' })?.props.disabled, true)
+  await view.select({ label: 'Workspace' }, 'ws-b')
+  assert.notEqual(view.find({ type: 'Button', text: 'New claude' })?.props.disabled, true)
+  await view.press({ type: 'Button', text: 'New claude' })
+  assert.ok(shows(view, 'Start claude in greenhouse'), view.summary().join(' | '))
+  assert.deepEqual(sent, [])
+  await view.unmount()
+})
+
+test('a note whose path a shell acts on says why no running agent is offered', async () => {
+  const { view } = await sendView({ ...TARGETS, running: [], shellPath: true })
+  await view.press({ label: 'Send to an agent' })
+  assert.ok(shows(view, 'No running agent is offered: the path of this note has a character a shell acts on'))
+  assert.equal(view.findAll({ type: 'Button', text: 'claude in greenhouse' }).length, 0)
+  assert.ok(view.find({ type: 'Button', text: 'New claude' }))
+  await view.unmount()
+})
+
+test('a send the worker refuses shows why, sends nothing more and reads the list again', async () => {
+  const { view, targetsAsked, sent } = await sendView(TARGETS, 'agent_gone')
+  await view.press({ label: 'Send to an agent' })
+  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  await view.press({ type: 'Button', text: 'Send' })
+  assert.equal(sent.length, 1)
+  assert.equal(targetsAsked.length, 2)
+  assert.ok(shows(view, 'That agent is no longer waiting'), view.summary().join(' | '))
+  assert.ok(view.find({ type: 'Button', text: 'claude in greenhouse' }))
+  await view.unmount()
+})
+
+test('the send is for the note it was opened on: another note shows none', async () => {
+  const { view } = await sendView()
+  await view.press({ label: 'Send to an agent' })
+  await view.press({ type: 'ListItem', text: /^Release/ })
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }))
+  assert.ok(!shows(view, 'Running agents'))
+  await view.unmount()
+})
+
+test('the send texts exist in every language', async () => {
+  for (const [locale, word] of [['es-ES', 'Enviar a un agente'], ['ko-KR', '에이전트에게 보내기'], ['ja-JP', 'エージェントに送る']] as const) {
+    const { view } = await sendView(TARGETS, undefined, locale)
+    assert.ok(view.find({ label: word }), locale)
+    await view.unmount()
+  }
+})

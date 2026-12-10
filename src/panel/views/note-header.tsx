@@ -3,16 +3,17 @@
  *
  * @module
  */
-import { Badge, Box, Button, Heading, IconButton, Image, KeyValue, read, Row, Separator, set, Stack, Text, type OrcaNode } from 'orca'
+import { Badge, Box, Button, Callout, Heading, IconButton, Image, KeyValue, read, Row, Select, Separator, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
 import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
 import { folderCrumbs, splitTitle } from '../../markdown/sections'
 import { completedOn, taskDayText, taskDueState, taskNote, type Recurrence, type TaskNote } from '../../markdown/task-note'
 import type { Property } from '../../markdown/types'
+import { cancelPick, chooseWorkspace, closeSend, confirmSend, pickTarget, runningAgent, toggleSend, workspaceName } from '../actions/agents'
 import { followLink } from '../actions/note'
 import { showInTree } from '../actions/navigation'
 import type { MessageKey } from '../i18n'
 import { FilesView } from '../segments/files'
-import { folderName, guarded, imageSources, propertiesOpen, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
+import { agentTargets, folderName, guarded, imageSources, propertiesOpen, sendDone, sendFor, sendPick, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
 import { TagChip } from '../ui'
 
 /**
@@ -142,6 +143,101 @@ function TaskChips(task: TaskNote, day: string, links: readonly ResolvedLink[]) 
 }
 
 /**
+ * The send to an agent, under the title while it is open: the agents of this machine to pick from,
+ * then what the pick would do, for the person to confirm. Picking sends nothing; the confirming
+ * button is the only press that does.
+ */
+function SendPanel() {
+  const targets = read(agentTargets)
+  const pick = read(sendPick)
+  const header = (
+    <Row gap="sm" align="center" justify="between">
+      <Text weight="semibold" size="sm">{text('sendTitle')}</Text>
+      <IconButton icon="close" label={text('sendClose')} variant="ghost" size="xs" onPress={closeSend} />
+    </Row>
+  )
+  if (read(sendDone)) {
+    return (
+      <Stack gap="xs">
+        {header}
+        <Callout tone="success">{read(sendDone)}</Callout>
+      </Stack>
+    )
+  }
+  if (!targets) {
+    return (
+      <Stack gap="xs">
+        {header}
+        <Spinner label={text('sendLooking')} />
+      </Stack>
+    )
+  }
+  if (pick) {
+    const where = workspaceName(pick.workspaceId)
+    const running = pick.kind === 'running' ? runningAgent(pick.terminalId) : undefined
+    const agent = (pick.kind === 'running' ? running?.agent : pick.agent) || text('sendAnAgent')
+    return (
+      <Stack gap="xs">
+        {header}
+        <Callout tone="warning">{text(pick.kind === 'running' ? 'sendConfirmRunning' : 'sendConfirmNew', { agent, workspace: where })}</Callout>
+        <Row gap="xs" align="center">
+          <Button size="xs" icon="agent" disabled={read(sending)} onPress={() => guarded(confirmSend)}>
+            {read(sending) ? text('sendSending') : text('sendConfirm')}
+          </Button>
+          <Button size="xs" variant="outline" disabled={read(sending)} onPress={cancelPick}>{text('sendCancel')}</Button>
+        </Row>
+      </Stack>
+    )
+  }
+  const workspace = read(sendWorkspace)
+  return (
+    <Stack gap="sm">
+      {header}
+      <Text muted size="xs">{text('sendNothingYet')}</Text>
+      <Stack gap="xs">
+        <Text muted size="xs">{text('sendRunningHead')}</Text>
+        {targets.shellPath ? <Text muted size="xs">{text('sendShellPath')}</Text> : null}
+        {!targets.shellPath && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
+        <Row gap="xs" wrap>
+          {targets.running.map((agent) => (
+            <Button
+              variant="outline"
+              size="xs"
+              icon="terminal"
+              tooltip={agent.title ? `${agent.title}: ${text('sendRunningTooltip')}` : text('sendRunningTooltip')}
+              onPress={() => pickTarget({ kind: 'running', terminalId: agent.terminalId, workspaceId: agent.workspaceId })}
+            >
+              {text('sendRunningAgent', { agent: agent.agent || text('sendAnAgent'), workspace: agent.workspace })}
+            </Button>
+          ))}
+        </Row>
+      </Stack>
+      <Stack gap="xs">
+        <Text muted size="xs">{text('sendNewHead')}</Text>
+        {targets.workspaces.length ? (
+          <Select
+            label={text('sendWorkspace')}
+            value={workspace ?? undefined}
+            placeholder={text('sendWorkspace')}
+            options={targets.workspaces.map((w) => ({ value: w.id, label: w.name }))}
+            onChange={chooseWorkspace}
+          />
+        ) : (
+          <Text muted size="xs">{text('sendNoWorkspace')}</Text>
+        )}
+        <Row gap="xs" wrap>
+          {targets.kinds.map((kind) => (
+            <Button variant="outline" size="xs" icon="agent" disabled={workspace === null} onPress={() => workspace !== null && pickTarget({ kind: 'new', agent: kind, workspaceId: workspace })}>
+              {text('sendNewAgent', { agent: kind })}
+            </Button>
+          ))}
+        </Row>
+      </Stack>
+    </Stack>
+  )
+}
+
+/**
  * The note's head: the folders it sits in, each opening the notes tree there; the title, the
  * opening `#` heading or the file name; the tags as badges; the other properties folded away.
  * A rule sets it apart from the note.
@@ -182,19 +278,18 @@ export function NoteHeader(open: OpenNote) {
                 ])}
               </Row>
             </Box>
-            {tags.length || others.length ? (
-              <Row gap="xs" align="center" wrap>
-                {/* A tag searches for the notes that share it: a button, at the smallest size Orca has, since its Badge cannot be pressed. */}
-                {tags.map((tag) => (
-                  TagChip(tag, `#${tag}`)
-                ))}
-                {others.length ? (
-                  <Button variant="ghost" size="xs" icon={read(propertiesOpen) ? 'collapse' : 'expand'} onPress={() => set(propertiesOpen, !read(propertiesOpen))}>
-                    {text('propertiesCount', { count: others.length })}
-                  </Button>
-                ) : null}
-              </Row>
-            ) : null}
+            <Row gap="xs" align="center" wrap>
+              <IconButton icon="agent" label={text('sendToAgent')} tooltip={text('sendToAgent')} variant="ghost" size="xs" onPress={() => guarded(toggleSend)} />
+              {/* A tag searches for the notes that share it: a button, at the smallest size Orca has, since its Badge cannot be pressed. */}
+              {tags.map((tag) => (
+                TagChip(tag, `#${tag}`)
+              ))}
+              {others.length ? (
+                <Button variant="ghost" size="xs" icon={read(propertiesOpen) ? 'collapse' : 'expand'} onPress={() => set(propertiesOpen, !read(propertiesOpen))}>
+                  {text('propertiesCount', { count: others.length })}
+                </Button>
+              ) : null}
+            </Row>
           </Box>
           {/* The title, after its icon when it has one, lined up as the note's HTML says. The
               spacer starts it where the folder icon above is drawn, 6 pixels inside its button. */}
@@ -209,6 +304,7 @@ export function NoteHeader(open: OpenNote) {
           </Box>
           {task ? TaskChips(task, read(today), open.links) : null}
         </Stack>
+        {read(sendFor) === open.path ? SendPanel() : null}
         {others.length && read(propertiesOpen) ? <Separator /> : null}
       {others.length && read(propertiesOpen) ? (
           <Stack gap="sm">
