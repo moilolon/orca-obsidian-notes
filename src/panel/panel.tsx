@@ -24,15 +24,16 @@ import { VaultsView } from './views/vaults'
  */
 export function setup(ctx: PanelContext): void {
   bindPanel(ctx.signal)
+  // The start ends by opening the last note, which would undo a search shown meanwhile: the
+  // command is heard after it, whether it came as a post or as the flag asked on mount.
+  const started = guarded(start).then(searchIfCommanded)
   ctx.subscriptions.push(
     plugin.on('notes.changed', ({ vault: changed }) => {
       if (changed === read(vault)) void guarded(followDisk)
     }),
     // The command "Obsidian: Search notes" reached an open panel.
-    plugin.on('notes.searchCommand', () => void searchFromCommand())
+    plugin.on('notes.searchCommand', () => void started.then(searchFromCommand))
   )
-  // A panel the command had to open asks once it has started, so the search follows the start.
-  void guarded(start).then(searchIfCommanded)
 }
 
 /** One segment of the views band: a button as wide as its share, raised when its view is the open one. */

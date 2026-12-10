@@ -226,3 +226,30 @@ test('when the launcher fails the command still tells the panel, logs why and le
   assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
   await worker.deactivate()
 })
+
+test('one launcher runs at a time: a press while it runs joins it, and its failure leaves no flag a later run needs', async () => {
+  let runs = 0
+  let finish: (error?: Error) => void = () => {}
+  main.launch.openPanel = () => {
+    runs++
+    return new Promise<void>((done, fail) => {
+      finish = (error) => (error ? fail(error) : done())
+    })
+  }
+  const worker = await mountWorker(main, { host: mockHost() })
+  const first = worker.command('notes.search')
+  const second = worker.command('notes.search')
+  await new Promise((tick) => setTimeout(tick, 5))
+  assert.equal(runs, 1)
+  finish(new Error('launcher exited with 1'))
+  await Promise.all([first, second])
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
+  // A press after it ended is a new run, and its flag stays.
+  const third = worker.command('notes.search')
+  await new Promise((tick) => setTimeout(tick, 5))
+  assert.equal(runs, 2)
+  finish()
+  await third
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: true })
+  await worker.deactivate()
+})

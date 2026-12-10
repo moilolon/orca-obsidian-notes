@@ -60,13 +60,16 @@ code.
       URL), `open.ts` (opens the other files a note links to in the system's app, never one
       that could run code), `folder-picker.ts` (PowerShell on Windows, `osascript` on macOS,
       `zenity` on Linux), `launcher.ts` (Orca's own launcher, `bin/orca.exe` under
-      `process.resourcesPath` on Windows, which runs the one command the worker has outside its
-      access list: `plugin open <this plugin's key> --panel=notes`, no shell, nothing from a
-      vault or the person). It serves the command "Obsidian: Search notes" (`notes.search`,
+      `process.resourcesPath` on Windows and `bin/orca` elsewhere, with no `orca` of the PATH as a
+      fallback, which runs the one command the worker has outside its access list: `plugin open
+      <key> --panel=notes`, no shell, with `local.notes` or `moilolon.notes`, the two constants
+      the plugin can have, the one that worked first next time; nothing from a vault or the
+      person). It serves the command "Obsidian: Search notes" (`notes.search`,
       default shortcut `Mod+Alt+O`, both in the manifest): the worker keeps a flag, posts
       `notes.searchCommand` to an open panel and runs the launcher; the panel shows the search
-      view on the post or on asking `notes.searchPending` when it mounts, and either clears the
-      flag. The search box takes no focus: Orca's `Input` cannot.
+      view on the post or on asking `notes.searchPending` when it mounts, both after the panel's
+      start, and either clears the flag; one launcher runs at a time, and a press while it runs
+      joins it. The search box takes no focus: Orca's `Input` cannot.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops. An installed copy (its folder named

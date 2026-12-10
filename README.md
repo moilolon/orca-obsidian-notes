@@ -66,7 +66,9 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 - **A shortcut to the search.** The command *Obsidian: Search notes* (`Ctrl+Alt+O`, `Cmd+Option+O`
   on macOS; you can change it in Orca's shortcuts) shows the panel on its search. To show it,
   the worker runs one command outside its access list, Orca's own launcher with
-  `plugin open` for this plugin's panel; nothing from a vault or from you reaches it.
+  `plugin open` for this plugin's panel, under one of its two keys (`local.notes` from a
+  development folder, `moilolon.notes` from the catalog); nothing from a vault or from you
+  reaches it.
 - **Only the added vaults.** The worker refuses any path that leaves one, symbolic links
   included. It makes no network calls: nothing leaves the machine.
 

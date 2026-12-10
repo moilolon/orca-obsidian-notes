@@ -1,9 +1,12 @@
 /**
  * Orca's own launcher, for the worker: the one command it runs, `plugin open`, to show the panel.
  *
- * No host call shows a plugin's panel, only the CLI does. The command is fixed: this plugin's key
- * and panel are its only arguments, run without a shell, and nothing of a vault or of the person
- * reaches it.
+ * No host call shows a plugin's panel, only the CLI does. The command is fixed: `plugin open`
+ * with one of this plugin's two keys, `local.notes` (a development folder) or `moilolon.notes`
+ * (installed from the catalog), and its panel, run without a shell. The keys are constants, tried
+ * in turn (the one that worked first, next time), and nothing of a vault, the panel or the
+ * person reaches the arguments. The launcher is the one under Orca's own resources: with none
+ * there, nothing runs, and no `orca` of the PATH is tried in its place.
  *
  * @module
  */
@@ -16,8 +19,15 @@ import { join } from 'node:path'
 export const PANEL_ID = 'notes'
 /** How long the launcher may take before the worker gives up on it. */
 const LAUNCHER_TIMEOUT_MS = 10000
-/** The plugin's id, which every key of it ends with (`local.notes` in development). */
-const KEY_SUFFIX = '.notes'
+/** This plugin's two possible keys: a development folder, and an install from the catalog. */
+export const PLUGIN_KEYS = ['local.notes', 'moilolon.notes'] as const
+/** The key that worked last, tried first next time; for the life of the worker. */
+let workedKey: string | null = null
+
+/** Forgets the key that worked: the tests start from none. */
+export function forgetKey(): void {
+  workedKey = null
+}
 
 /** What the launcher needs from the machine: replaced by a stand-in in the tests. */
 export type Machine = {
@@ -28,12 +38,13 @@ export type Machine = {
   home: string
   exists(path: string): boolean
   /** Runs a file with arguments and no shell; resolves to what it printed. */
-  run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<string>
+  run(file: string, args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<string>
 }
 
-function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+function run(file: string, args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<string> {
   return new Promise((resolveRun, rejectRun) => {
-    execFile(file, args, { timeout: LAUNCHER_TIMEOUT_MS, windowsHide: true, env, encoding: 'utf8' }, (error, stdout) => {
+    // No `shell`: the arguments reach the launcher as written.
+    execFile(file, args, { timeout: LAUNCHER_TIMEOUT_MS, windowsHide: true, env, encoding: 'utf8', signal }, (error, stdout) => {
       if (error) return rejectRun(error)
       resolveRun(String(stdout || ''))
     })
@@ -52,17 +63,14 @@ export function realMachine(): Machine {
 }
 
 /**
- * Where Orca's launcher is: `bin/orca.exe` under its resources on Windows, `bin/orca` elsewhere.
- * A bare `orca` on Windows is the app itself, which runs as Node and fails; elsewhere it is the
- * fallback when the folder is unknown. Null when Windows has no launcher to run.
+ * Where Orca's launcher is: `bin/orca.exe` under its resources on Windows, `bin/orca` elsewhere,
+ * or null when it is not there. There is no fallback: a bare `orca` on Windows is the app itself,
+ * and on a Linux desktop it can be an unrelated program.
  */
 export function launcherPath(machine: Pick<Machine, 'platform' | 'resourcesPath' | 'exists'>): string | null {
-  const windows = machine.platform === 'win32'
-  if (machine.resourcesPath) {
-    const path = join(machine.resourcesPath, 'bin', windows ? 'orca.exe' : 'orca')
-    if (machine.exists(path)) return path
-  }
-  return windows ? null : 'orca'
+  if (!machine.resourcesPath) return null
+  const path = join(machine.resourcesPath, 'bin', machine.platform === 'win32' ? 'orca.exe' : 'orca')
+  return machine.exists(path) ? path : null
 }
 
 /** The environment the launcher runs with: on Windows the worker may lack the folders it finds Orca by. */
@@ -75,30 +83,24 @@ export function launcherEnv(machine: Pick<Machine, 'platform' | 'env' | 'home'>)
   }
 }
 
-type Listed = { pluginKey: string; isDev?: boolean }
-
-/** The key of this plugin among those `plugin list --json` printed: the development copy first. */
-export function pluginKey(output: string): string | null {
-  let answer: unknown
-  try {
-    answer = JSON.parse(output)
-  } catch {
-    return null
-  }
-  const result = (answer as { result?: { plugins?: unknown } } | null)?.result
-  const listed: unknown = Array.isArray(answer) ? answer : result?.plugins
-  const entries = (Array.isArray(listed) ? listed : []).filter(
-    (entry): entry is Listed => typeof entry?.pluginKey === 'string' && entry.pluginKey.endsWith(KEY_SUFFIX)
-  )
-  return (entries.find((entry) => entry.isDev === true) ?? entries[0])?.pluginKey ?? null
-}
-
-/** Shows the panel in Orca's right sidebar, opening it if it is closed. Rejects with why it could not. */
-export async function openPanel(machine: Machine = realMachine()): Promise<void> {
+/**
+ * Shows the panel in Orca's right sidebar, opening it if it is closed. Rejects with why it could
+ * not: no launcher, or every key failed.
+ */
+export async function openPanel(machine: Machine = realMachine(), signal?: AbortSignal): Promise<void> {
   const launcher = launcherPath(machine)
-  if (!launcher) throw new Error('Orca launcher not found')
+  if (!launcher) throw new Error('Orca launcher not found under its resources')
   const env = launcherEnv(machine)
-  const key = pluginKey(await machine.run(launcher, ['plugin', 'list', '--json'], env))
-  if (!key) throw new Error('plugin key not found in the plugin list')
-  await machine.run(launcher, ['plugin', 'open', key, `--panel=${PANEL_ID}`, '--json'], env)
+  const keys = workedKey ? [workedKey, ...PLUGIN_KEYS.filter((key) => key !== workedKey)] : [...PLUGIN_KEYS]
+  const failures: string[] = []
+  for (const key of keys) {
+    try {
+      await machine.run(launcher, ['plugin', 'open', key, `--panel=${PANEL_ID}`, '--json'], env, signal)
+      workedKey = key
+      return
+    } catch (error) {
+      failures.push(`${key}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  throw new Error(`plugin open failed (${failures.join('; ')})`)
 }

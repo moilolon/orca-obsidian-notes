@@ -32,16 +32,24 @@ export default function activate(orca: OrcaWorkerApi): void {
   // The command "Obsidian: Search notes". An open panel hears the post; a panel the command has to
   // open asks for the flag when it mounts. Either clears it.
   let searchPending = false
-  orca.commands.register('notes.search', async () => {
+  // One launcher run at a time: a press while one runs joins it, and a run that fails clears the
+  // flag of every press it served, never one a later run is still to serve.
+  let showing: Promise<void> | null = null
+  orca.commands.register('notes.search', (_args, context) => {
     searchPending = true
     orca.panels.post('notes.searchCommand', {})
-    try {
-      await launch.openPanel()
-    } catch (error) {
-      // The panel could not be shown: a panel opened later by hand must not jump to the search.
-      searchPending = false
-      orca.log(`could not show the panel: ${error instanceof Error ? error.message : String(error)}`)
-    }
+    if (showing) return showing
+    showing = launch
+      .openPanel(undefined, context.signal)
+      .catch((error: unknown) => {
+        // The panel could not be shown: a panel opened later by hand must not jump to the search.
+        searchPending = false
+        orca.log(`could not show the panel: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      .finally(() => {
+        showing = null
+      })
+    return showing
   })
 
   orca.panels.handle('notes.searchPending', () => {
