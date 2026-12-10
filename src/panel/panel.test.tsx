@@ -470,23 +470,37 @@ test('a panel the search command had to open starts on the search view; one open
   await later.unmount()
 })
 
-/** The key of the box the views scroll in: a new one means Orca draws it again, at its top. */
-function bodyKey(view: { tree(): unknown }): string | undefined {
-  const walk = (node: unknown): string | undefined => {
-    if (!node || typeof node === 'string') return undefined
-    const { key, props, children } = node as { key?: string; props?: { scroll?: string }; children?: unknown[] }
-    if (props?.scroll === 'y' && key?.startsWith('body-')) return key
-    for (const child of children || []) {
+type Drawn = { key?: string; props?: { scroll?: string }; children?: unknown[] }
+
+/** The box the views scroll in, from the drawn tree: null when the panel draws none. */
+function bodyBox(view: { tree(): unknown }): Drawn | null {
+  const walk = (node: unknown): Drawn | null => {
+    if (!node || typeof node === 'string') return null
+    const drawn = node as Drawn
+    if (drawn.props?.scroll === 'y' && drawn.key?.startsWith('body-')) return drawn
+    for (const child of drawn.children || []) {
       const found = walk(child)
       if (found) return found
     }
-    return undefined
+    return null
   }
   return walk(view.tree())
 }
 
+/** The number in the box's key: a new one means Orca draws the box again, at its top. Fails when there is no box. */
 function bodyKeyNumber(view: { tree(): unknown }): number {
-  return Number(bodyKey(view)?.slice('body-'.length))
+  const box = bodyBox(view)
+  assert.ok(box, 'the panel draws no keyed scroll box')
+  const number = Number((box.key as string).slice('body-'.length))
+  assert.ok(Number.isInteger(number), `the box's key is not a number: ${box.key}`)
+  return number
+}
+
+/** Every text drawn inside a node. */
+function textsIn(node: unknown): string[] {
+  if (typeof node === 'string') return [node]
+  if (!node) return []
+  return ((node as Drawn).children || []).flatMap(textsIn)
 }
 
 test('keeps the head in place and takes what is below it back to the top', async () => {
@@ -494,7 +508,12 @@ test('keeps the head in place and takes what is below it back to the top', async
   await view.settled()
   // Orca gives a panel no way to scroll: the box below the head is drawn again, at its top.
   const first = bodyKeyNumber(view)
-  assert.ok(view.find({ type: 'Button', text: '←' }), 'the head is outside the scroll box')
+  const inside = textsIn(bodyBox(view))
+  for (const arrow of ['←', '→', '↑']) {
+    assert.ok(view.find({ type: 'Button', text: arrow }), `the head has ${arrow}`)
+    assert.ok(!inside.includes(arrow), `${arrow} is outside the scroll box`)
+  }
+  assert.ok(inside.includes('TODO'), `the note is inside the scroll box: ${inside.join(' | ')}`)
   await view.press({ type: 'Button', text: '↑' })
   assert.equal(bodyKeyNumber(view), first + 1)
   assert.ok(view.find({ type: 'Heading', text: 'TODO' }), view.summary().join(' | '))

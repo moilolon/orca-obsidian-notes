@@ -79,8 +79,9 @@ export const swatchSources = atom<Record<string, string | null>>({})
 /** Whether the open note's properties are unfolded; remembered from one note to the next. */
 export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' })
 /**
- * Counts the presses of "back to top". The views below the head scroll in a box keyed by it:
- * Orca gives a panel no way to scroll, so a new key draws the box again, at its top.
+ * Counts the times the box below the head must be drawn again, at its top: "back to top", a view
+ * switched to, a note opened from another view or note, a vault switched to, a tag searched. The
+ * views scroll in a box keyed by it: Orca gives a panel no way to scroll, so a new key does it.
  */
 export const toTop = atom(0)
 export const newVault = atom('')

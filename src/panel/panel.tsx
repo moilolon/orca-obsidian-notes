@@ -1,8 +1,9 @@
 /**
  * The sidebar panel's shell: the head, the band of views and the open one.
  *
- * The head holds back and forward, "back to top", the vault and its actions; it stays in place while the views scroll in a box below it. Each view is a file of
- * src/panel/views/, what they do is in src/panel/actions/, and what they know in src/panel/state.ts.
+ * The head holds back and forward, "back to top", the vault and its actions; it stays in place
+ * while the views scroll in a box below it. Each view is a file of src/panel/views/, what they do
+ * is in src/panel/actions/, and what they know in src/panel/state.ts.
  * Orca strips the types and compiles the JSX on load. Every text comes from src/panel/i18n.ts, in
  * Orca's language.
  *
