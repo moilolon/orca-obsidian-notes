@@ -4,7 +4,7 @@ import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { agentTargets, hostMachine, hasShellChar, type Machine, PROGRAMS, programsFound, hasUnsafeChar, MAX_PROMPT, newAgentPrompt, openingLines, runningLine, sendNote, withoutControls } from './agents'
+import { agentTargets, hostMachine, realMachine, hasShellChar, type Machine, PROGRAMS, programsFound, hasUnsafeChar, MAX_PROMPT, newAgentPrompt, openingLines, runningLine, sendNote, withoutControls } from './agents'
 import * as main from './worker'
 
 /** A machine with the programs given in one folder of its PATH; `claude` alone by default. */
@@ -82,7 +82,9 @@ test('an agent that is blocked is no target and one that works is; the kinds are
   const { root, host, worker, done } = await setup({ agents: { 'ws-a': [row('t1', 'claude', 'working'), row('t2', 'gemini', 'blocked'), row('t3', 'codex', 'waiting')], 'ws-b': [row('t4', 'bad kind!', 'waiting')] } })
   try {
     const found = await worker.request('agents.targets', { vault: root, path: 'Docs/Plan.md' })
-    assert.deepEqual(found.running.map((agent) => [agent.terminalId, agent.state]), [['t1', 'working'], ['t3', 'waiting'], ['t4', 'waiting']])
+    assert.deepEqual(found.running.map((agent) => [agent.terminalId, agent.state]), [['t1', 'working'], ['t3', 'waiting']])
+    // t4 waits in a workspace that is not the focused one: counted, not offered.
+    assert.equal(found.elsewhere, true)
     // A kind the host writes as anything but a plain name is not offered; a running kind that is plain is.
     assert.deepEqual(found.kinds, ['claude', 'gemini', 'codex'])
     // One blocked is refused at the send though it was sent anyway; one that works gets the line, as it is.
@@ -217,7 +219,7 @@ test('a terminal of another workspace or host, or one the list never had, gets n
   try {
     const running = (terminalId: string, workspaceId: string) => ({ kind: 'running', terminalId, workspaceId }) as const
     await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('t-far', 'ws-far') }), /workspace_unknown/)
-    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('t1', 'ws-b') }), /agent_gone/)
+    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('t1', 'ws-b') }), /agent_not_focused/)
     await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('nope', 'ws-a') }), /agent_gone/)
     await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'new', agent: 'claude', workspaceId: 'ws-far' } }), /workspace_unknown/)
     assert.deepEqual(host.callsOf('terminal.sendText'), [])
@@ -341,7 +343,7 @@ function olderOrca(minor: number) {
   const calls: string[] = []
   const answers: Record<string, unknown> = {
     'workspace.list': { workspaces: WORKSPACES, truncated: false },
-    'workspace.readContext': null,
+    'workspace.readContext': { workspaceId: 'ws-a', branch: 'main', displayName: 'garden', terminals: [] },
     'agents.list': { agents: [row('t1', 'claude')] },
     'agent.launch': { terminalId: 'term-new' },
     'terminal.sendText': { accepted: true }
@@ -522,4 +524,72 @@ test('the fixed words of the line are only letters, spaces, a comma and a colon'
   const marker = 'PATH-MARKER'
   const words = runningLine(marker).replace(marker, '')
   assert.match(words, /^[A-Za-z ,:]+$/)
+})
+
+test('a running agent outside the focused workspace is no target, and a send to one is refused before the host is asked', async () => {
+  const { root, host, worker, done } = await setup({ focused: 'ws-a', agents: { 'ws-a': [row('t1', 'claude')], 'ws-b': [row('t2', 'claude')] } })
+  try {
+    const found = await worker.request('agents.targets', { vault: root, path: 'Docs/Plan.md' })
+    assert.deepEqual(found.running.map((agent) => agent.terminalId), ['t1'])
+    assert.equal(found.elsewhere, true)
+    const before = host.calls.length
+    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 't2', workspaceId: 'ws-b' } }), /agent_not_focused/)
+    // Nothing of the agent list or the terminal was asked for it.
+    assert.deepEqual(host.calls.slice(before).map((call) => call.method).filter((method) => method === 'agents.list' || method === 'terminal.sendText'), [])
+    assert.deepEqual(host.callsOf('terminal.sendText'), [])
+  } finally {
+    await done()
+  }
+  // With no focused workspace on this machine, no running agent is offered at all.
+  const none = await setup({ focused: 'ws-far', agents: { 'ws-a': [row('t1', 'claude')] } })
+  try {
+    const found = await none.worker.request('agents.targets', { vault: none.root, path: 'Docs/Plan.md' })
+    assert.deepEqual(found.running, [])
+    assert.equal(found.elsewhere, true)
+    await assert.rejects(() => none.worker.request('agents.send', { vault: none.root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-a' } }), /agent_not_focused/)
+  } finally {
+    await none.done()
+  }
+})
+
+test('a PATH folder on the network is skipped: it is never listed', async () => {
+  const asked: string[] = []
+  const machine = machineWith(['claude'], {
+    path: ['//server/share', '\\\\server\\share', '/second'].join(sep === '\\' ? ';' : ':'),
+    names: async (folder) => (asked.push(folder), folder === '/second' ? ['claude'] : ['gemini'])
+  })
+  const found = await programsFound(machine)
+  assert.deepEqual(asked, ['/second'])
+  assert.deepEqual([...found], ['claude'])
+})
+
+test('a folder that never answers costs about the limit and finds nothing; the others are still read', async () => {
+  const machine = machineWith(['claude'], {
+    path: ['/dead', '/second'].join(sep === '\\' ? ';' : ':'),
+    timeoutMs: 30,
+    names: (folder) => (folder === '/dead' ? new Promise<string[]>(() => {}) : Promise.resolve(['claude']))
+  })
+  const started = Date.now()
+  const found = await programsFound(machine)
+  assert.ok(Date.now() - started < 1000, 'did not wait for the dead folder')
+  assert.deepEqual([...found], ['claude'])
+  // Without a limit of its own the folder gets about a second: a slow folder that answers sooner still counts.
+  const slow = machineWith(['claude'], { names: () => new Promise<string[]>((resolve) => setTimeout(() => resolve(['claude']), 50)) })
+  assert.deepEqual([...(await programsFound(slow))], ['claude'])
+})
+
+test('only files count: a folder named like a program is no program', async () => {
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'obsidian-notes-path-'))
+  try {
+    mkdirSync(join(dir, 'gemini.exe'))
+    mkdirSync(join(dir, 'gemini'))
+    writeFileSync(join(dir, 'claude'), '')
+    writeFileSync(join(dir, 'claude.exe'), '')
+    assert.deepEqual((await realMachine().names(dir)).sort(), ['claude', 'claude.exe'])
+    const machine = { ...realMachine(), path: dir, pathext: '.EXE' }
+    assert.deepEqual([...(await programsFound(machine))], ['claude'])
+    assert.deepEqual(await realMachine().names(join(dir, 'nothing')), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

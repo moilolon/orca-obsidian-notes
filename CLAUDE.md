@@ -115,27 +115,30 @@ code.
       takes the vault, the note and a target of `agents.targets`, never a text: the worker reads
       the note itself through the guard of `vault-list.ts`. The targets are this machine's
       (`hostId` local): a running agent is one with a `terminalId` and a state of `waiting`,
-      `done` or `working` (not `blocked`), and only when the note's full path holds no character a
-      shell acts on, no control character and no invisible format one (the joiners U+200C and
-      U+200D excepted). A new agent gets the opening lines (English, fixed), the path and the
-      note's text as its prompt (over 4,096 characters, the lines and the path only), in the
-      focused workspace only if `workspace.list` holds it. A running agent is asked again first,
-      and gets one line, `enter: true` (typed and sent), with the path and every control character
-      and line end taken out, and no text of the note. The kinds of a new agent: of the kinds the
-      host API's types name (`PROGRAMS`, with the program name of each), those whose program is
-      found by file name in the folders of the worker's own `PATH` (the endings of `PATHEXT` on
-      Windows; folders are read, nothing is run, and `hostMachine` lets a test pass its own), and
-      the kinds of the agents the list shows running; with no `claude` found the PATH is taken as
-      not the person's, and the kinds are `claude` and those running. The session history would
-      tell more but needs `history:read`, which the plugin does not ask for. A kind not offered at
-      the send is refused. The panel shows it in the note's header (`views/note-header.tsx`): the
-      running agents as rows, then a selector of kind (the last picked is remembered), one of
-      workspace and a button, which leads to the confirmation. The four accesses it needs
-      (`workspace:read`, `agent:read`, `agent:launch`, `terminal:send`) are in the manifest, and
-      `engines.orca` is 1.4.248. Before host API 1.10 (`orca.api`; a missing or odd one counts as
-      older), `agents.list` cannot be asked per workspace: no running agent is offered, and a
-      running target is refused. Its tests use a stand-in host and never start an agent or type
-      into a terminal.
+      `done` or `working` (not `blocked`), and only in the workspace focused in Orca (its
+      `terminal.send` refuses a terminal outside it; the worker refuses such a target at the send,
+      `agent_not_focused`, before asking the host, and `elsewhere` tells the panel there are
+      agents it could not offer), and only when the note's full path holds no character a shell
+      acts on, no control character and no invisible format one (the joiners U+200C and U+200D
+      excepted). A new agent gets the opening lines (English, fixed), the path and the note's text
+      as its prompt (over 4,096 characters, the lines and the path only), in the focused workspace
+      only if `workspace.list` holds it. A running agent is asked again first, and gets one line,
+      `enter: true` (typed and sent), with the path and every control character and line end taken
+      out, and no text of the note. The kinds of a new agent: of the kinds the host API's types
+      name (`PROGRAMS`, with the program name of each), those whose program is found by file name
+      in the folders of the worker's own `PATH` (the endings of `PATHEXT` on Windows; folders are
+      read, files only, a second at most each, none on the network (`\\` or `//`); nothing is run,
+      and `hostMachine` lets a test pass its own), and the kinds of the agents the list shows
+      running; with no `claude` found the PATH is taken as not the person's, and the kinds are
+      `claude` and those running. The session history would tell more but needs `history:read`,
+      which the plugin does not ask for. A kind not offered at the send is refused. The panel
+      shows it in the note's header (`views/note-header.tsx`): the running agents as rows, then a
+      selector of kind (the last picked is remembered), one of workspace and a button, which leads
+      to the confirmation. The four accesses it needs (`workspace:read`, `agent:read`,
+      `agent:launch`, `terminal:send`) are in the manifest, and `engines.orca` is 1.4.248. Before
+      host API 1.10 (`orca.api`; a missing or odd one counts as older), `agents.list` cannot be
+      asked per workspace: no running agent is offered, and a running target is refused. Its tests
+      use a stand-in host and never start an agent or type into a terminal.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops. An installed copy (its folder named

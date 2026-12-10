@@ -1346,9 +1346,10 @@ const TARGETS = {
   ],
   focused: 'ws-a' as string | null,
   kinds: ['claude', 'codex'],
-  running: [{ terminalId: 't1', workspaceId: 'ws-b', workspace: 'greenhouse', agent: 'claude' as string | null, title: 'tidy the notes', state: 'waiting' as const }],
+  running: [{ terminalId: 't1', workspaceId: 'ws-a', workspace: 'shed / garden', agent: 'claude' as string | null, title: 'tidy the notes', state: 'waiting' as const }],
   shellPath: false,
-  oldHost: false
+  oldHost: false,
+  elsewhere: false
 }
 
 /** Whether the panel draws a text, a button or a callout holding these words. */
@@ -1383,7 +1384,7 @@ test('the note header has a button that sends nothing: it only lists what the no
   assert.deepEqual(targetsAsked, [{ vault: VAULT, path: 'Docs/TODO.md' }])
   assert.ok(shows(view, 'Running agents'))
   assert.ok(view.find({ type: 'ListItem', text: /tidy the notes/ }))
-  assert.ok(shows(view, 'claude in greenhouse'))
+  assert.ok(shows(view, 'claude in shed / garden'))
   assert.ok(view.find({ label: 'Kind of agent' }) && view.find({ label: 'Workspace' }))
   assert.ok(view.find({ type: 'Button', text: 'Start claude' }))
   assert.deepEqual(sent, [])
@@ -1401,8 +1402,8 @@ test('picking a running agent sends nothing and names it, its workspace and wher
   await view.press({ label: 'Send to an agent' })
   await view.press({ type: 'ListItem', text: /tidy the notes/ })
   assert.deepEqual(sent, [])
-  assert.ok(shows(view, 'claude') && shows(view, 'greenhouse'))
-  assert.ok(shows(view, 'Type one line with the path of this note into the terminal of claude in greenhouse'))
+  assert.ok(shows(view, 'claude') && shows(view, 'shed / garden'))
+  assert.ok(shows(view, 'Type one line with the path of this note into the terminal of claude in shed / garden'))
   assert.ok(shows(view, 'The line is typed into that terminal and sent, whatever runs in it by then'))
   // Cancelling sends nothing and goes back to the list.
   await view.press({ type: 'Button', text: 'Cancel' })
@@ -1410,8 +1411,8 @@ test('picking a running agent sends nothing and names it, its workspace and wher
   assert.ok(view.find({ type: 'ListItem', text: /tidy the notes/ }))
   await view.press({ type: 'ListItem', text: /tidy the notes/ })
   await view.press({ type: 'Button', text: 'Send' })
-  assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-b' } }])
-  assert.ok(shows(view, 'was typed into the terminal of claude in greenhouse and sent'), view.summary().join(' | '))
+  assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-a' } }])
+  assert.ok(shows(view, 'was typed into the terminal of claude in shed / garden and sent'), view.summary().join(' | '))
   assert.ok(!shows(view, 'Press Enter'))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
@@ -1549,9 +1550,25 @@ test('the confirmation of an agent that works says it is working and that it get
   await view.press({ label: 'Send to an agent' })
   assert.ok(shows(view, 'working'))
   await view.press({ type: 'ListItem', text: /tidy the notes/ })
-  assert.ok(shows(view, 'claude in greenhouse is working. The line is typed into its terminal and sent as it is'))
+  assert.ok(shows(view, 'claude in shed / garden is working. The line is typed into its terminal and sent as it is'))
   assert.deepEqual(sent, [])
   await view.press({ type: 'Button', text: 'Send' })
   assert.equal(sent.length, 1)
+  await view.unmount()
+})
+
+test('with agents only in other workspaces none is offered and one muted line says they cannot be written to', async () => {
+  const { view } = await sendView({ ...TARGETS, running: [], elsewhere: true })
+  await view.press({ label: 'Send to an agent' })
+  assert.ok(shows(view, 'Agents of other workspaces cannot be written to'))
+  assert.equal(view.find({ type: 'ListItem', text: /tidy the notes/ }), null)
+  assert.ok(!shows(view, 'No agent is waiting'))
+  await view.unmount()
+})
+
+test('with no agent elsewhere the line about other workspaces is not shown', async () => {
+  const { view } = await sendView()
+  await view.press({ label: 'Send to an agent' })
+  assert.ok(!shows(view, 'Agents of other workspaces'))
   await view.unmount()
 })

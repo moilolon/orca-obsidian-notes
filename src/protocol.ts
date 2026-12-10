@@ -49,6 +49,8 @@ export type AgentTargets = {
   shellPath: boolean
   /** This Orca's host API is older than 1.10: `agents.list` cannot be asked per workspace, so no running agent is offered. */
   oldHost: boolean
+  /** Agents that could be written to run in workspaces other than the focused one: Orca refuses a terminal outside it, so none is offered. */
+  elsewhere: boolean
 }
 
 /** One target of the list: a new agent of a kind in a workspace, or a running agent's terminal. */

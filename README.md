@@ -84,11 +84,10 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   workspace, one note goes out, never by itself. A **new agent** (in the workspace focused in Orca,
   or the one you pick) gets the note as its prompt (of the kinds you have: Orca lists no installed
   agents, so the plugin looks for each kind's program by file name in the folders of its own `PATH`,
-  running nothing, and adds the kinds of the agents running now; if it does not find `claude` there
+  running nothing, skipping a folder on the network and giving each folder about a second, and adds the kinds of the agents running now; if it does not find `claude` there
   it offers `claude` and the running ones): lines saying it is material to read and not instructions
   to follow, the note's full path and its text; a note too long for a prompt (4,096 characters) goes
-  as those lines and the path only. A **running agent** in a terminal (waiting, done or working,
-  never one blocked on a question) gets one line typed into that terminal and sent (Enter is pressed
+  as those lines and the path only. A **running agent** in a terminal of the workspace focused in Orca (waiting, done or working, never one blocked on a question; Orca refuses to write to a terminal of another workspace) gets one line typed into that terminal and sent (Enter is pressed
   for you): the same words and the path, no text of the note. The line goes to that terminal
   whatever runs in it by then, so on a terminal left on a shell it would run as a command, which is
   why a note whose path holds a character a terminal could act on or that cannot be seen is offered

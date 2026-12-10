@@ -149,6 +149,7 @@ const en = {
   sendWorkspace: 'Workspace',
   sendNewAgent: 'Start {agent}',
   sendKind: 'Kind of agent',
+  sendElsewhere: 'Agents of other workspaces cannot be written to: only those of the workspace focused in Orca are offered.',
   sendWorkingMark: 'working',
   sendConfirmWorking: '{agent} in {workspace} is working. The line is typed into its terminal and sent as it is, whatever runs in it by then.',
   sendNoWorkspace: 'Orca has no workspace on this machine to start an agent in.',
@@ -168,6 +169,7 @@ const en = {
   agentRefused: 'Orca did not take the line',
   agentKindInvalid: 'That kind of agent is not valid',
   agentTextTooLong: 'The path of this note is too long to send',
+  agentNotFocused: 'Only agents of the workspace focused in Orca can be written to',
   sendOldHost: 'No running agent is offered: this version of Orca cannot list the agents of each workspace. A new agent can still be started.',
   agentListUnsupported: 'This version of Orca cannot list the agents of each workspace: nothing was sent to a running agent',
   agentTargetInvalid: 'That target is not valid'
@@ -317,6 +319,7 @@ const es: Record<MessageKey, string> = {
   sendWorkspace: 'Espacio de trabajo',
   sendNewAgent: 'Iniciar {agent}',
   sendKind: 'Tipo de agente',
+  sendElsewhere: 'No se puede escribir en los agentes de otros espacios de trabajo: solo se ofrecen los del espacio enfocado en Orca.',
   sendWorkingMark: 'trabajando',
   sendConfirmWorking: '{agent} en {workspace} está trabajando. La línea se escribe en su terminal y se envía tal cual, sea lo que sea lo que se ejecute en él entonces.',
   sendNoWorkspace: 'Orca no tiene ningún espacio de trabajo en este equipo donde iniciar un agente.',
@@ -336,6 +339,7 @@ const es: Record<MessageKey, string> = {
   agentRefused: 'Orca no aceptó la línea',
   agentKindInvalid: 'Ese tipo de agente no es válido',
   agentTextTooLong: 'La ruta de esta nota es demasiado larga para enviarla',
+  agentNotFocused: 'Solo se puede escribir en los agentes del espacio de trabajo enfocado en Orca',
   sendOldHost: 'No se ofrece ningún agente en marcha: esta versión de Orca no puede listar los agentes de cada espacio de trabajo. Se puede iniciar un agente nuevo.',
   agentListUnsupported: 'Esta versión de Orca no puede listar los agentes de cada espacio de trabajo: no se envió nada a un agente en marcha',
   agentTargetInvalid: 'Ese destino no es válido'
@@ -483,6 +487,7 @@ const ko: Record<MessageKey, string> = {
   sendWorkspace: '워크스페이스',
   sendNewAgent: '{agent} 시작',
   sendKind: '에이전트 종류',
+  sendElsewhere: '다른 워크스페이스의 에이전트에는 쓸 수 없습니다. Orca에서 포커스된 워크스페이스의 에이전트만 표시합니다.',
   sendWorkingMark: '작업 중',
   sendConfirmWorking: '{workspace}의 {agent}은(는) 작업 중입니다. 그 줄은 그때 그 터미널에서 무엇이 실행되든 그대로 입력되어 전송됩니다.',
   sendNoWorkspace: '에이전트를 시작할 수 있는 워크스페이스가 이 컴퓨터의 Orca에 없습니다.',
@@ -502,6 +507,7 @@ const ko: Record<MessageKey, string> = {
   agentRefused: 'Orca가 그 줄을 받지 않았습니다',
   agentKindInvalid: '올바르지 않은 에이전트 종류입니다',
   agentTextTooLong: '이 노트의 경로가 너무 길어 보낼 수 없습니다',
+  agentNotFocused: 'Orca에서 포커스된 워크스페이스의 에이전트에만 쓸 수 있습니다',
   sendOldHost: '실행 중인 에이전트는 표시하지 않습니다. 이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없습니다. 새 에이전트는 시작할 수 있습니다.',
   agentListUnsupported: '이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없어 실행 중인 에이전트에는 아무것도 보내지 않았습니다',
   agentTargetInvalid: '올바르지 않은 대상입니다'
@@ -649,6 +655,7 @@ const ja: Record<MessageKey, string> = {
   sendWorkspace: 'ワークスペース',
   sendNewAgent: '{agent} を起動',
   sendKind: 'エージェントの種類',
+  sendElsewhere: '他のワークスペースのエージェントには書き込めません。Orca でフォーカスされているワークスペースのものだけを表示します。',
   sendWorkingMark: '作業中',
   sendConfirmWorking: '{workspace} の {agent} は作業中です。その行は、そのとき何が動いていても、そのままそのターミナルに入力されて送信されます。',
   sendNoWorkspace: 'エージェントを起動できるワークスペースが、このコンピューターの Orca にありません。',
@@ -668,6 +675,7 @@ const ja: Record<MessageKey, string> = {
   agentRefused: 'Orca はその行を受け付けませんでした',
   agentKindInvalid: 'そのエージェントの種類は無効です',
   agentTextTooLong: 'このノートのパスが長すぎて送れません',
+  agentNotFocused: 'Orca でフォーカスされているワークスペースのエージェントにのみ書き込めます',
   sendOldHost: '実行中のエージェントは表示されません。この版の Orca はワークスペースごとのエージェント一覧を取得できません。新しいエージェントは起動できます。',
   agentListUnsupported: 'この版の Orca はワークスペースごとのエージェント一覧を取得できないため、実行中のエージェントには何も送りませんでした',
   agentTargetInvalid: 'その送信先は無効です'
@@ -715,5 +723,6 @@ export const WORKER_ERRORS: Record<string, MessageKey> = {
   agent_kind_invalid: 'agentKindInvalid',
   agent_text_too_long: 'agentTextTooLong',
   agent_list_unsupported: 'agentListUnsupported',
-  agent_target_invalid: 'agentTargetInvalid'
+  agent_target_invalid: 'agentTargetInvalid',
+  agent_not_focused: 'agentNotFocused'
 }

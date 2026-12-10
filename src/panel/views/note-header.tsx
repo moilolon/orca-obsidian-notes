@@ -197,8 +197,9 @@ function SendPanel() {
       <Stack gap="xs">
         <Text muted size="xs">{text('sendRunningHead')}</Text>
         {targets.shellPath ? <Text muted size="xs">{text('sendShellPath')}</Text> : null}
+        {targets.elsewhere && !targets.shellPath && !targets.oldHost ? <Text muted size="xs">{text('sendElsewhere')}</Text> : null}
         {targets.oldHost ? <Text muted size="xs">{text('sendOldHost')}</Text> : null}
-        {!targets.shellPath && !targets.oldHost && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
+        {!targets.shellPath && !targets.oldHost && !targets.elsewhere && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
         {targets.running.length ? (
           <List label={text('sendRunningHead')}>
             {targets.running.map((agent) => (

@@ -44,26 +44,52 @@ export type Machine = {
   path: string
   /** PATHEXT on Windows, the endings a program's file may have; empty elsewhere. */
   pathext: string
-  /** The file names of a folder; none when it cannot be read. */
+  /** The names of the files of a folder (no folder among them); none when it cannot be read. */
   names(folder: string): Promise<string[]>
+  /** How long a folder may take to list, in milliseconds; about one second when unset. */
+  timeoutMs?: number
 }
+
+/** How long the listing of one PATH folder may take: a dead or network folder must not hold the list. */
+const FOLDER_MS = 1000
+
+/** A folder on the network (`\\\\host` or `//host`): reading it would reach out, so it is skipped. */
+const NETWORK_FOLDER = /^[\\/]{2}/
 
 /** The machine as it is: this process's PATH, and the folders read from disk. */
 export function realMachine(): Machine {
   return {
     path: process.env.PATH ?? process.env.Path ?? '',
     pathext: process.platform === 'win32' ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : '',
-    names: (folder) => readdir(folder).catch(() => [])
+    // Files only: a folder named like a program is no program. A link is taken as a file.
+    names: (folder) =>
+      readdir(folder, { withFileTypes: true }).then(
+        (entries) => entries.filter((entry) => entry.isFile() || entry.isSymbolicLink()).map((entry) => entry.name),
+        () => []
+      )
   }
 }
 
 /** The machine the handlers read: the tests put theirs here, so none looks at the real PATH. */
 export const hostMachine = { value: realMachine }
 
+/** One folder's files, or none when it fails or takes longer than the limit. */
+async function listed(machine: Machine, folder: string): Promise<string[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<string[]>((resolve) => {
+    timer = setTimeout(() => resolve([]), machine.timeoutMs ?? FOLDER_MS)
+  })
+  try {
+    return await Promise.race([machine.names(folder).catch(() => [] as string[]), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** The programs found by file name in the folders of the PATH, each once. */
 export async function programsFound(machine: Machine): Promise<Set<string>> {
-  const folders = machine.path.split(delimiter).filter(Boolean)
-  const lists = await Promise.all(folders.map((folder) => machine.names(folder).catch(() => [] as string[])))
+  const folders = machine.path.split(delimiter).filter((folder) => folder && !NETWORK_FOLDER.test(folder))
+  const lists = await Promise.all(folders.map((folder) => listed(machine, folder)))
   const names = new Set(lists.flat().map((name) => name.toLowerCase()))
   const endings = machine.pathext.split(';').filter(Boolean).map((ending) => ending.toLowerCase())
   const found = new Set<string>()
@@ -166,6 +192,15 @@ async function localWorkspaces(orca: OrcaWorkerApi): Promise<LocalWorkspace[]> {
 /** The states of a running agent that is a target: one blocked on a question is not. */
 const TARGET_STATES: readonly string[] = ['waiting', 'done', 'working']
 
+/**
+ * The workspace focused in Orca when `workspace.list` holds it on this machine, else null. Orca's
+ * `terminal.send` refuses a terminal outside it, so only its agents can be written to.
+ */
+async function focusedOf(orca: OrcaWorkerApi, workspaces: readonly LocalWorkspace[]): Promise<string | null> {
+  const context = await orca.host.call('workspace.readContext').catch(() => null)
+  return workspaces.find((w) => w.id === context?.workspaceId)?.id ?? null
+}
+
 /** The agents of one workspace; the host's own error when it cannot say. */
 async function agentsOf(orca: OrcaWorkerApi, workspaceId: string) {
   return (await orca.host.call('agents.list', { workspaceId })).agents
@@ -195,11 +230,11 @@ async function kindsOf(machine: Machine, rows: readonly { agent: string | null }
  */
 export async function agentTargets(orca: OrcaWorkerApi, file: string, machine: Machine = hostMachine.value()): Promise<AgentTargets> {
   const workspaces = await localWorkspaces(orca)
-  const context = await orca.host.call('workspace.readContext').catch(() => null)
-  const focused = workspaces.find((w) => w.id === context?.workspaceId)?.id ?? null
+  const focused = await focusedOf(orca, workspaces)
   const shellPath = hasUnsafeChar(file)
   const oldHost = !canListByWorkspace(orca)
   const running: RunningAgent[] = []
+  let elsewhere = false
   // Before host API 1.10 the list answers for the focused workspace whatever is asked: none is read.
   const lists = oldHost ? [] : await Promise.all(workspaces.map(async (w) => ({ w, agents: await agentsOrNone(orca, w.id) })))
   const kinds = await kindsOf(machine, lists.flatMap(({ agents }) => agents))
@@ -207,10 +242,15 @@ export async function agentTargets(orca: OrcaWorkerApi, file: string, machine: M
     for (const row of agents) {
       // One blocked on a question reads keys, and one in Orca's chat has no terminal.
       if (shellPath || !row.terminalId || !TARGET_STATES.includes(row.state)) continue
+      // Only the focused workspace's terminals can be written to: the others are counted, not offered.
+      if (w.id !== focused) {
+        elsewhere = true
+        continue
+      }
       running.push({ terminalId: row.terminalId, workspaceId: w.id, workspace: w.name, agent: row.agent, title: row.title, state: row.state as RunningAgent['state'] })
     }
   }
-  return { workspaces, focused, kinds, running, shellPath, oldHost }
+  return { workspaces, focused, kinds, running, shellPath, oldHost, elsewhere }
 }
 
 /**
@@ -240,6 +280,8 @@ export async function sendNote(
   if (target.kind !== 'running' || typeof target.terminalId !== 'string') throw invalid('agent_gone')
   if (!canListByWorkspace(orca)) throw invalid('agent_list_unsupported')
   if (hasUnsafeChar(file)) throw invalid('agent_path_unsafe')
+  // Orca refuses a terminal outside the focused workspace: not asked of it.
+  if (target.workspaceId !== (await focusedOf(orca, workspaces))) throw invalid('agent_not_focused')
   const still = (await agentsOf(orca, target.workspaceId)).some(
     (row) => row.terminalId === target.terminalId && TARGET_STATES.includes(row.state)
   )
