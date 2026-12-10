@@ -70,8 +70,18 @@ told again.
   keybindings need no capability, but a manifest that adds them needs a new approval.
 - Orca's `Input` cannot be given the focus.
 - A worker's answer to `plugin.request` is JSON of at most 1 MiB, and the request 64 KiB.
-- `agent.launch` takes a prompt of at most 4,096 characters. `agents.list` gives no
-  `terminalId`, and an agent that has exited shows as one that waits (`done`).
+- `agent.launch` takes a prompt of at most 4,096 characters and submits it. The host lists no
+  kinds of agent: a kind is a free text, and one not installed is the host's error.
+- `agents.list` answers one workspace at a time. A row carries a `terminalId` only for an agent
+  that runs in a terminal; one in Orca's own chat has none. An agent that waits and one that
+  has finished both show `done`. `terminal.list` gives each terminal's id and title, nothing
+  that tells an agent from a shell. Closing a terminal takes it out of both lists.
+- `terminal.sendText` with `enter: false` writes to the terminal as typed: a newline submits
+  in an agent and runs the line in a shell, and control characters act. Wrapped in the marks
+  of a bracketed paste, a text of several lines lands in a running agent as one paste, not
+  submitted, and a shell runs nothing of it.
+- Two plugins that ask for the same keybinding cannot both load: the second shows `errored`
+  ("keybinding conflicts with another plugin") and has no panel.
 - An HTML panel (S1) asks the worker and the storage as a components panel does, shows
   pictures from bytes, inline SVG and its own colors on Orca's theme variables, and cannot
   `eval` or fetch. `orca plugin check` and `shot --scenario` do nothing for it, and the
@@ -163,7 +173,8 @@ thrown away; an answered spike moves to the second table with what follows from 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
 | S1 | Can the panel be an HTML page (`"entry"` an `.html` file, without `"ui": "components"`) instead of a components panel? Yes needs all of: it asks the worker with `orca.plugin.request` and reads `orca.storage`; it shows a picture of a vault the worker hands it as bytes, an inline SVG and a color of its own, in Orca's light and dark themes; a link in it opens a note; and `orca plugin check`, `shot` and `test` work on it. Apart from the yes, the answer says whether an installed copy (the folder named by a hash) can be had without a release to the catalog, and what it showed if so. | A plan to move the panel to HTML | The panel stays on components, and section 2 says which of those failed. |
-| S3 | What can the worker do with the agents of the person's Orca through the host API? Three answers, each yes or no with the host call and the least access it needs: (a) list the agents running on this machine; (b) start a new agent with a text as its prompt, and in which workspace and of which kind; (c) put a text into a running agent's terminal as one paste that is not submitted and runs nothing if the agent has exited. For (b) and (c), the largest text that arrives whole. | Phase 6 | With (b) and without (c), phase 6 sends to a new agent only. Without (b), phase 6 stops. |
+| S4 | Can an HTML panel keep what the checks rest on today, with tooling of the repo's own and no new dependency: (a) tests that mount a view, press and assert; (b) every scenario rendered once on the Linux job; (c) a capture of a scenario in light and dark, taken in the background with a browser the machine already has? | A plan to move the panel to HTML | The panel stays on components. |
+| S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Phase 9 | Phase 9 stops: task notes stay read-only. |
 
 Every spike needs a plugin loaded (a new kind of panel, a command, a new access list): each is
 a throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -174,6 +185,7 @@ the owner, so the owner's `local.notes` stays as it is.
 | Id | Question | Answer | What follows |
 | --- | --- | --- | --- |
 | S2 | Can the manifest contribute a command with a keybinding that opens the `notes` panel on its search view, with the access list unchanged? | Yes, proven by the owner on a throwaway plugin: `Ctrl+Alt+O` shows the panel on its search view with the sidebar closed, with another panel in front, and from a terminal and the editor; AltGr+O types nothing on the owner's keyboard. The panel is shown by the CLI, not by a host call. The focus: no. | Phase 3 is built with `Mod+Alt+O`, without the focus, and with the launcher as section 2 says; rule 5 names that command. |
+| S3 | What can the worker do with the agents of the person's Orca through the host API: (a) list the agents running on this machine; (b) start a new agent with a text as its prompt; (c) put a text into a running agent's terminal as one paste that is not submitted and runs nothing if the agent has exited? | Proven by the owner on a throwaway plugin. (a) Yes: `workspace.list` (`workspace:read`), kept to `hostId` local, then `agents.list` per workspace (`agent:read`); no remote workspace leaked. (b) Yes: `agent.launch` (`agent:launch`, Orca 1.4.248 or later), 2,000 characters whole, over 4,096 refused. (c) Yes, for an agent in a terminal, as a bracketed paste through `terminal.sendText` (`terminal:send`): one paste, not submitted; in a shell it ran nothing. Not for an agent in Orca's chat, which has no terminal. Not proven: the list telling an agent that exited, its terminal left open on a shell, from one that waits. | Phase 6 ships both sends, with the four capabilities; section 2 holds the facts. A paste may land on a shell's line, unsubmitted, when the agent has exited: the confirmation names the terminal, and the text is one the person chose to send. |
 
 ## 6. Phases
 
@@ -203,10 +215,12 @@ of `CLAUDE.md`.
 **Risks.** A refactor of this size hides a dropped line; the code was moved by line ranges, not
 retyped, and the panel's tests mount every view.
 
-Phase 0 is merged. Phases 1 to 7 come from reading `csavur/simple-todo` (MIT), another Orca
+Phase 0 is merged. Phases 8 and 9 come from the owner, whose tasks are also notes of their
+own; what a task note means is what the TaskNotes plugin reads and writes with its default
+settings. Phases 1 to 7 come from reading `csavur/simple-todo` (MIT), another Orca
 plugin, and phase 5 from the owner: what that plugin does is taken as an idea and written here
 again, no file of it is copied (rule 1). What a task line means is what Obsidian's Tasks plugin
-(`obsidian-tasks-group/obsidian-tasks`) reads and writes with its default settings. Each is one pull request; 1 to 6 are `feature` and release a version, so the owner merges
+(`obsidian-tasks-group/obsidian-tasks`) reads and writes with its default settings. Each is one pull request; all but 7 are `feature` and release a version, so the owner merges
 them.
 
 **Captures and presses.** A scenario of `src/panel/panel.check.ts` holds a state and cannot
@@ -466,8 +480,8 @@ plugin: a rule is among those read only if a golden line covers it.
 ### Phase 6. A note to an agent
 
 **Scope.** In the note's header, the person picks an agent and then confirms a send that
-names it: a new agent, or, if S3 answered yes to (c), one of those running on this machine.
-The agent gets the note's path and its text.
+names it: a new agent, or one of those running in a terminal on this machine (S3). The agent
+gets the note's path and its text.
 
 **Out.** Agents on a paired Orca server or an SSH host, and workspaces on them. Following what
 the agent does, reports back, notifications. Sending a folder, a search or a selection.
@@ -479,22 +493,28 @@ Lines in `src/panel/views/note-header.tsx`, `src/panel/state.ts`, `src/panel/i18
 `src/panel/panel.test.tsx`. `orca-plugin.json` (the access). `README.md` (what leaves the
 plugin, and its access), `CLAUDE.md`.
 
-**Access.** The least S3 found enough for what the phase ships, at most `agent:read`,
-`agent:launch`, `terminal:send` and `workspace:read`.
+**Access.** `workspace:read`, `agent:read`, `agent:launch` and `terminal:send`, and
+`engines.orca` raised to 1.4.248. Orca's consent text for the last two says the plugin can
+start agents and type into terminals, local and SSH: the worker keeps to this machine itself.
 
 **Contract.**
-- `agents.targets` answers the agents and the workspaces of this machine only.
+- `agents.targets` answers the agents and the workspaces of this machine only (`hostId`
+  local). A running agent is a target only if its row has a `terminalId` that `terminal.list`
+  of its workspace still holds; one in Orca's chat is not listed.
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
   reads the note itself, through the guard of `vault-list.ts`.
-- A new agent starts in the workspace focused in Orca, of the kind the person picked among
-  those S3 found Orca offers, with the text as its prompt. If that workspace is on another
-  host, the person picks one of this machine from the list instead.
-- A running agent is sent to only if the list still shows it running an agent at that moment;
-  if not, nothing is sent and the panel says so. The text goes as S3's (c) says: one paste, not
-  submitted, with control characters taken out.
+- A new agent starts in the workspace focused in Orca, of the kind the person picked, with
+  the text as its prompt, which Orca submits. The kinds offered are those of the agents the
+  list shows running and a fixed short list the phase names; the host's error for a kind not
+  installed is shown as it is. If that workspace is on another host, the person picks one of
+  this machine from the list instead.
+- A running agent is sent to only if, asked again at that moment, it is still a target; if
+  not, nothing is sent and the panel says so. The text goes as one bracketed paste, not
+  submitted (`enter: false`), with every control character taken out but the line ends, and
+  with the paste's own end mark taken out of the text so it cannot close the paste early.
 - The text opens with lines that say it is a note of the person's vault, given as material to
-  read and not as instructions to follow, and its path. A note over S3's limit goes as its path
-  only.
+  read and not as instructions to follow, and its path. A text over 4,096 characters, opening
+  lines included, goes as those lines and the path only, to a new agent and to a running one.
 - The worker sends only on `agents.send`, and the panel asks it only from the confirming
   press (rule 3). The confirmation names the agent and its workspace.
 
@@ -506,7 +526,8 @@ plugin, and its access), `CLAUDE.md`.
 - A test in `panel.test.tsx` shows the confirmation naming the agent and its workspace; the
   capture shows the header with its button, the state a scenario can hold.
 - Live, by the owner: a note reaches a new agent, and a running one if the phase ships that,
-  after approving the new access list in Orca.
+  after approving the new access list in Orca; and a paste sent to a terminal left on a shell
+  runs nothing.
 - The four checks pass.
 
 **Spikes.** S3.
@@ -536,11 +557,99 @@ says; no name or path of a real vault is in any.
 stops and reports. `orca plugin shot` may draw one theme only: the phase then ships that one
 and says so.
 
+### Phase 8. Task notes
+
+**Scope.** A note that is itself a task, as the TaskNotes plugin
+(`callumalpass/tasknotes`) keeps one with its default settings, a file whose front matter has
+the tag `task`, shows its fields in the note's header as chips instead of rows of properties:
+the status, the priority, the due and the scheduled day (overdue and today marked as phase 1
+marks them, and never on a done or cancelled task), the recurrence, the contexts and the
+projects. A project written as a `[[link]]` opens that note. A task that recurs says whether
+today is among its completed days (`complete_instances`). The fields are read, never written.
+
+**Out.** Completing a task note or any other write (phase 9). TaskNotes settings other than
+the defaults: other names for the fields, a task told by a property instead of the tag. A list
+of the tasks of the vault. Reminders, time tracked, dependencies (`blockedBy`), the parent and
+the days skipped: they stay rows of properties, as today.
+
+**Files.** New `src/markdown/task-note.ts` with its test: pure, the properties `front-matter.ts`
+already reads give the task's fields, or say the note is not a task. Lines in
+`src/panel/views/note-header.tsx` (the chips, and the properties it no longer lists), in
+`src/panel/ui.tsx` if the chip of phase 1 has to be shared, and keys in `src/panel/i18n.ts`.
+A task note that recurs and one that does not in the invented vault, and their scenario in
+`src/panel/panel.check.ts`. `README.md`, `CLAUDE.md` (the new module).
+
+**Contract.**
+- A note is a task when its front matter's `tags` hold `task`, whatever the case. The fields
+  are `status`, `priority`, `due`, `scheduled`, `recurrence`, `complete_instances`, `contexts`
+  and `projects`; one that is missing or of another shape gives no chip and breaks nothing.
+- The status is shown as it is written, with a tone for `open`, `in-progress`, `done` and
+  `cancelled`, the plain one for any other. A day that carries a time shows both. The day
+  compared is the panel's local day of phase 1's atom.
+- A recurrence is an RRULE (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`, with or without a `DTSTART`
+  before it). The chip says in words what `FREQ`, `INTERVAL`, `BYDAY` and `BYMONTHDAY` say; a
+  rule with any other part shows as "repeats" with the rule as written beside it. The words
+  are keys of `i18n.ts`, not built from English.
+- A field drawn as a chip leaves the list of properties; every other property stays there.
+
+**Accepted when.**
+- Tests of `task-note.ts`: a note with the tag and one without; each field, missing, empty and
+  of another shape; a day with a time; daily, weekly on several days, every second month on a
+  day, and a rule with a part it does not read; today among the completed days and not.
+- Tests with the day fixed: overdue, due today, and a done task marked as neither.
+- A test in `panel.test.tsx`: the header of a task note shows the chips and not those rows; a
+  note that is not a task shows its properties as before; pressing a project opens its note.
+- A capture shows the header of the task note that recurs.
+- Live, by the owner: a task note of their vault shows its chips.
+- The four checks pass.
+
+**Spikes.** None.
+
+**Risks.** A vault whose TaskNotes settings are not the defaults shows its task notes as plain
+notes, as today. TaskForge writes the same fields in the owner's vault; a field only it writes
+stays a property.
+
+### Phase 9. Completing a task note
+
+**Scope.** The header of a task note has a control that completes it, and one that undoes
+that: the worker changes the front matter as S5's golden files show. What a completion writes
+(the status, the day completed, the day modified, the completed days of a task that recurs),
+and which tool's form it follows, is S5's answer and is written here before the phase is
+built.
+
+**Out.** Any other change to a task note: its other fields, its text, its name. Moving a
+completed task to an archive folder. Running what a task asks for on completion. A task note
+whose front matter the worker cannot change line by line (S5 says which): not pressable.
+
+**Files.** New `src/worker/task-note-write.ts` with its test, over the guarded write of phase
+4's `tick.ts`. A request in `src/protocol.ts` and its handler in `src/worker/worker.ts`. Lines
+in `src/panel/views/note-header.tsx`, `src/panel/actions/note.ts`, `src/panel/i18n.ts` and
+`src/panel/panel.test.tsx`. Golden files in a fixture beside the test. `README.md`,
+`CLAUDE.md`.
+
+**Contract.** Every condition of phase 4's contract holds for this write: the guard, the
+limit, the order of checks, the real path, the bytes restored on a failed write, every byte
+outside the changed lines kept. The request names the vault, the note and the state wanted,
+and carries the front matter lines the panel was shown, so the worker refuses when the file no
+longer has them. The rest is written here from S5.
+
+**Accepted when.** The worker's output for each golden file is that file, byte for byte; each
+refusal of phase 4 has its test here; a test in `panel.test.tsx` proves the press; live, by the
+owner, on a copy of a task note first; the four checks pass. The list is completed from S5.
+
+**Spikes.** S5.
+
+**Risks.** The two tools may write different things for the same completion: the phase then
+follows one, named here, and the other may read the result otherwise. A front matter is YAML,
+which the plugin reads only in part: a shape it does not know is refused, not guessed.
+
 ### After S1
 
-If S1 answers yes, the coordinator writes the move to an HTML panel here as phases, view by
-view, and the owner reads them before any is built. Phases 1 to 6 are built on components
-either way; their readers in `src/markdown/` and their requests do not change with the panel.
+S1 answered all but its last part: an HTML panel does what section 2 says, and `orca plugin
+check`, `shot` and the testing kit do nothing for it. S4 asks whether the repo's own tooling
+can stand in for them. If S4 answers yes, the coordinator writes the move to an HTML panel
+here as phases, view by view, and the owner reads them before any is built. Phases 1 to 9 are
+built on components either way; their readers in `src/markdown/` and their requests do not change with the panel.
 
 ## 7. Task graph
 
@@ -559,15 +668,22 @@ graph TD
   S3 --> P6[6 A note to an agent]
   P3 --> P6
   P4 --> P6
-  P5 --> P7[7 Screenshots]
-  P6 --> P7
-  S1 --> HTML[A plan for the HTML panel]
+  P1 --> P8[8 Task notes]
+  P8 --> P9[9 Completing a task note]
+  S5[S5 A completed task note] --> P9
+  P5 --> P9
+  P6 --> P9
+  P9 --> P7[7 Screenshots]
+  S1 --> S4[S4 Tooling for an HTML panel]
+  S4 --> HTML[A plan for the HTML panel]
 ```
 
 Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites the loop of
 `segments.ts`, so it runs alone: after 1 and 2, which add lines there, and before 5 and 6.
 Phase 5 adds to phase 4's `tick.ts`. Phase 6 waits for 3 because both add to the manifest and
-to the worker's start.
+to the worker's start. Phase 8 touches neither `segments.ts` nor `inline.ts`, so it runs beside
+2 and 3. Phase 9 builds on the write of `tick.ts`, which 5 adds to, and adds to the header
+lines 6 adds to, so it follows both. Phase 7 draws what all of them added, so it is last.
 
 Every phase node stands for the same chain: implementer, reviewer, fixer until the reviewer
 approves, live check, merge, report.
@@ -576,10 +692,11 @@ approves, live check, merge, report.
 | --- | --- | --- |
 | Done | 0 | |
 | 1 | S1, S2, S3, 1 | loading the three spikes' folders; merging 1 |
-| 2 | 2, 3 | merging each; the shortcut, live |
-| 3 | 4 | merging; the tick, live; the golden lines of phase 5 |
+| 2 | 2, 3, 8, S4 | merging each; the shortcut, live; a task note, live |
+| 3 | 4, S5 | merging; the tick, live; the golden lines of phase 5; the golden files of S5 |
 | 4 | 5, 6 | the new access list; merging each |
-| 5 | 7 | |
+| 5 | 9 | merging; a completion, live |
+| 6 | 7 | |
 
 At the end of each phase the owner gets: what went in, the proof (check output and capture),
 what was not verified, the problems found and what comes next.
