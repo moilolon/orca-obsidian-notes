@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "notes",
   "name": "Obsidian Notes",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "description": "Read the notes of an Obsidian vault in Orca's sidebar: folder tree, search, callouts and [[links]], with the open note filling the panel.",
   "repository": "https://github.com/moilolon/orca-obsidian-notes",
@@ -28,6 +28,18 @@
         "icon": "book",
         "entry": "src/panel/panel.tsx",
         "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "notes.search",
+        "title": "Obsidian: Search notes"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "notes.search",
+        "key": "Mod+Alt+O"
       }
     ]
   },

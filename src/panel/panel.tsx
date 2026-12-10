@@ -9,7 +9,7 @@
  * @module
  */
 import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
-import { showView, toggleView } from './actions/navigation'
+import { searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
 import { openInObsidian, walkTrail } from './actions/note'
 import { bindPanel, followDisk, reload, retryNow, start, switchVault } from './actions/vaults'
 import { folderName, guarded, note, problem, steps, stepsAt, text, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
@@ -24,12 +24,16 @@ import { VaultsView } from './views/vaults'
  */
 export function setup(ctx: PanelContext): void {
   bindPanel(ctx.signal)
+  // The start ends by opening the last note, which would undo a search shown meanwhile: the
+  // command is heard after it, whether it came as a post or as the flag asked on mount.
+  const started = guarded(start).then(searchIfCommanded)
   ctx.subscriptions.push(
     plugin.on('notes.changed', ({ vault: changed }) => {
       if (changed === read(vault)) void guarded(followDisk)
-    })
+    }),
+    // The command "Obsidian: Search notes" reached an open panel.
+    plugin.on('notes.searchCommand', () => void started.then(searchFromCommand))
   )
-  void guarded(start)
 }
 
 /** One segment of the views band: a button as wide as its share, raised when its view is the open one. */
