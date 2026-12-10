@@ -24,10 +24,23 @@ test('opens the folders asked for, nested ones too, and nothing under a closed o
 test('stays under the rows Orca draws, keeping every row of a level before a folder of it opens', () => {
   const tree = ['A', 'B', 'C'].map((key) => folder(key, notes(key, 1500)))
   const drawn = visibleTree(tree, ['A', 'B', 'C'])
-  assert.deepEqual(drawn.open, ['A'])
+  // A takes 1,500 of the 1,997 rows left, B the 497 that remain, and C stays closed.
+  assert.deepEqual(drawn.open, ['A', 'B'])
   assert.deepEqual(drawn.items.map((item) => item.key), ['A', 'B', 'C'])
-  assert.equal(rows(drawn.items), 1503)
+  assert.equal(drawn.items[1].children?.length, 497)
+  assert.equal(drawn.items[2].children, undefined)
+  assert.equal(drawn.items[2].hasChildren, true)
+  assert.equal(rows(drawn.items), TREE_ROWS)
   assert.equal(drawn.full, true)
+  // One folder of more notes than Orca draws still opens, with the first ones.
+  const big = visibleTree([folder('Big', notes('Big', TREE_ROWS + 50))], ['Big'])
+  assert.deepEqual(big.open, ['Big'])
+  assert.equal(rows(big.items), TREE_ROWS)
+  assert.equal(big.full, true)
+  // Exactly TREE_ROWS rows: nothing is left out.
+  const exact = visibleTree([folder('Exact', notes('Exact', TREE_ROWS - 1))], ['Exact'])
+  assert.equal(rows(exact.items), TREE_ROWS)
+  assert.equal(exact.full, false)
   const flat = visibleTree(notes('root', TREE_ROWS + 5), [])
   assert.equal(flat.items.length, TREE_ROWS)
   assert.equal(flat.full, true)

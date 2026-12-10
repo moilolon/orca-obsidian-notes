@@ -45,8 +45,9 @@ export const TREE_ROWS = 2000
 /**
  * What the Tree is given: the rows of the open folders only, each closed folder one row that
  * loads its own when it opens, so a vault of any size stays under TREE_ROWS. Every row of a level
- * drawn is kept before a folder of it opens; a folder whose rows no longer fit stays closed, and
- * `full` says so.
+ * drawn is kept before a folder of it opens; a folder opens with as many of its rows as still fit
+ * (none left, it stays closed), so even one of more than TREE_ROWS notes opens. `full` says that
+ * some row was left out.
  */
 export function visibleTree(items: readonly TreeItem[], open: readonly string[]): { items: TreeItem[]; open: string[]; full: boolean } {
   const wanted = new Set(open)
@@ -61,7 +62,7 @@ export function visibleTree(items: readonly TreeItem[], open: readonly string[])
       if (!item.children) return item
       const { children, ...folder } = item
       if (!wanted.has(item.key)) return { ...folder, hasChildren: true }
-      if (children.length > left) {
+      if (left === 0) {
         full = true
         return { ...folder, hasChildren: true }
       }

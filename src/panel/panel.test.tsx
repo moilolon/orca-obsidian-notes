@@ -495,3 +495,21 @@ test('draws a tree of more items than Orca takes in one Tree, folders loaded as 
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('expands every folder of a vault past what Orca draws in one Tree, and says some rows are left out', async () => {
+  const folders = ['A', 'B', 'C'].map((folder) => ({
+    key: folder,
+    label: folder,
+    icon: 'folder' as const,
+    children: Array.from({ length: 1500 }, (_unused, index) => ({ key: `${folder}/note ${index}.md`, label: `note ${index}`, icon: 'file-text' as const }))
+  }))
+  const view = await mount(panel, { host: host([VAULT], NOTES, undefined, folders), locale: 'en' })
+  const count = (items: { children?: unknown[] }[]): number => items.reduce((sum, item) => sum + 1 + count((item.children ?? []) as { children?: unknown[] }[]), 0)
+  assert.ok(!view.find({ type: 'Text', text: /Orca draws at most/ }))
+  await view.press({ label: 'Expand all folders' })
+  assert.deepEqual(view.warnings, [])
+  assert.equal(count(view.find({ label: 'Notes tree' })!.props.items as { children?: unknown[] }[]), 2000)
+  assert.ok(view.find({ type: 'Text', text: /Orca draws at most 2000 rows/ }), view.summary().join(' | '))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
