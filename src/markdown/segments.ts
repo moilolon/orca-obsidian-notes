@@ -128,9 +128,14 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
   return out
 }
 
-/** Whether a line is indented four spaces or a tab after a blank line: an indented code block, where no reference is read. */
-function indentedAfterBlank(lines: readonly string[], at: number): boolean {
-  return at > 0 && !lines[at - 1].trim() && /^(?: {4}|\t)/.test(lines[at])
+/**
+ * Whether a line is indented four spaces or a tab where a block begins: after a blank line, at
+ * the start of the lines gathered (the note's first line, or what follows a heading, the front
+ * matter or a diagram) or right after a closing fence. An indented code block: no reference is read.
+ */
+function indentedAfterBlank(lines: readonly string[], at: number, fenceEnd: number = -1): boolean {
+  const begins = at === 0 || !lines[at - 1].trim() || fenceEnd === at - 1
+  return begins && /^(?: {4}|\t)/.test(lines[at])
 }
 
 /** A line of a paragraph: not a table, a quote, a heading, a rule or HTML. */
@@ -162,9 +167,11 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
     }
     const gathered = joinWrappedLines(pending)
     let code: string | null = null
+    let fenceEnd = -1
     for (let at = 0; at < gathered.length; at++) {
       const line = gathered[at]
       const after = fenceAfter(line, code)
+      if (code !== null && after === null) fenceEnd = at
       const inCode = code !== null || after !== null
       code = after
       if (inCode) {
@@ -176,14 +183,14 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         let end = at
         while (end + 1 < gathered.length && LIST_ITEM.test(gathered[end + 1])) end++
         const block = gathered.slice(at, end + 1)
-        if (block.some((item, index) => needsRuns(item, notePath, !indentedAfterBlank(gathered, at + index)))) {
+        if (block.some((item, index) => needsRuns(item, notePath, !indentedAfterBlank(gathered, at + index, fenceEnd)))) {
           flushPlain()
           segments.push({ kind: 'list', items: block.map((item) => listLine(item, notePath)!) })
         } else plain.push(...block.map(proseLine))
         at = end
         continue
       }
-      if (isParagraphLine(line) && needsRuns(line, notePath, !indentedAfterBlank(gathered, at))) {
+      if (isParagraphLine(line) && needsRuns(line, notePath, !indentedAfterBlank(gathered, at, fenceEnd))) {
         flushPlain()
         segments.push({ kind: 'rich', runs: inlineRuns(line.trim(), notePath) })
         continue

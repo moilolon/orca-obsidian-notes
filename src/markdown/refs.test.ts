@@ -76,3 +76,17 @@ test('an indented code block holds no reference, as on a paragraph without one',
   assert.deepEqual(noteSegments('- item\n\n    acme/widgets#12', 'N.md').map((segment) => segment.kind), ['markdown'])
   assert.deepEqual(noteSegments('Text\n    acme/widgets#12', 'N.md').map((segment) => segment.kind), ['rich'])
 })
+
+test('an escaped hash is not a reference and is shown without its backslash', () => {
+  assert.deepEqual(inlineRuns('acme/widgets\\#12', 'N.md'), [{ kind: 'text', text: 'acme/widgets#12' }])
+  assert.deepEqual(inlineRuns('*see acme/widgets\\#12*', 'N.md'), [{ kind: 'text', text: 'see acme/widgets#12' }])
+})
+
+test('indented code is read as code wherever a block begins', () => {
+  const kinds = (text: string) => noteSegments(text, 'N.md').map((segment) => segment.kind)
+  assert.deepEqual(kinds('    acme/widgets#12'), ['markdown'])
+  assert.deepEqual(kinds('# Title\n    acme/widgets#12'), ['heading', 'markdown'])
+  assert.deepEqual(kinds('```\ncode\n```\n    acme/widgets#12'), ['markdown'])
+  assert.deepEqual(kinds('---\ntags: a\n---\n    acme/widgets#12'), ['markdown'])
+  assert.deepEqual(kinds('# Title\n\tacme/widgets#12'), ['heading', 'markdown'])
+})

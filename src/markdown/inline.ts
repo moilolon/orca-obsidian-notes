@@ -32,13 +32,15 @@ function plainInline(text: string): string {
 export function inlineRuns(line: string, notePath: string, bold: boolean = false): Inline[] {
   const runs: Inline[] = []
   const text = (value: string, code: boolean = false, start: boolean = false, refs: boolean = true): void => {
-    const shown = code ? value : plainInline(value)
+    // An escaped hash stays out of a reference: it is set aside while the escapes come out, then put back.
+    const shown = code ? value : plainInline(value.replace(/\\#/g, '\u0000'))
     if (!shown) return
     if (!code && refs) {
       // `owner/repo#123` in plain text; what a link or code held is never read for one.
       const parts = splitRefs(shown, start)
       if (parts.some((part) => typeof part !== 'string')) {
-        const piece = (part: string): void => {
+        const piece = (raw: string): void => {
+          const part = raw.replace(/\u0000/g, '#')
           const last = runs[runs.length - 1]
           if (last && last.kind === 'text' && Boolean(last.bold) === bold && !last.code) last.text += part
           else runs.push({ kind: 'text', text: part, ...(bold ? { bold } : {}) })
@@ -51,8 +53,9 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       }
     }
     const last = runs[runs.length - 1]
-    if (last && last.kind === 'text' && Boolean(last.bold) === bold && Boolean(last.code) === code) last.text += shown
-    else runs.push({ kind: 'text', text: shown, ...(bold ? { bold } : {}), ...(code ? { code } : {}) })
+    const plain = shown.replace(/\u0000/g, '#')
+    if (last && last.kind === 'text' && Boolean(last.bold) === bold && Boolean(last.code) === code) last.text += plain
+    else runs.push({ kind: 'text', text: plain, ...(bold ? { bold } : {}), ...(code ? { code } : {}) })
   }
   let at = 0
   for (const match of line.matchAll(INLINE)) {
