@@ -2,6 +2,7 @@
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import type { TreeItem } from 'orca'
 import * as panel from './panel'
+import { treeWork } from './views/notes'
 
 const VAULT = 'C:\\vault'
 const NOTES: Record<string, string> = {
@@ -1131,5 +1132,23 @@ test('opens a folder inside one of 2,500 notes from the rows of its last notes, 
   assert.ok(view.find({ type: 'Text', text: SEARCH_NOTE }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
   assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('stays within a few passes over the vault on each render after Expand all refused thousands of folders', async () => {
+  // 2,100 folders at the root: their rows alone fill the tree, so Expand all opens none.
+  const items = Array.from({ length: 2100 }, (_unused, index) => bigFolder(`F${index}`, 1))
+  const view = await mount(panel, { host: host([VAULT], NOTES, undefined, items), locale: 'en' })
+  treeWork.steps = 0
+  await view.press({ label: 'Expand all folders' })
+  assert.ok(treeWork.steps <= 20 * treeRows(items), String(treeWork.steps))
+  assert.deepEqual(view.persisted.plugin.expanded, [])
+  // No fold would make room: the note says to search.
+  assert.ok(view.find({ type: 'Text', text: SEARCH_NOTE }), view.summary().join(' | '))
+  treeWork.steps = 0
+  await view.rerender()
+  assert.ok(treeWork.steps <= 10 * treeRows(items), String(treeWork.steps))
+  assert.ok(view.find({ type: 'Text', text: SEARCH_NOTE }), view.summary().join(' | '))
+  assert.deepEqual(view.warnings, [])
   await view.unmount()
 })

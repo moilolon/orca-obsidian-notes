@@ -1,6 +1,6 @@
 import type { TreeItem } from 'orca'
 import { assert, test } from 'orca/testing'
-import { canOpen, expandAll, TREE_ROWS, treeToDraw, visibleTree } from './notes'
+import { canOpen, closedFolders, expandAll, TREE_ROWS, treeToDraw, treeWork, visibleTree } from './notes'
 
 const notes = (folder: string, count: number): TreeItem[] => Array.from({ length: count }, (_unused, index) => ({ key: `${folder}/${index}.md`, label: String(index) }))
 const folder = (key: string, children: TreeItem[]): TreeItem => ({ key, label: key, icon: 'folder', children })
@@ -176,4 +176,94 @@ test('still refuses a folder that would take the rows of an open folder that is 
   assert.equal(canOpen(nested, ['P', 'P/Y'], 'P/X'), false)
   // With P/Y folded, P/X opens and only P's last notes give way.
   assert.equal(canOpen(nested, ['P'], 'P/X'), true)
+})
+
+/** Every folder of a tree, in tree order. */
+const allFolders = (items: readonly TreeItem[]): string[] => items.flatMap((item) => (item.children ? [item.key, ...allFolders(item.children)] : []))
+
+/** Expand all as it was first written: `canOpen` for each folder in turn. Slow, but plainly right. */
+function expandAllByPresses(items: readonly TreeItem[], open: readonly string[]): { open: string[]; refused: string[] } {
+  const next = [...open]
+  const refused: string[] = []
+  for (const key of allFolders(items)) {
+    if (next.includes(key)) continue
+    if (canOpen(items, next, key)) next.push(key)
+    else refused.push(key)
+  }
+  return { open: next, refused }
+}
+
+/** A random number generator that gives the same numbers on every run. */
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let value = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** A random tree of folders (none empty) and notes, some of its levels of hundreds of notes. */
+function randomTree(random: () => number, key: string, depth: number): TreeItem[] {
+  const count = (max: number) => Math.floor(random() * (max + 1))
+  const folders = depth < 3 ? count(depth === 0 ? 5 : 3) : 0
+  const many = random() < 0.45 ? 900 : 120
+  const children: TreeItem[] = []
+  for (let index = 0; index < folders; index++) {
+    const path = key ? `${key}/d${index}` : `d${index}`
+    const inner = randomTree(random, path, depth + 1)
+    children.push(folder(path, inner.length ? inner : notes(path, 1)))
+  }
+  const plain = notes(key || 'root', count(many))
+  // Notes before, between or after the folders: the order on screen is the tree's own.
+  const at = count(children.length)
+  return [...children.slice(0, at), ...plain, ...children.slice(at)]
+}
+
+test('opens on Expand all, and says of each folder drawn closed, what a press on each would', () => {
+  const random = seeded(59)
+  let past = 0
+  for (let round = 0; round < 120; round++) {
+    const tree = randomTree(random, '', 0)
+    if (rows(tree) > TREE_ROWS) past++
+    const open = allFolders(tree).filter(() => random() < 0.4).sort(() => random() - 0.5)
+    assert.deepEqual(expandAll(tree, open), expandAllByPresses(tree, open), `round ${round}`)
+    const drawn = treeToDraw(tree, open)
+    const closedRows = (items: readonly TreeItem[]): string[] =>
+      items.flatMap((item) => (item.hasChildren && !item.children ? [item.key] : closedRows(item.children ?? [])))
+    const expected = new Map(
+      closedRows(drawn.items).map((key) => [
+        key,
+        { opens: canOpen(tree, open, key), opensAfterFolds: canOpen(tree, open.filter((other) => key.startsWith(`${other}/`)), key) }
+      ])
+    )
+    assert.deepEqual(closedFolders(tree, open), expected, `round ${round}`)
+  }
+  // Most rounds are past the limit, so the walk is what they check.
+  assert.ok(past > 60, String(past))
+})
+
+test('expands 4,000 folders, or a chain of 1,000 nested ones, in a few passes over the entries', () => {
+  const wide = Array.from({ length: 4000 }, (_unused, index) => folder(`F${index}`, notes(`F${index}`, 1)))
+  treeWork.steps = 0
+  const all = expandAll(wide, [])
+  // The root's 4,000 folder rows leave nothing to open: every folder is refused, none checked twice.
+  assert.equal(all.open.length, 0)
+  assert.equal(all.refused.length, 4000)
+  assert.ok(treeWork.steps <= 4 * rows(wide), String(treeWork.steps))
+  // 1,000 folders of one note under a root of 1,500 notes.
+  const many = [...Array.from({ length: 1000 }, (_unused, index) => folder(`G${index}`, notes(`G${index}`, 1))), ...notes('root', 1500)]
+  treeWork.steps = 0
+  // Each one opens with its note, taken from the root's last notes.
+  assert.equal(expandAll(many, []).open.length, 1000)
+  assert.ok(treeWork.steps <= 4 * rows(many), String(treeWork.steps))
+  let chain: TreeItem[] = notes('deep', 3)
+  for (let depth = 1000; depth > 0; depth--) chain = [folder(`C${depth}`, [...chain, ...notes(`C${depth}`, 2)])]
+  treeWork.steps = 0
+  const deep = expandAll(chain, [])
+  assert.ok(deep.open.length > 0)
+  assert.ok(treeWork.steps <= 4 * rows(chain), String(treeWork.steps))
+  treeWork.steps = 0
+  closedFolders(wide, [])
+  assert.ok(treeWork.steps <= 4 * rows(wide), String(treeWork.steps))
 })
