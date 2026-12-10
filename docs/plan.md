@@ -59,7 +59,8 @@ told again.
 - What Orca does with a plugin loaded as a development folder, on a write inside it and past
   its limit of entries, is in `CLAUDE.md`, *Where the plugin runs from*.
 - Loading a plugin that runs code needs the owner's approval (`CLAUDE.md`, *Loading the
-  plugin*), and so does every later change to its access list. Unit tests, `plugin check` and
+  plugin*), and so does every later change to its access list, and every change of its version (seen on
+  the clean copy on 2026-12-10): each `feature` or `bugfix` merged asks the owner again. Unit tests, `plugin check` and
   `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window: what it needs of it is in
   `CLAUDE.md`, *Captures*.
@@ -104,31 +105,37 @@ told again.
   no window and driven through its DevTools pipe with Node alone, mounts the page, presses,
   reports what the page throws and takes a PNG at the sidebar's width. It loads the page
   from `file:`, with a flag, as Orca's frame does not: it shows the page's logic, not Orca's
-  loader. Orca gives an HTML
-  panel its theme as `--orca-*` variables and a `light` or `dark` class on `<html>`.
-- Orca's frame (S6) serves a panel from `orca-plugin-frame://`, loads module scripts that
-  import each other by relative path, inline module scripts, an import map and dynamic
-  `import()`, and serves a `.ts` file as a module, resolving the extensionless imports it
-  makes; an extensionless `import()` from a `.js` file fails. The `.ts` loading was seen, not
-  read in Orca's guide.
+  loader. On the Linux job the runner's Chrome is found through `CHROME_BIN` and runs with
+  `--no-sandbox` (seen once, on `ubuntu-26.04`).
+- Orca's frame (S6) serves a panel from `orca-plugin-frame://`. Seen once, on a development
+  folder on Windows: it loads module scripts that import each other by relative path inside
+  the plugin's folder, inline module scripts, an import map and dynamic `import()`. A panel
+  whose entry is a `.ts` file is transpiled and resolves extensionless imports, as Orca's
+  authoring guide says. Seen and not in the guide: a `.ts` file named in a page's `<script>`
+  or imported with its extension from a `.js` file loads; an extensionless `import()` from a
+  `.js` file fails. An installed copy was not tried.
 - The theme an HTML panel gets (S6, read on 2026-12-10 with the themes the owner had set; the
-  app theme the person picks changes the colors): body text in `Geist, -apple-system,
-  BlinkMacSystemFont, "Segoe UI", sans-serif` at 13px with a line height of 18.2px;
-  `--orca-radius` `.625rem`; and, light then dark: `--orca-background` and `--orca-card`
-  `#ffffff`, `#282c34`; `--orca-foreground` and the card, popover, secondary and accent
-  foregrounds `#2e3434`, `#ffffff`; `--orca-popover` `#f5f5f5`, `#33373e`; `--orca-primary`
-  and `--orca-ring` `#3465a4`, `#81a2be`; `--orca-primary-foreground` `#ffffff`, `#282c34`;
+  app theme the person picks changes the colors): a `light` or `dark` class on `<html>`, no
+  `data-theme`, `color-scheme: light dark`; `<html>` at 16px, which `--orca-radius` `.625rem`
+  counts from; body text in `--orca-font-sans` (`"Geist", -apple-system, BlinkMacSystemFont,
+  "Segoe UI", sans-serif`) at 13px with a line height of 18.2px; `--orca-font-mono` `"SF
+  Mono", SFMono-Regular, ui-monospace, "Cascadia Code", Menlo, Consolas, "Liberation Mono",
+  monospace`; and, light then dark: `--orca-background` and `--orca-card` `#ffffff`,
+  `#282c34`; `--orca-foreground` and the card, popover, secondary and accent foregrounds
+  `#2e3434`, `#ffffff`; `--orca-popover` `#f5f5f5`, `#33373e`; `--orca-primary` and
+  `--orca-ring` `#3465a4`, `#81a2be`; `--orca-primary-foreground` `#ffffff`, `#282c34`;
   `--orca-secondary` and `--orca-muted` `#f0f1f1`, `#373b42`; `--orca-muted-foreground`
   `#626666`, `#bfc0c2`; `--orca-accent` `#e6e7e7`, `#42454c`; `--orca-destructive` `#e40014`,
   `#ff6568`; `--orca-destructive-foreground` `#fff`, `#450a0a`; `--orca-border` and
-  `--orca-input` `#eaebeb`, `#3e4148`. A capture taken outside Orca uses these.
-- Orca draws at most 2,000 items in one `Tree`, every level counted: past it, it drops items
-  and shows a placeholder. A row with `hasChildren` loads its children when it opens.
-- `orca plugin check` renders a scenario in English whatever `locale` it asks for.
-- `orca plugin shot`, run with Orca's window visible, can exit 0 having drawn Orca's own
-  sidebar, the person's sessions in it, in place of the panel: such a PNG is never attached,
-  and workers do not run it.
-- A development folder whose version changes needs the person's approval in Orca again.
+  `--orca-input` `#eaebeb`, `#3e4148`. A capture taken outside Orca uses these colors; its
+  font is Geist only where Geist is installed.
+- Past the 2,000 items of a `Tree` (`CLAUDE.md`, *Structure*), Orca drops items and shows a
+  placeholder (seen in the pull request of issue 59).
+- `orca plugin check` rendered a scenario in English whatever `locale` it asked for (seen in
+  the pull request of issue 60).
+- `orca plugin shot`, run with Orca's window visible, twice exited 0 having drawn Orca's own
+  sidebar, the person's sessions in it, in place of the panel (seen by a reviewer and by a
+  worker on 2026-12-10), where `CLAUDE.md`, *Captures*, says it fails.
 
 ## 3. Shape of the plugin
 
@@ -176,14 +183,19 @@ In this repo:
 1. `npm run typecheck`, `npm test`, `npm run check` and `npm run validate` pass. The job
    `checks` runs the first three on the pull request; the output of the fourth goes in it.
 2. A capture from `orca plugin shot`, looked at by whoever took it: the tests can pass with a
-   blank panel.
+   blank panel. Workers do not take it: with Orca's window visible it can draw the owner's
+   sidebar (section 2). The coordinator takes it when the owner says the window is minimized,
+   and checks it shows the panel; a phase merged without one says so in its report, and then
+   the owner's look at the panel in item 3 stands in for it. No phase merged on 2026-12-10
+   has a capture. `CLAUDE.md`, *Captures*, is corrected in a pull request of its own.
 3. A real run on a vault, where the phase changes what a note shows or how a vault is read:
    the plugin loaded from a clean copy of the branch (`CLAUDE.md`, *Where the plugin runs
    from*), by the owner or with the owner there.
 
 **Where the plugin runs while a plan is built.** Before the first worker is sent, the
 coordinator moves the owner's plugin from the repository's checkout to a clean copy of `main`
-outside the repository; after each merge it extracts `main` into that copy again; and when the
+outside the repository; after each merge that the owner is to look at it extracts `main` into
+that copy again, which the owner approves again when the version changed (section 2); and when the
 last phase is merged and its worktrees are removed, the plugin goes back to the checkout. The
 why and the steps are in `CLAUDE.md`, *Where the plugin runs from*. Each move is the owner's to
 approve.
@@ -216,6 +228,7 @@ thrown away; an answered spike moves to the second table with what follows from 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
 | S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Phase 9 | Phase 9 stops: task notes stay read-only. |
+| S7 | What S6 left open. (a) Can S4's tooling load the unchanged `.ts` reader with no package and no build output, by answering the page's requests itself over the DevTools pipe, with the types stripped by Node's own `module.stripTypeScriptTypes` and the extensionless imports resolved, on Windows and on the Linux job (a draft `chore:` pull request closed unmerged, as S6's)? Does `src/markdown/` use only syntax that can be stripped? (b) Does the frame load modules, and a `.ts` entry, from an installed copy as it did from a development folder? Proven with S6's throwaway panel installed from its folder by the owner, if Orca installs from a folder; if it does not, the answer says so and what would prove it. (c) Does Orca's worker host load `.js` modules of the reader beside its `.ts` ones, as the JSDoc choice needs? Proven on a throwaway plugin the owner loads. | A plan to move the panel to HTML | (a): the reader becomes JavaScript with JSDoc types, if (c) is yes; if both are no, the panel loads `.ts` in Orca and its tests run on the views' text only, and the plan says what that loses. (b): the move stops until an installed copy is proven, since every person but the owner runs one. (c): the reader stays `.ts`. |
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
 throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -231,8 +244,8 @@ answer says so.
 | S2 | Can the manifest contribute a command with a keybinding that opens the `notes` panel on its search view, with the access list unchanged? | Yes, proven by the owner on a throwaway plugin: `Ctrl+Alt+O` shows the panel on its search view with the sidebar closed, with another panel in front, and from a terminal and the editor; AltGr+O types nothing on the owner's keyboard. The panel is shown by the CLI, not by a host call. The focus: no. | Phase 3 is built with `Mod+Alt+O`, without the focus, and with the launcher as section 2 says; rule 5 names that command. |
 | S3 | What can the worker do with the agents of the person's Orca through the host API: (a) list the agents running on this machine; (b) start a new agent with a text as its prompt; (c) put a text into a running agent's terminal as one paste that is not submitted and runs nothing if the agent has exited? | Proven by the owner on a throwaway plugin. (a) Yes: `workspace.list` (`workspace:read`), kept to `hostId` local, then `agents.list` per workspace (`agent:read`); no remote workspace leaked. (b) Yes: `agent.launch` (`agent:launch`, Orca 1.4.248 or later), 2,000 characters whole, over 4,096 refused. (c) Yes, for an agent in a terminal, as a bracketed paste through `terminal.sendText` (`terminal:send`): one paste, not submitted; in a shell it ran nothing. Not for an agent in Orca's chat, which has no terminal. The list does not tell an agent that exited, its terminal left open on a shell, from one that waits; and the paste was proven inert on bash only. | Phase 6 ships both sends, with the four capabilities; section 2 holds the facts. Since a terminal may hold a shell or another program by then, a running agent gets one line with no line end, the note's path and no text of the note: nothing in it can submit or run. |
 | S1 | Can the panel be an HTML page (`"entry"` an `.html` file, without `"ui": "components"`) instead of a components panel, with `orca plugin check`, `shot` and `test` working on it? | No, by its own terms: `orca plugin check`, `shot --scenario` and the testing kit do nothing for an HTML panel. The rest held, proven by the owner on a throwaway plugin (section 2). Whether an installed copy can be had without a release was not tried. | The panel stays on components. S4 asks whether tooling of the repo's own can stand in for those three; only its yes reopens the move. |
-| S4 | Can an HTML panel keep what the checks rest on today, with tooling of the repo's own and no new dependency: (a) tests that mount a view, press and assert; (b) every scenario rendered once on the Linux job; (c) a capture of a scenario in light and dark, taken in the background with a browser the machine already has? | Yes to the three, on a throwaway view and on Windows only, with about 260 lines of Node and no package: 15 tests pass under `node --test` and `orca plugin test`; the check passes each scenario in both themes and fails a broken one; PNGs at 380 px were taken with no window and looked at. Not run on Linux; the captures use invented theme values; loading `src/markdown/` from an HTML page was not tried; one run hung once, unexplained, and has a time limit since. | The move to an HTML panel is open again, and the owner wants it with these three kept. S6 answers what S4 left open; then the coordinator writes the move as phases (*After S1*). |
-| S6 | What S4 left open: (a) can an HTML panel load the reading of a note (`src/markdown/`) in Orca's own frame with no build step and the types still checked; (b) does S4's tooling find a browser and pass on the Linux job; (c) what are Orca's real theme values, in light and dark? | (a) Yes, proven by the owner on a throwaway panel on 2026-12-10 (Windows, Electron 45.6, Chrome 156), with no error or CSP event on the page: the frame loads module scripts that import each other by relative path, also through `..`, inline module scripts, an import map and dynamic `import()`; 12 modules of the reader as JavaScript gave the same segments. It also serves a `.ts` file as a module, as a script, as an import and as a panel's own entry, and resolves the extensionless imports a `.ts` file makes, so the reader loaded unchanged; only an extensionless `import()` made from a `.js` file failed. Orca's guide does not promise the `.ts` loading. The types stay checked either way: by `tsc` as today for `.ts`, or by `tsc` with `checkJs` for JavaScript with JSDoc types, which caught a wrong argument and a wrong property across modules; that conversion is about 196 annotations and 37 import lines. The worker building the segments was not needed; measured, they are 2 to 6 times the note's text. (b) Yes: on the Linux job, in a draft `chore:` pull request closed unmerged and its branch deleted, the tooling found Chrome at `/usr/bin/google-chrome` and its tests and check passed. (c) Yes: section 2 holds the values read. | The move to an HTML panel can be planned once phases 5, 6 and 9 are in (*After S1*). The reader stays in `src/markdown/`, read by the panel and the worker as today. The plan for the move chooses how the panel loads it, `.ts` as it is or JavaScript with JSDoc types, knowing that S4's tooling loads a page from `file:`, where a browser serves no `.ts`: tests and captures need the choice to work in both. |
+| S4 | Can an HTML panel keep what the checks rest on today, with tooling of the repo's own and no new dependency: (a) tests that mount a view, press and assert; (b) every scenario rendered once on the Linux job; (c) a capture of a scenario in light and dark, taken in the background with a browser the machine already has? | Yes to the three, on a throwaway view and on Windows only, with about 260 lines of Node and no package: 15 tests pass under `node --test` and `orca plugin test`; the check passes each scenario in both themes and fails a broken one; PNGs at 380 px were taken with no window and looked at. Not run on Linux; the captures use invented theme values; loading `src/markdown/` from an HTML page was not tried; one run hung once, unexplained, and has a time limit since. | The move to an HTML panel is open again, and the owner wants it with these three kept. S6 answered part of what S4 left open and S7 asks the rest; the move is written as phases when *After S1* says. |
+| S6 | What S4 left open: (a) can an HTML panel load the reading of a note (`src/markdown/`) in Orca's own frame with no build step and the types still checked; (b) does S4's tooling find a browser and pass on the Linux job; (c) what are Orca's real theme values, in light and dark? | (a) Yes in the frame, on a development folder on Windows, proven once by the owner on a throwaway panel on 2026-12-10 (Electron 45.6, Chrome 156), with no error or CSP event on the page: module scripts that import each other by relative path inside the plugin's folder, inline module scripts, an import map and dynamic `import()` all loaded, and 12 modules of the reader as JavaScript gave 5 segments, as the TypeScript did. A panel whose entry is a `.ts` file loaded the reader unchanged, extensionless imports and all, which is what Orca's authoring guide says of a `.ts` entry (it is transpiled, an `html` panel "gets a generated page around it", and "`./todos` finds `todos.ts`"). Beyond the guide, and only seen: a `.ts` file named in a page's `<script>`, or imported from a `.js` file with its `.ts` extension, loaded too; an extensionless `import()` from a `.js` file failed. Not proven: an installed copy, macOS or Linux. The types stay checked either way: by `tsc` as today for `.ts`, or by `tsc` with `checkJs` for JavaScript with JSDoc types, which on the 3 modules converted (of 13) caught a wrong argument and a wrong property across modules. That conversion is 196 places that need a type (one module's 14 places took about 100 lines of JSDoc), 37 import lines, `types.ts` as a `.d.ts`, `pure.test.ts` and the `tsc` configuration, counted on the reader before `task-note.ts` and phase 4; the worker reading those `.js` modules was proven under `orca plugin test` only, not in Orca's worker host. The other way, the worker building the segments, was not needed: as JSON they are 2 to 6 times the note's text and pass 1 MiB at a note of about 510 KiB, about 170 KiB when dense with links, so it would need a paged protocol. (b) Yes, once: on the Linux job (`ubuntu-26.04`), in a draft `chore:` pull request closed unmerged and its branch deleted, the tooling found Chrome 158 through `CHROME_BIN`, which the runner sets, ran it with `--no-sandbox`, and its tests passed, the check among them inside `npm test`; a step of its own in `checks.yml` is a workflow change, the owner's. (c) Yes: section 2 holds the values read. | The reader stays in `src/markdown/`, shared by the panel and the worker, and the worker does not build the segments. Whether it stays `.ts` or becomes JavaScript with JSDoc types is the choice of the plan for the move, and S7 answers what that choice still lacks: S4's tooling loads a page from `file:`, where a browser serves no `.ts`; the frame was seen on a development folder only; and the worker host was not tried with `.js` modules. The move is planned after S7 and phases 5, 6 and 9 (*After S1*). |
 
 ## 6. Phases
 
@@ -612,7 +625,8 @@ repo's workers, which are never sent a real note).
 **Scope.** The manifest's `screenshots`, in light and dark, of the scenarios of the invented
 vault (rule 4), showing what phases 1 to 6 and 8 added, and 9 if it was built. They are drawn
 once the panel has its final form: after the move to an HTML panel, with the tooling of S4
-and Orca's real theme values (S6), or, if the move is dropped, by `orca plugin shot` on the
+and Orca's real theme values (S6), in another font where Geist is not installed, which the
+owner accepts or not when the phase is built, or, if the move is dropped, by `orca plugin shot` on the
 components panel. A `chore`: it
 releases nothing, so the catalog shows them with the next version a later request releases.
 
@@ -744,13 +758,14 @@ which the plugin reads only in part: a shape it does not know is refused, not gu
 
 S1 answered no by its own terms, and S4 answered that tooling of the repo's own can stand in
 for `orca plugin check`, `shot` and the testing kit (section 5). The owner wants the move to
-an HTML panel with those three kept. S6 answered yes (section 5). It is not planned yet: phases 2 to 6, 8 and 9
+an HTML panel with those three kept. S6 answered yes and left S7 open (section 5). It is not planned yet: S7 answers first, phases 2 to 6, 8 and 9
 are built on components, and the four issues open on 2026-12-10 (59 to 62) are closed; an
 issue opened later does not hold the move back. Phase 7 comes after the move. Then the
 coordinator writes the move here as phases, view by view, with S4's tooling as its first
-phase, and the owner reads them before any is built. The readers in `src/markdown/` and the
-requests of the phases above do not change with the panel: S6 showed the frame loads the
-reader, so it does not move to the worker.
+phase, and the owner reads them before any is built. The readers stay in `src/markdown/`,
+shared by the panel and the worker, with their contract, and the requests of the phases above
+do not change with the panel; whether the readers stay `.ts` is that plan's choice, with S7's
+answer.
 
 ## 7. Task graph
 
@@ -782,7 +797,9 @@ graph TD
   MOVE --> P7[7 Screenshots]
   S1 --> S4[S4 Tooling for an HTML panel]
   S4 --> S6[S6 Loading the reader, Linux]
-  S6 --> HTML[A plan for the HTML panel]
+  S6 --> S7[S7 The reader in the tooling, an installed copy]
+  S7 --> HTML[A plan for the HTML panel]
+  P5 --> HTML
 ```
 
 Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites the loop of
@@ -790,7 +807,7 @@ Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites t
 Phase 5 adds to phase 4's `tick.ts`. Phase 6 waits for 3 because both add to the manifest and
 to the worker's start. Phase 8 touches neither `segments.ts` nor `inline.ts`, so it runs beside
 2 and 3. Phase 9 builds on the write of `tick.ts`, which 5 adds to, and adds to the header
-lines 6 adds to, so it follows both. The plan for the HTML panel waits for phases 5, 6 and 9 (or S5's no, which ends
+lines 6 adds to, so it follows both. The plan for the HTML panel waits for S7 and for phases 5, 6 and 9 (or S5's no, which ends
 9); S6 is answered and issues 59 to 62 are closed. Phase 7 draws the panel in its final form, so it is last: after
 the move, or after the owner's no to it.
 
@@ -801,7 +818,7 @@ approves, live check, merge, report.
 | --- | --- | --- |
 | Done | 0, 1, 2, 3, 4, 8, S1, S2, S3, S4, S6 | |
 | 3 | S5 | the golden lines of phase 5; the golden files of S5 |
-| 4 | 5, 6 | the new access list; merging each; phase 9's contract, with S5's answer |
+| 4 | 5, 6, S7 | installing and loading S7's throwaway panels; the new access list; merging each; phase 9's contract, with S5's answer |
 | 5 | 9 | merging; a completion, live |
 | 6 | The plan for the HTML panel | reading it, with its review |
 | Last | 7 | |
