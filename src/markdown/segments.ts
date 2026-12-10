@@ -10,7 +10,7 @@ import { fenceAfter, mapOutsideCode, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
-import { needsRuns, inlineRuns, LIST_ITEM, listLine } from './inline'
+import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, replaceNoteLinks } from './links'
 import { headingText } from './plain'
 import { readTaskFields } from './task-fields'
@@ -128,6 +128,11 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
   return out
 }
 
+/** Whether a line is indented four spaces or a tab after a blank line: an indented code block, where no reference is read. */
+function indentedAfterBlank(lines: readonly string[], at: number): boolean {
+  return at > 0 && !lines[at - 1].trim() && /^(?: {4}|\t)/.test(lines[at])
+}
+
 /** A line of a paragraph: not a table, a quote, a heading, a rule or HTML. */
 function isParagraphLine(line: string): boolean {
   return Boolean(line.trim()) && !/^\s*(?:>|\||#{1,6}(?:\s|$)|<|=+\s*$|-{3,}\s*$|\*{3,}\s*$|_{3,}\s*$|\[\^|\$\$)/.test(line) && !LIST_ITEM.test(line)
@@ -171,14 +176,14 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         let end = at
         while (end + 1 < gathered.length && LIST_ITEM.test(gathered[end + 1])) end++
         const block = gathered.slice(at, end + 1)
-        if (block.some((item) => needsRuns(item, notePath))) {
+        if (block.some((item, index) => needsRuns(item, notePath, !indentedAfterBlank(gathered, at + index)))) {
           flushPlain()
           segments.push({ kind: 'list', items: block.map((item) => listLine(item, notePath)!) })
         } else plain.push(...block.map(proseLine))
         at = end
         continue
       }
-      if (isParagraphLine(line) && needsRuns(line, notePath)) {
+      if (isParagraphLine(line) && needsRuns(line, notePath, !indentedAfterBlank(gathered, at))) {
         flushPlain()
         segments.push({ kind: 'rich', runs: inlineRuns(line.trim(), notePath) })
         continue

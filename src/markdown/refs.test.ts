@@ -55,3 +55,24 @@ test('a paragraph or a list with a reference is runs, one without stays Markdown
   assert.equal(heading.length, 1)
   assert.equal(heading[0].kind, 'heading')
 })
+
+test('emphasis around a reference is taken out, and a reference in bold stays bold', () => {
+  assert.deepEqual(inlineRuns('*see acme/widgets#12 now*', 'N.md'), [{ kind: 'text', text: 'see ' }, { kind: 'ref', ...WIDGETS }, { kind: 'text', text: ' now' }])
+  assert.deepEqual(inlineRuns('*acme/widgets#12*', 'N.md'), [{ kind: 'ref', ...WIDGETS }])
+  assert.deepEqual(inlineRuns('**acme/widgets#12**', 'N.md'), [{ kind: 'ref', ...WIDGETS, bold: true }])
+})
+
+test('an image or a link text is not read for a reference', () => {
+  assert.ok(!inlineRuns('![acme/widgets#12](img.png)', 'N.md').some((run) => run.kind === 'ref'))
+  assert.ok(!inlineRuns('![[acme/widgets#12.png]]', 'N.md').some((run) => run.kind === 'ref'))
+})
+
+test('an indented code block holds no reference, as on a paragraph without one', () => {
+  for (const indent of ['    ', '\t']) {
+    for (const line of ['acme/widgets#12', 'https://github.com/acme/widgets/issues/12']) {
+      assert.deepEqual(noteSegments(`Text\n\n${indent}${line}`, 'N.md').map((segment) => segment.kind), ['markdown'], line)
+    }
+  }
+  assert.deepEqual(noteSegments('- item\n\n    acme/widgets#12', 'N.md').map((segment) => segment.kind), ['markdown'])
+  assert.deepEqual(noteSegments('Text\n    acme/widgets#12', 'N.md').map((segment) => segment.kind), ['rich'])
+})

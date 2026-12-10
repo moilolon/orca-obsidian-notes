@@ -31,17 +31,25 @@ function plainInline(text: string): string {
  */
 export function inlineRuns(line: string, notePath: string, bold: boolean = false): Inline[] {
   const runs: Inline[] = []
-  const text = (value: string, code: boolean = false, start: boolean = false): void => {
-    if (!code) {
+  const text = (value: string, code: boolean = false, start: boolean = false, refs: boolean = true): void => {
+    const shown = code ? value : plainInline(value)
+    if (!shown) return
+    if (!code && refs) {
       // `owner/repo#123` in plain text; what a link or code held is never read for one.
-      const parts = splitRefs(value, start)
+      const parts = splitRefs(shown, start)
       if (parts.some((part) => typeof part !== 'string')) {
-        parts.forEach((part, index) => (typeof part === 'string' ? text(part, false, false) : runs.push({ kind: 'ref', ...part })))
+        const piece = (part: string): void => {
+          const last = runs[runs.length - 1]
+          if (last && last.kind === 'text' && Boolean(last.bold) === bold && !last.code) last.text += part
+          else runs.push({ kind: 'text', text: part, ...(bold ? { bold } : {}) })
+        }
+        for (const part of parts) {
+          if (typeof part === 'string') piece(part)
+          else runs.push({ kind: 'ref', ...part, ...(bold ? { bold } : {}) })
+        }
         return
       }
     }
-    const shown = code ? value : plainInline(value)
-    if (!shown) return
     const last = runs[runs.length - 1]
     if (last && last.kind === 'text' && Boolean(last.bold) === bold && Boolean(last.code) === code) last.text += shown
     else runs.push({ kind: 'text', text: shown, ...(bold ? { bold } : {}), ...(code ? { code } : {}) })
@@ -54,18 +62,18 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
     else if (match[4] !== undefined) {
       const target = match[4].trim()
       const shown = (match[6] || '').trim() || (isAttachmentName(target) ? target.split('/').pop() || target : target + (match[5] || ''))
-      if (match[3] === '!') text(`(${shown})`)
+      if (match[3] === '!') text(`(${shown})`, false, false, false)
       else runs.push({ kind: isAttachmentName(target) ? 'file' : 'note', text: shown, target })
     } else if (match[8] !== undefined) {
       const address = match[9] || match[10] || ''
       const label = plainInline(match[8]).replace(/`/g, '').trim()
       const note = markdownNoteAddress(address)
       const file = markdownFileAddress(address)
-      if (match[7] === '!') text(label ? `(${label})` : '')
+      if (match[7] === '!') text(label ? `(${label})` : '', false, false, false)
       else if (/^(https?:\/\/|mailto:)/i.test(address)) runs.push({ kind: 'link', text: label || address, href: address })
       else if (note !== null) runs.push({ kind: 'note', text: label || noteTitleOf(note), target: joinNotePath(notePath, note) })
       else if (file !== null) runs.push({ kind: 'file', text: label || file.split('/').pop() || file, target: joinNotePath(notePath, file) })
-      else text(label)
+      else text(label, false, false, false)
     } else if (match[11] !== undefined || match[12] !== undefined) {
       for (const run of inlineRuns(match[11] ?? match[12], notePath, true)) {
         const last = runs[runs.length - 1]
@@ -78,7 +86,7 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const tail = match[13] ? '' : (/[.,;:!?]+$/.exec(address) || [''])[0]
       const href = tail ? address.slice(0, -tail.length) : address
       const ref = refOfAddress(href)
-      runs.push(ref ? { kind: 'ref', ...ref } : { kind: 'link', text: href, href })
+      runs.push(ref ? { kind: 'ref', ...ref, ...(bold ? { bold } : {}) } : { kind: 'link', text: href, href })
       text(tail)
     }
   }
@@ -89,10 +97,10 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
 /**
  * Whether a line has what Orca's Markdown cannot draw, outside code: a link to a note or a file,
  * which it cannot open, or an issue or pull request, which it would show as a whole address or
- * as plain text.
+ * as plain text. `refs` false leaves the references out: an indented code block shows none.
  */
-export function needsRuns(line: string, notePath: string): boolean {
-  return inlineRuns(line, notePath).some((run) => run.kind === 'note' || run.kind === 'file' || run.kind === 'ref')
+export function needsRuns(line: string, notePath: string, refs: boolean = true): boolean {
+  return inlineRuns(line, notePath).some((run) => run.kind === 'note' || run.kind === 'file' || (refs && run.kind === 'ref'))
 }
 
 /** `- item`, `* item`, `1. item`: the indent, the marker and the text. */

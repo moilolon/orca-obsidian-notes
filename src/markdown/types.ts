@@ -54,7 +54,7 @@ export type Inline =
   | { kind: 'text'; text: string; bold?: boolean; code?: boolean }
   | { kind: 'link'; text: string; href: string }
   /** An issue or pull request: `label` its short name (`acme/widgets#12`), `href` where it opens. */
-  | { kind: 'ref'; label: string; href: string }
+  | { kind: 'ref'; label: string; href: string; bold?: boolean }
   /** `target`: what the worker resolves, a wikilink's target or a vault path. */
   | { kind: 'note'; text: string; target: string }
   | { kind: 'file'; text: string; target: string }
