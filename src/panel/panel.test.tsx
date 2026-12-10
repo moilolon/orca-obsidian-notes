@@ -90,7 +90,7 @@ test('adds the folder picked in the system dialog and shows its notes', async ()
 
 test('opens a note from the tree over the whole panel, with its properties, callout and links', async () => {
   const view = await mount(panel, { host: host(), locale: 'en' })
-  await view.expand({ label: 'Notes tree' }, 'Docs')
+  assert.deepEqual(view.find({ label: 'Notes tree' })?.props.items, [{ ...DOCS[0], description: '2' }])
   await view.selectItem({ label: 'Notes tree' }, 'Docs/TODO.md')
   const summary = view.summary().join(' | ')
   assert.ok(summary.includes('Careful'), summary)
@@ -510,6 +510,13 @@ test('expands every folder of a vault past what Orca draws in one Tree, and says
   assert.deepEqual(view.warnings, [])
   assert.equal(count(view.find({ label: 'Notes tree' })!.props.items as { children?: unknown[] }[]), 2000)
   assert.ok(view.find({ type: 'Text', text: /Orca draws at most 2000 rows/ }), view.summary().join(' | '))
+  // C found no row left: pressing it gives it the rows of the folders opened before, never a key twice.
+  await view.expand({ label: 'Notes tree' }, 'C')
+  const open = view.persisted.plugin.expanded as string[]
+  assert.equal(new Set(open).size, open.length, JSON.stringify(open))
+  assert.ok(open.includes('C'), JSON.stringify(open))
+  assert.ok((view.find({ label: 'Notes tree' })!.props.expanded as string[]).includes('C'))
+  assert.deepEqual(view.warnings, [])
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

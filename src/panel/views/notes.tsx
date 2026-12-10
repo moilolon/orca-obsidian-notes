@@ -5,7 +5,7 @@
  */
 import { Box, EmptyState, IconButton, Input, read, set, Spinner, Stack, Text, Toolbar, Tree, type TreeItem } from 'orca'
 import { openNote } from '../actions/note'
-import { expanded, filterFolded, guarded, lastNote, problem, text, tree, treeFilter, treeLimit, truncated } from '../state'
+import { expanded, filterFolded, guarded, lastNote, problem, text, tree, treeFilter, treeLimit, treeRefused, truncated } from '../state'
 
 /** The notes of a tree, folders left out. */
 export function countNotes(items: readonly TreeItem[]): number {
@@ -73,6 +73,36 @@ export function visibleTree(items: readonly TreeItem[], open: readonly string[])
   return { items: level(items), open: opened, full }
 }
 
+/** Every row of the items, folders and the rows of their children. */
+function countRows(items: readonly TreeItem[]): number {
+  return items.reduce((sum, item) => sum + 1 + countRows(item.children ?? []), 0)
+}
+
+/**
+ * What the Tree is given: the whole tree, as it always was, when every row fits under TREE_ROWS,
+ * and `visibleTree` of it only past that.
+ */
+export function treeToDraw(items: readonly TreeItem[], open: readonly string[]): { items: TreeItem[]; open: string[]; full: boolean } {
+  if (countRows(items) <= TREE_ROWS) return { items: [...items], open: [...open], full: false }
+  return visibleTree(items, open)
+}
+
+/**
+ * The open folders once `key` is opened, never holding a key twice. When its rows would not fit,
+ * the folders opened before it are closed, oldest first (its own parents stay), until they do;
+ * `null` when they never do, and the folder stays closed.
+ */
+export function openFolder(items: readonly TreeItem[], open: readonly string[], key: string): string[] | null {
+  const next = [...new Set([...open, key])]
+  const isParent = (other: string) => key.startsWith(`${other}/`)
+  for (;;) {
+    if (treeToDraw(items, next).open.includes(key)) return next
+    const drop = next.findIndex((other) => other !== key && !isParent(other))
+    if (drop < 0) return null
+    next.splice(drop, 1)
+  }
+}
+
 export function NotesView() {
   const items = read(tree)
   if (items === null) return <Spinner label={text('readingVault')} />
@@ -84,7 +114,12 @@ export function NotesView() {
   const folders = folderKeys(items)
   const filtering = Boolean(filter.trim())
   // While filtering, every folder on the way to a match is open, but for the ones the person folded.
-  const drawn = visibleTree(withCounts(shown), filtering ? folderKeys(shown).filter((key) => !read(filterFolded).includes(key)) : read(expanded))
+  const counted = withCounts(shown)
+  const shownFolders = folderKeys(shown)
+  const openNow = filtering ? shownFolders.filter((key) => !read(filterFolded).includes(key)) : read(expanded)
+  const drawn = treeToDraw(counted, openNow)
+  // The folder the person tried to open when no row was left for it: it stays closed, and the note says why.
+  const refused = read(treeRefused)
   return (
     <Stack gap="sm">
       {/* The filter and, beside it, the tree's two actions: unfold and fold every folder. */}
@@ -112,6 +147,7 @@ export function NotesView() {
           </Toolbar>
         ) : null}
       </Box>
+      {shown.length > 0 && (drawn.full || refused) ? <Text muted size="xs">{text('treeFull', { count: TREE_ROWS })}</Text> : null}
       {shown.length === 0 ? (
         <Text muted size="sm">{text('noMatches')}</Text>
       ) : (
@@ -122,15 +158,22 @@ export function NotesView() {
           expanded={drawn.open}
           maxHeight="none"
           onToggle={({ key, expanded: open }) => {
-            if (filtering) set(filterFolded, open ? read(filterFolded).filter((k) => k !== key) : [...read(filterFolded), key])
-            else set(expanded, open ? [...read(expanded), key] : read(expanded).filter((k) => k !== key))
+            set(treeRefused, false)
+            if (!open) {
+              if (filtering) set(filterFolded, [...new Set([...read(filterFolded), key])])
+              else set(expanded, read(expanded).filter((k) => k !== key))
+              return
+            }
+            const next = openFolder(counted, openNow, key)
+            if (!next) set(treeRefused, true)
+            else if (filtering) set(filterFolded, shownFolders.filter((k) => !next.includes(k)))
+            else set(expanded, next)
           }}
           onSelect={({ key }) => {
             if (key.toLowerCase().endsWith('.md')) void guarded(() => openNote(key))
           }}
         />
       )}
-      {shown.length && drawn.full ? <Text muted size="xs">{text('treeFull')}</Text> : null}
       {read(truncated) ? <Text muted size="xs">{text('truncated', { count: read(treeLimit) })}</Text> : null}
     </Stack>
   )

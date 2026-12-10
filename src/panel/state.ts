@@ -39,6 +39,8 @@ export const tree = atom<TreeItem[] | null>(null)
 export const truncated = atom(false)
 /** How many entries the worker lists at most, as it answered with the tree. */
 export const treeLimit = atom(0)
+/** Whether the folder the person last tried to open found no row left (not persisted). */
+export const treeRefused = atom(false)
 export const expanded = atom('expanded', [] as string[], { persist: 'plugin' })
 export const note = atom<OpenNote | null>(null)
 /**

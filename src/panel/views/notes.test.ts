@@ -1,6 +1,6 @@
 import type { TreeItem } from 'orca'
 import { assert, test } from 'orca/testing'
-import { TREE_ROWS, visibleTree } from './notes'
+import { openFolder, TREE_ROWS, treeToDraw, visibleTree } from './notes'
 
 const notes = (folder: string, count: number): TreeItem[] => Array.from({ length: count }, (_unused, index) => ({ key: `${folder}/${index}.md`, label: String(index) }))
 const folder = (key: string, children: TreeItem[]): TreeItem => ({ key, label: key, icon: 'folder', children })
@@ -44,4 +44,22 @@ test('stays under the rows Orca draws, keeping every row of a level before a fol
   const flat = visibleTree(notes('root', TREE_ROWS + 5), [])
   assert.equal(flat.items.length, TREE_ROWS)
   assert.equal(flat.full, true)
+})
+
+test('hands a tree that fits under the limit whole, as it is, and a bigger one by its open folders', () => {
+  const small = [folder('A', notes('A', 3)), { key: 'top.md', label: 'top' }]
+  assert.deepEqual(treeToDraw(small, ['A']), { items: small, open: ['A'], full: false })
+  const big = [folder('A', notes('A', TREE_ROWS))]
+  assert.deepEqual(treeToDraw(big, []).items, [{ key: 'A', label: 'A', icon: 'folder', hasChildren: true }])
+})
+
+test('opens a folder once, closing the oldest others when no row is left, and never holds a key twice', () => {
+  assert.deepEqual(openFolder([folder('A', notes('A', 3))], ['A'], 'A'), ['A'])
+  // A takes every row but the two of the top level: B finds none, so A closes.
+  const full = [folder('A', notes('A', TREE_ROWS - 2)), folder('B', notes('B', 5))]
+  assert.deepEqual(openFolder(full, ['A'], 'B'), ['B'])
+  assert.deepEqual(openFolder(full, ['A', 'A'], 'A'), ['A'])
+  // The parents of the folder stay, and a folder with no row to give stays closed.
+  const nested = [folder('A', [folder('A/B', notes('A/B', 5))]), ...notes('top', TREE_ROWS - 2)]
+  assert.deepEqual(openFolder(nested, ['A'], 'A/B'), null)
 })

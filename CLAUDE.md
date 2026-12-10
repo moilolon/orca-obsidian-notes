@@ -42,10 +42,13 @@ code.
       links), `vaults.ts` (the vault list, the tree, the panel's start and its retries),
       `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker).
       They import `state.ts` and each other, never a view.
-    - `views/`: one file per view (`notes.tsx` the tree with its filter, which hands the Tree
-      only the rows of the open folders because Orca draws none past 2,000 items in one Tree;
-      `search.tsx`, `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render
-      reads atoms and calls actions; it never awaits.
+    - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
+      `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
+      and calls actions; it never awaits.
+    - Orca draws no tree past 2,000 items in one `Tree`, every level counted: when the vault has
+      more, `notes.tsx` hands the Tree only the rows of the open folders (closed ones are one row
+      that loads when it opens), a folder opens with the rows that still fit, and a note above
+      the tree says so.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
       they share (alignment, image sizes, the bullet column).
