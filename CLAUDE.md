@@ -59,9 +59,11 @@ code.
     - Orca draws no tree past 2,000 items in one `Tree`, every level counted: when the vault has
       more, `notes.tsx` hands the Tree only the rows of the open folders (closed ones are one row
       that loads when it opens), a folder opens with the rows that still fit, and a note above
-      the tree says so. One that finds no row, or would close or shorten a folder drawn open,
-      stays closed (Expand all opens only the folders that can); the plugin never closes a folder
-      the person opened to make room, and the note is worked out from what is drawn.
+      the tree says so. Its rows come from the last notes of its own level and its parents'
+      levels, never from their folders; one that finds no row, or would close or shorten another
+      folder drawn open, stays closed (Expand all opens only the folders that can). The plugin
+      never closes a folder the person opened to make room, and the note is worked out from what
+      is drawn: it says to fold folders only when a fold would help, and to search otherwise.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
       they share (alignment, image sizes, the bullet column).

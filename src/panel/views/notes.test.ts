@@ -10,7 +10,7 @@ const rows = (items: readonly TreeItem[]): number => items.reduce((sum, item) =>
 
 test('gives the Tree a closed folder as one row that loads its notes when it opens', () => {
   const drawn = visibleTree([folder('A', notes('A', 3)), { key: 'top.md', label: 'top' }], [])
-  assert.deepEqual(drawn, { items: [{ key: 'A', label: 'A', icon: 'folder', hasChildren: true }, { key: 'top.md', label: 'top' }], open: [], full: false })
+  assert.deepEqual(drawn, { items: [{ key: 'A', label: 'A', icon: 'folder', hasChildren: true }, { key: 'top.md', label: 'top' }], open: [], full: false, foldHelps: false })
 })
 
 test('opens the folders asked for, nested ones too, and nothing under a closed one', () => {
@@ -21,7 +21,7 @@ test('opens the folders asked for, nested ones too, and nothing under a closed o
   assert.equal(drawn.full, false)
 })
 
-test('stays under the rows Orca draws, keeping every row of a level before a folder of it opens', () => {
+test('stays under the rows Orca draws, giving the open folders their rows in tree order', () => {
   const tree = ['A', 'B', 'C'].map((key) => folder(key, notes(key, 1500)))
   const drawn = visibleTree(tree, ['A', 'B', 'C'])
   // A takes 1,500 of the 1,997 rows left, B the 497 that remain, and C stays closed.
@@ -48,7 +48,7 @@ test('stays under the rows Orca draws, keeping every row of a level before a fol
 
 test('hands a tree that fits under the limit whole, as it is, and a bigger one by its open folders', () => {
   const small = [folder('A', notes('A', 3)), { key: 'top.md', label: 'top' }]
-  assert.deepEqual(treeToDraw(small, ['A']), { items: small, open: ['A'], full: false })
+  assert.deepEqual(treeToDraw(small, ['A']), { items: small, open: ['A'], full: false, foldHelps: false })
   const big = [folder('A', notes('A', TREE_ROWS))]
   assert.deepEqual(treeToDraw(big, []).items, [{ key: 'A', label: 'A', icon: 'folder', hasChildren: true }])
 })
@@ -56,10 +56,11 @@ test('hands a tree that fits under the limit whole, as it is, and a bigger one b
 test('says whether a folder finds a row once opened, without closing any other to make room', () => {
   // Under the limit every folder finds its rows.
   assert.equal(canOpen([folder('A', notes('A', 3))], [], 'A'), true)
-  // 1,998 notes and A on the top level: A opens with its one row, A/B then finds none.
+  // 1,998 notes and A on the top level: A opens with its one row, and A/B takes its five rows
+  // from the last notes of the top level, a level of its parents.
   const nested = [folder('A', [folder('A/B', notes('A/B', 5))]), ...notes('top', TREE_ROWS - 2)]
   assert.equal(canOpen(nested, [], 'A'), true)
-  assert.equal(canOpen(nested, ['A'], 'A/B'), false)
+  assert.equal(canOpen(nested, ['A'], 'A/B'), true)
   // A takes every row left before B in tree order: B finds none and nothing else changes.
   const tree = [folder('A', notes('A', TREE_ROWS - 3)), folder('B', [folder('B/X', notes('B/X', 3))]), folder('Z', notes('Z', 3))]
   assert.equal(canOpen(tree, ['B/X', 'Z', 'A'], 'B'), false)
@@ -115,4 +116,64 @@ test('expands every folder that can open, in tree order, keeping the open ones a
   assert.deepEqual(expandAll(tree, ['C', 'A']), { open: ['C', 'A'], refused: ['B'] })
   // A saved open folder that is not drawn (C here) is kept.
   assert.deepEqual(expandAll(tree, ['C', 'A', 'B']), { open: ['C', 'A', 'B'], refused: [] })
+})
+
+test('opens a folder of a level of 2,000 rows or more by taking the last notes of that level', () => {
+  // Two folders and 2,100 notes at the root: the notes fill every row left after the folders.
+  const flat = [folder('Templates', notes('Templates', 5)), folder('Daily', notes('Daily', 5)), ...notes('root', 2100)]
+  const closed = visibleTree(flat, [])
+  assert.equal(rows(closed.items), TREE_ROWS)
+  assert.equal(closed.full, true)
+  // Nothing is open, so no fold would show the notes left out: only the search reaches them.
+  assert.equal(closed.foldHelps, false)
+  assert.equal(canOpen(flat, [], 'Templates'), true)
+  const one = visibleTree(flat, ['Templates'])
+  assert.deepEqual(one.open, ['Templates'])
+  assert.equal(one.items[0].children?.length, 5)
+  assert.equal(one.items.length, 2 + 1993)
+  assert.equal(rows(one.items), TREE_ROWS)
+  assert.equal(one.foldHelps, true)
+  // Daily below the open Templates takes root notes too, not Templates' rows.
+  assert.equal(canOpen(flat, ['Templates'], 'Daily'), true)
+  assert.deepEqual(expandAll(flat, []), { open: ['Templates', 'Daily'], refused: [] })
+  // Big holds Big/Sub and 2,500 notes: Sub opens with the rows of Big's last notes.
+  const big = [folder('Big', [folder('Big/Sub', notes('Big/Sub', 3)), ...notes('Big', 2500)])]
+  const bigOnly = visibleTree(big, ['Big'])
+  assert.equal(bigOnly.items[0].children?.length, 1 + 1998)
+  assert.equal(bigOnly.foldHelps, false)
+  assert.equal(canOpen(big, ['Big'], 'Big/Sub'), true)
+  const withSub = visibleTree(big, ['Big', 'Big/Sub'])
+  assert.deepEqual(withSub.open, ['Big', 'Big/Sub'])
+  assert.equal(withSub.items[0].children?.[0].children?.length, 3)
+  assert.equal(withSub.items[0].children?.length, 1 + 1995)
+  assert.equal(rows(withSub.items), TREE_ROWS)
+  assert.equal(withSub.foldHelps, true)
+  assert.deepEqual(expandAll(big, []), { open: ['Big', 'Big/Sub'], refused: [] })
+})
+
+test('takes exactly the rows a folder needs from the notes of its level, and gives them back when it folds', () => {
+  // F and 1,995 notes at the root: 1,996 rows closed, 2,001 with F open.
+  const tree = [folder('F', notes('F', 5)), ...notes('root', 1995)]
+  const closed = visibleTree(tree, [])
+  assert.equal(rows(closed.items), 1996)
+  assert.equal(closed.full, false)
+  const open = visibleTree(tree, ['F'])
+  assert.equal(open.items[0].children?.length, 5)
+  assert.equal(open.items.length, 1 + 1994)
+  assert.equal(rows(open.items), TREE_ROWS)
+  assert.equal(open.full, true)
+  assert.equal(open.foldHelps, true)
+  // Folded again, every note of the level is back.
+  assert.deepEqual(visibleTree(tree, []), closed)
+})
+
+test('still refuses a folder that would take the rows of an open folder that is not its parent', () => {
+  // The round-3 case: B and C open, A above them.
+  const tree = ['A', 'B', 'C'].map((key) => folder(key, notes(key, 1500)))
+  assert.equal(canOpen(tree, ['B', 'C'], 'A'), false)
+  // A folder's own folders never give way: P/Y open, P/X before it would shorten P/Y.
+  const nested = [folder('P', [folder('P/X', notes('P/X', 600)), folder('P/Y', notes('P/Y', 1500)), ...notes('P', 10)])]
+  assert.equal(canOpen(nested, ['P', 'P/Y'], 'P/X'), false)
+  // With P/Y folded, P/X opens and only P's last notes give way.
+  assert.equal(canOpen(nested, ['P'], 'P/X'), true)
 })

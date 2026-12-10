@@ -42,36 +42,77 @@ function withCounts(items: readonly TreeItem[]): TreeItem[] {
 /** The items, every level counted, that Orca draws in one Tree; past them it draws none. */
 export const TREE_ROWS = 2000
 
+/** What the Tree is given past TREE_ROWS, and what the note above the tree says of it. */
+export type DrawnTree = {
+  items: TreeItem[]
+  /** The folders drawn open. */
+  open: string[]
+  /** Some row was left out. */
+  full: boolean
+  /** Folding a folder drawn open would show some row left out outside it. */
+  foldHelps: boolean
+}
+
 /**
  * What the Tree is given: the rows of the open folders only, each closed folder one row that
- * loads its own when it opens, so a vault of any size stays under TREE_ROWS. The open folders
- * take the rows in tree order: every row of a level drawn is kept before a folder of it opens, and
- * a folder opens with as many of its rows as still fit, so even one of more than TREE_ROWS notes
- * opens. An open folder that finds no row left is drawn closed and stays in `open` as it was;
- * the `open` returned lists only the folders drawn open. `full` says that some row was left out.
+ * loads its own when it opens, so a vault of any size stays under TREE_ROWS. At each level the
+ * folders' rows come first, then the open folders, in tree order, each with as many of its rows
+ * as still fit, then the plain notes of the level with what is left, cut from the end. So a folder
+ * that opens takes rows from the last notes of its own level and of its parents' levels, never
+ * from its parents' folders, and even one of more than TREE_ROWS notes opens. An open folder that
+ * finds no row left is drawn closed and stays in `open` as it was.
  */
-export function visibleTree(items: readonly TreeItem[], open: readonly string[]): { items: TreeItem[]; open: string[]; full: boolean } {
+export function visibleTree(items: readonly TreeItem[], open: readonly string[]): DrawnTree {
   const wanted = new Set(open)
   const opened: string[] = []
   let left = TREE_ROWS
   let full = false
+  // Each row left out, and each open folder that took rows, as a step in the order rows are given
+  // out: rows freed by folding a folder go to what comes after it.
+  let step = 0
+  let lastCut = -1
+  let firstOpened = Infinity
+  const cut = () => {
+    full = true
+    lastCut = step++
+  }
   const level = (list: readonly TreeItem[]): TreeItem[] => {
-    const rows = list.slice(0, left)
-    if (rows.length < list.length) full = true
-    left -= rows.length
-    return rows.map((item) => {
-      if (!item.children) return item
+    const folders = list.filter((item) => item.children)
+    const folderRows = Math.min(folders.length, left)
+    if (folderRows < folders.length) cut()
+    left -= folderRows
+    const drawnFolders = new Map<string, TreeItem>()
+    for (const item of folders.slice(0, folderRows)) {
       const { children, ...folder } = item
-      if (!wanted.has(item.key)) return { ...folder, hasChildren: true }
+      if (!wanted.has(item.key)) {
+        drawnFolders.set(item.key, { ...folder, hasChildren: true })
+        continue
+      }
       if (left === 0) {
-        full = true
-        return { ...folder, hasChildren: true }
+        cut()
+        drawnFolders.set(item.key, { ...folder, hasChildren: true })
+        continue
       }
       opened.push(item.key)
-      return { ...folder, children: level(children) }
+      const before = left
+      drawnFolders.set(item.key, { ...folder, children: level(children ?? []) })
+      if (left < before) firstOpened = Math.min(firstOpened, step++)
+    }
+    const notes = list.length - folders.length
+    const noteRows = Math.min(notes, left)
+    if (noteRows < notes) cut()
+    left -= noteRows
+    let note = 0
+    return list.flatMap((item) => {
+      if (item.children) {
+        const folder = drawnFolders.get(item.key)
+        return folder ? [folder] : []
+      }
+      return note++ < noteRows ? [item] : []
     })
   }
-  return { items: level(items), open: opened, full }
+  const drawnItems = level(items)
+  return { items: drawnItems, open: opened, full, foldHelps: lastCut > firstOpened }
 }
 
 /** Every row of the items, folders and the rows of their children. */
@@ -83,8 +124,8 @@ function countRows(items: readonly TreeItem[]): number {
  * What the Tree is given: the whole tree, as it always was, when every row fits under TREE_ROWS,
  * and `visibleTree` of it only past that.
  */
-export function treeToDraw(items: readonly TreeItem[], open: readonly string[]): { items: TreeItem[]; open: string[]; full: boolean } {
-  if (countRows(items) <= TREE_ROWS) return { items: [...items], open: [...open], full: false }
+export function treeToDraw(items: readonly TreeItem[], open: readonly string[]): DrawnTree {
+  if (countRows(items) <= TREE_ROWS) return { items: [...items], open: [...open], full: false, foldHelps: false }
   return visibleTree(items, open)
 }
 
@@ -100,16 +141,27 @@ function rowsOfOpen(items: readonly TreeItem[], open: ReadonlySet<string>, into 
 
 /**
  * Whether the folder `key` can open beside the `open` ones: it gets at least one row, and no
- * folder drawn open now is drawn closed or loses a row for it. The rows go to the open folders in
- * tree order, so a folder above open ones would take theirs; it then stays closed instead, as one
- * that finds no row left does. Rows the limit already cut are no reason to refuse.
+ * folder drawn open now, other than its parents, is drawn closed or loses a row for it. Its
+ * parents stay open and only the last notes of their levels give way (see `visibleTree`); a
+ * folder above other open ones would take their rows, so it stays closed instead, as one that
+ * finds no row left does. Rows the limit already cut are no reason to refuse.
  */
 export function canOpen(items: readonly TreeItem[], open: readonly string[], key: string): boolean {
   const before = treeToDraw(items, open)
   const after = treeToDraw(items, [...open, key])
   if (!after.open.includes(key)) return false
   const now = rowsOfOpen(after.items, new Set(after.open))
-  return [...rowsOfOpen(before.items, new Set(before.open))].every(([folder, rows]) => (now.get(folder) ?? -1) >= rows)
+  return [...rowsOfOpen(before.items, new Set(before.open))].every(([folder, rows]) =>
+    key.startsWith(`${folder}/`) ? now.has(folder) : (now.get(folder) ?? -1) >= rows
+  )
+}
+
+/**
+ * Whether folding one of the folders drawn open would let the refused folder `key` open: one
+ * that is not its parent, since folding a parent hides it.
+ */
+function foldOpens(items: readonly TreeItem[], open: readonly string[], drawnOpen: readonly string[], key: string): boolean {
+  return drawnOpen.some((folder) => !key.startsWith(`${folder}/`) && canOpen(items, open.filter((other) => other !== folder), key))
 }
 
 /**
@@ -160,6 +212,11 @@ export function NotesView() {
     refusal.filter === filter &&
     sameKeys(refusal.open, openNow) &&
     refusal.keys.some((key) => drawnClosed(drawn.items, key) && !canOpen(counted, openNow, key))
+  // The note tells the person to fold folders only when a fold would help: it would show rows
+  // left out, or let a refused folder open. Otherwise it says to search.
+  const foldHelps =
+    (drawn.full && drawn.foldHelps) ||
+    (refused && refusal.keys.some((key) => drawnClosed(drawn.items, key) && !canOpen(counted, openNow, key) && foldOpens(counted, openNow, drawn.open, key)))
   // Expand all, and the funnel while filtering: open every folder that can open without taking a
   // row from one drawn open; the others stay closed and the note says why.
   const openAll = () => {
@@ -185,7 +242,7 @@ export function NotesView() {
             }}
           />
         </Box>
-        {/* Orca's Input takes no icon inside it: the funnel sits after it, as the magnifier after the search box. Dimmed with nothing typed; with a filter, pressing it shows every match again, the folders folded since unfolded. */}
+        {/* Orca's Input takes no icon inside it: the funnel sits after it, as the magnifier after the search box. Dimmed with nothing typed; with a filter, pressing it unfolds the folders folded since, as Expand all does: each one that can open without taking rows from a folder drawn open. */}
         <IconButton icon="filter" label={text('filterNotes')} tooltip={text('filterNotes')} variant="ghost" size="xs" disabled={!filtering} onPress={openAll} />
         {folders.length ? (
           <Toolbar label={text('treeActions')} gap="none">
@@ -196,7 +253,7 @@ export function NotesView() {
         ) : null}
       </Box>
       {/* Worked out from what is drawn now: some row left out, or the folder just pressed refused. */}
-      {shown.length > 0 && (drawn.full || refused) ? <Text muted size="xs">{text('treeFull', { count: TREE_ROWS })}</Text> : null}
+      {shown.length > 0 && (drawn.full || refused) ? <Text muted size="xs">{text(foldHelps ? 'treeFull' : 'treeFullSearch', { count: TREE_ROWS })}</Text> : null}
       {shown.length === 0 ? (
         <Text muted size="sm">{text('noMatches')}</Text>
       ) : (
