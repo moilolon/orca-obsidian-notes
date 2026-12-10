@@ -145,7 +145,7 @@ thrown away; an answered spike moves to the second table with what follows from 
 | --- | --- | --- | --- |
 | S1 | Can the panel be an HTML page (`"entry"` an `.html` file, without `"ui": "components"`) instead of a components panel? Yes needs all of: it asks the worker with `orca.plugin.request` and reads `orca.storage`; it shows a picture of a vault the worker hands it as bytes, an inline SVG and a color of its own, in Orca's light and dark themes; a link in it opens a note; and `orca plugin check`, `shot` and `test` work on it. Apart from the yes, the answer says whether an installed copy (the folder named by a hash) can be had without a release to the catalog, and what it showed if so. | A plan to move the panel to HTML | The panel stays on components, and section 2 says which of those failed. |
 | S2 | Can the manifest contribute a command with a keybinding that opens the `notes` panel on its search view, with the access list unchanged? Yes needs all of: `orca plugin validate` passes; the worker hears the command; the panel is shown when it was closed and when another sidebar panel was in front; a components panel learns of the command (a message from the worker, or a request it makes when it mounts); and `Mod+Alt+O` is free in Orca on Windows and macOS and is not what AltGr types on a Spanish keyboard, or the answer names one that is. The answer says apart whether the search box can take the focus. | Phase 3 | If the panel cannot be shown, phase 3 stops and the report says what host call is missing. If only the focus fails, phase 3 ships without it. |
-| S3 | What can the worker do with the agents of the person's Orca through the host API? Three answers, each yes or no with the host call and the least access it needs: (a) list the agents running on this machine; (b) start a new agent with a text as its prompt, and in which workspace and of which kind; (c) put a text into a running agent's terminal as one paste that is not submitted and runs nothing if the agent has exited. For (b) and (c), the largest text that arrives whole. | Phase 6 | With (a) and (b) only, phase 6 sends to a new agent only. Without (b), phase 6 stops. |
+| S3 | What can the worker do with the agents of the person's Orca through the host API? Three answers, each yes or no with the host call and the least access it needs: (a) list the agents running on this machine; (b) start a new agent with a text as its prompt, and in which workspace and of which kind; (c) put a text into a running agent's terminal as one paste that is not submitted and runs nothing if the agent has exited. For (b) and (c), the largest text that arrives whole. | Phase 6 | With (b) and without (c), phase 6 sends to a new agent only. Without (b), phase 6 stops. |
 
 Every spike needs a plugin loaded (a new kind of panel, a command, a new access list): each is
 a throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -187,8 +187,9 @@ of `CLAUDE.md`.
 retyped, and the panel's tests mount every view.
 
 Phase 0 is merged. Phases 1 to 7 come from reading `csavur/simple-todo` (MIT), another Orca
-plugin: what it does is taken as an idea and written here again, no file of it is copied (rule
-1). Each is one pull request; 1 to 6 are `feature` and release a version, so the owner merges
+plugin, and phase 5 from the owner: what that plugin does is taken as an idea and written here
+again, no file of it is copied (rule 1). What a task line means is what Obsidian's Tasks plugin
+(`obsidian-tasks-group/obsidian-tasks`) reads and writes with its default settings. Each is one pull request; 1 to 6 are `feature` and release a version, so the owner merges
 them.
 
 **Captures and presses.** A scenario of `src/panel/panel.check.ts` holds a state and cannot
@@ -213,18 +214,24 @@ A list of the tasks of the whole vault.
 (the fields of a task) and where `src/markdown/segments.ts` reads a task.
 `src/panel/segments/tasks.tsx` draws the chips, and `src/panel/segments/segment.tsx` hands it
 the day, an atom of `src/panel/state.ts`. Keys in `src/panel/i18n.ts`. The invented vault, in a
-folder of fixtures of its own, and its scenario in `src/panel/panel.check.ts`.
+folder of fixtures of its own, and its scenario in `src/panel/panel.check.ts`. `CLAUDE.md`
+(the new module).
 
 **Contract.** A task of `Segment` carries its fields as data (`priority`, days as `YYYY-MM-DD`,
-`recurrence` as text) and its text without them. The day is the panel's local day, held in an
-atom and given to the drawer, never read inside `src/markdown/`; a scenario and a test fix it.
-The scenario reaches the invented vault by a path that works on Windows and on the Linux job
+`recurrence` as text) and its text without them. Fields are read as the Tasks plugin reads
+them: from the end of the line backwards, stopping at the first thing that is neither a field
+nor a tag, so a sign followed by words is text. The reader also knows the fields it draws no
+chip for (➕ created, ❌ cancelled, 🆔 id, ⛔ depends on, 🏁 on completion): they do not stop
+the read, the task says it has them, and they stay in its text. The day is the panel's local
+day, held in an atom set again each time a note is read, and given to the drawer, never read
+inside `src/markdown/`; a scenario and a test fix it. The scenario reaches the invented vault by a path that works on Windows and on the Linux job
 of the checks; if a scenario cannot reach a folder on disk, it stands in for the worker's
 answers instead, and the phase says so here.
 
 **Accepted when.**
 - Tests: every sign above, with and without the variation selector; a sign inside code or a
-  link is text; a line with no field gives the task it gave before.
+  link, or followed by words, is text; a due day before a trailing `➕` day or a tag is still
+  read; a line with no field gives the task it gave before.
 - Tests with the day fixed: a task due yesterday is overdue, one due today is today's, a done
   one is neither; the day is the local one late in the evening west of UTC.
 - A capture of the scenario shows a note with a task for each chip, an overdue one and a done
@@ -250,7 +257,7 @@ Orca's `Markdown`, not as runs, and a link to a note in one does not open today 
 **Files.** New `src/markdown/refs.ts` with its test. Lines in `src/markdown/inline.ts` (a run
 of the new kind, and the test of whether a line needs runs), where `src/markdown/segments.ts`
 asks it, and in `src/panel/segments/runs.tsx`. A note of the invented vault of phase 1 and its
-scenario in `src/panel/panel.check.ts`.
+scenario in `src/panel/panel.check.ts`. `CLAUDE.md` (the new module).
 
 **Contract.** A reference is a run that carries `href` and `label`. A paragraph or a list with
 a reference is drawn as runs, as one with a link to a note is; one with neither stays Orca's
@@ -305,20 +312,23 @@ unticking removes them.
 **Out.** Any other edit: the text of a task, its other fields, adding or deleting one. A task
 with another mark (`[/]`, `[-]`, `[>]`, `[!]` and the rest): shown as today, not pressable. A
 task that recurs (🔁): not pressable until phase 5. A task whose line of the file the reader
-cannot give (inside an HTML block, in a note embedded in another): not pressable.
+cannot give (inside an HTML block): not pressable. A `✅` on a line with no Tasks field: the
+Tasks plugin writes one on every task it ticks, this plugin only where the line already speaks
+that plugin's language, so a plain `- [ ] task` changes one character.
 
 **Files.** New `src/worker/tick.ts` with its test. `notes.tick` in `src/protocol.ts`, its
 handler and the module comment of `src/worker/worker.ts` ("It writes nothing to a vault"), and
 its error codes in `src/panel/i18n.ts`. A task of `Segment` gets the number of its line in the
-file (`src/markdown/types.ts`), which **rewrites the loop of `src/markdown/segments.ts`**: it
+file and that line as the file has it (`src/markdown/types.ts`), which **rewrites the loop of `src/markdown/segments.ts`**: it
 counts lines through the front matter and the comments it removes today before reading. No
 other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/actions/note.ts`,
 `src/panel/panel.test.tsx`. `README.md` (its *Read-only* paragraph), `CLAUDE.md`.
 
 **Contract.**
-- A task carries `line`, counted from the first line of the file, front matter included, or
-  none when the reader cannot give it. The panel takes the raw line from the note's text as
-  the worker gave it, not from the task's text, which the reader has changed.
+- A task carries `line`, counted from the first line of the file, front matter included, and
+  `raw`, that line as the file has it, or neither when the reader cannot give them. The panel
+  keeps no text of the note: it sends the task's `raw`, not its text, which the reader has
+  changed.
 - `notes.tick` takes the vault, the note, the line number, that raw line and the state wanted.
 - The worker writes only when all hold, and otherwise answers with an error code and the
   panel reads the note again: the note passes the guard of `vault-list.ts`; it is no larger
@@ -331,8 +341,11 @@ other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/act
   spaces that end the line.
 - The write goes to the note's real path, after following links, and into the file itself: no
   second file and no rename, so the note keeps its creation time, its links and its
-  permissions, and Obsidian sees one change. Just before writing, the worker checks the file
-  still has the size and modification time it read; if not, it writes nothing.
+  permissions. The order is: size and modification time, read the bytes, compare the line,
+  size and modification time again, write; if the two differ, it writes nothing.
+- A file that cannot be opened to write (read-only, or held by another program) is left as it
+  was and answers its error code. A write that fails once the file is open leaves it cut
+  short, so the worker writes back the bytes it read and answers an error code.
 
 **Accepted when.**
 - Tests on a temporary folder: CRLF and LF notes and one with a byte-order mark come back
@@ -341,8 +354,10 @@ other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/act
   character; a note with front matter and a comment over several lines ticks the right line.
 - Tests of each refusal: the line changed on disk; the file changed between the read and the
   write; a line number past the end; a line that is not a task; another mark; the state it
-  already has; a note that is not UTF-8; one over the limit; one outside the vault. A note
-  reached through a link inside the vault is written at its real path and the link stays one.
+  already has; a note that is not UTF-8; one over the limit; one outside the vault; a file
+  that cannot be opened to write. A write made to fail halfway leaves the note with the bytes
+  it had. A note reached through a link inside the vault is written at its real path and the
+  link stays one.
 - A test in `panel.test.tsx`: pressing the box asks `notes.tick` with the raw line; a task
   that recurs, one with another mark and one without `line` cannot be pressed.
 - A capture shows a note with a ticked and an open task.
@@ -354,54 +369,74 @@ other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/act
 
 **Risks.** Obsidian, or its sync, saving the same note between the worker's last check and
 its write, a window of milliseconds: that save is lost, and it can hold more than a tick. The
-check of size and time makes the window that small; it cannot close it. A write cut short by a
-crash leaves a note half written; notes are small and written in one call.
+check of size and time makes the window that small; it cannot close it. Writing into the file
+empties it first: a failed write is put back from the bytes read, but the worker killed at
+that instant (Orca reloading the plugin, the machine going down) leaves the note cut short,
+which a rename would not; it is the price of keeping the note's creation time and links.
 
 ### Phase 5. Tasks that recur
 
 **Scope.** Ticking a task that recurs (🔁) also writes its next occurrence, as Obsidian's Tasks
-plugin does: a new open task on the line above, with the same text, fields and indentation,
-and its due, scheduled and start days moved by the rule. The rules read are those the Tasks
-plugin writes most: `every day`, `every week`, `every month`, `every year`, each with a number
-(`every 2 weeks`), `every weekday`, `every week on` one or more days of the week, `every month
-on the` a day of the month or `last`, and any of them followed by `when done`. A task whose
-rule is not one of those stays not pressable, and its chip says the rule is not read.
+plugin does: a new open task on the line above, with the same text and its due, scheduled and
+start days moved by the rule. The rules read are those the Tasks plugin writes most: `every
+day`, `every week`, `every month`, `every year`, each with a number (`every 2 weeks`), `every
+weekday`, `every week on` one or more days of the week, `every month on the` a day of the
+month or `last`, and any of them followed by `when done`. A task whose rule is not one of
+those stays not pressable, and its chip says the rule is not read.
 
 **Out.** The rest of what a rule can say (the nth weekday of a month, several rules, an end).
-The Tasks plugin's own settings: the next occurrence goes above, its default, whatever the
-vault has set. Unticking a task that recurs removes the `✅` and leaves the occurrence written.
+A task that recurs and has a field the Tasks plugin clears or acts on when it writes the next
+one (🆔, ⛔, ➕, ❌, 🏁): not pressable. The Tasks plugin's own settings: the next occurrence
+goes above, its default, whatever the vault has set. Writing the two lines again in the Tasks
+plugin's own form (its order of fields, the rule in lower case): each line keeps the form it
+had. Unticking a task that recurs removes the `✅` and leaves the occurrence written, and
+ticking it again writes another, as in the Tasks plugin.
 
 **Files.** New `src/markdown/recurrence.ts` with its test: pure, a rule and a day give the
-next day. Lines in `src/worker/tick.ts` (phase 4's, so this phase follows it), in
-`src/markdown/task-fields.ts` (whether a rule is read), in `src/panel/segments/tasks.tsx` and
-`src/panel/i18n.ts`. `README.md`, `CLAUDE.md`.
+next day, or say the rule is not read. Lines in `src/worker/tick.ts` (phase 4's, so this
+phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/tasks.tsx`,
+`src/panel/i18n.ts` and `src/panel/panel.test.tsx`. Golden lines in a fixture beside
+`tick.ts`'s test. `README.md`, `CLAUDE.md`.
 
 **Contract.**
-- The next day counts from the task's due day, else its scheduled, else its start day; with
-  `when done`, or with none of the three, from today. The other days move by the same number of
-  days, so the gaps between them stay.
-- A month without the day asked for (the 31st, February the 30th) gives its last day.
-- The new line is the old one with `[ ]`, the days moved and no `✅`; a block id stays with the
-  ticked line and is not copied.
+- Whether a task that recurs can be pressed is one question with one answer: `task-fields.ts`
+  for the panel and `tick.ts` for the worker both ask `recurrence.ts`, and the worker refuses
+  what the panel would not offer.
+- The base day is the task's due day, else its scheduled, else its start day; with `when
+  done`, or with none of the three, today. The next day is the first the rule gives strictly
+  after the base day: `every week on Monday`, due on a Monday, gives the Monday after. The
+  other days move by the same number of days, so the gaps between them stay; a task with no
+  day gets none.
+- `every month` and `every year`, with or without a number, from a day the next month or year
+  lacks (the 31st, February the 29th) give that month's last day. `every month on the` a day
+  skips the months that lack it: `on the 31st` from January gives March.
+- The new line is the old one, from its indentation and list marker on, with `[ ]`, the days
+  moved and no `✅`; a block id stays with the ticked line and is not copied.
 - The two lines are written in one write, under every condition of phase 4's contract.
 - Rule 1 holds: the rules are read by the plugin's own code, with no library.
 
 **Accepted when.**
-- Tests of `recurrence.ts` with the day fixed: each rule above, with and without a number and
-  `when done`; the end of a month and of a leap February; a week on several days; a rule not
-  read answers so.
-- Tests of the write: the new line is above with its indentation and line end; a task with
-  due, scheduled and start days keeps their gaps; a rule not read is refused.
+- Golden lines: before the phase is built, the owner ticks, in a throwaway vault with the
+  Tasks plugin on its default settings, a note of invented tasks the coordinator writes in
+  that plugin's own form: each rule above, with and without a number; a 31st under `every
+  month` and under `on the 31st`; `on the 30th` in January; February the 29th under `every
+  year`; a task due on one of its `on` days; a week on several days, written with commas and
+  with `and`; a task with due, scheduled and start days. What the Tasks plugin wrote is the
+  expected value of `tick.ts`'s tests, line for line. `when done` depends on the day of the
+  tick: its tests fix the day and follow the same source.
+- Tests of `recurrence.ts`: a rule not read answers so; upper and lower case.
+- Tests of the write: the new line is above, with the indentation, the list marker and the
+  line end of the old one; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
+- A test in `panel.test.tsx`: a task that recurs with a rule that is read can be pressed; one
+  with a rule that is not, or with one of those fields, cannot.
 - A capture shows a task that recurs with its chip, and one whose rule is not read.
-- Live, by the owner, on a copy of a note: for each rule the owner uses, the line the plugin
-  writes is the one the Tasks plugin writes for the same task.
 - The four checks pass.
 
 **Spikes.** None.
 
-**Risks.** The Tasks plugin's rules come from a library with corners this phase does not
-copy (the end of a month above all): where the two differ, the owner's live comparison finds
-it, and the rule is corrected or taken out of those read.
+**Risks.** The golden lines are those of the Tasks version the owner runs that day; a later
+one may write otherwise. A rule the golden lines do not hold can still differ from the Tasks
+plugin: a rule is among those read only if a golden line covers it.
 
 ### Phase 6. A note to an agent
 
@@ -427,7 +462,8 @@ plugin, and its access), `CLAUDE.md`.
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
   reads the note itself, through the guard of `vault-list.ts`.
 - A new agent starts in the workspace focused in Orca, of the kind the person picked among
-  those S3 found Orca offers, with the text as its prompt.
+  those S3 found Orca offers, with the text as its prompt. If that workspace is on another
+  host, the person picks one of this machine from the list instead.
 - A running agent is sent to only if the list still shows it running an agent at that moment;
   if not, nothing is sent and the panel says so. The text goes as S3's (c) says: one paste, not
   submitted, with control characters taken out.
@@ -442,7 +478,8 @@ plugin, and its access), `CLAUDE.md`.
   a running agent gets the paste; an agent gone between the list and the send gets nothing;
   the host refusing; a note over the limit; a note outside the vault.
 - A test in `panel.test.tsx`: picking an agent sends nothing, the confirming press does.
-- A capture shows the confirmation with an invented agent.
+- A test in `panel.test.tsx` shows the confirmation naming the agent and its workspace; the
+  capture shows the header with its button, the state a scenario can hold.
 - Live, by the owner: a note reaches a new agent, and a running one if the phase ships that,
   after approving the new access list in Orca.
 - The four checks pass.
@@ -515,8 +552,8 @@ approves, live check, merge, report.
 | Done | 0 | |
 | 1 | S1, S2, S3, 1 | loading the three spikes' folders; merging 1 |
 | 2 | 2, 3 | merging each; the shortcut, live |
-| 3 | 4 | merging; the tick, live |
-| 4 | 5, 6 | the recurrences against the Tasks plugin, live; the new access list; merging each |
+| 3 | 4 | merging; the tick, live; the golden lines of phase 5 |
+| 4 | 5, 6 | the new access list; merging each |
 | 5 | 7 | |
 
 At the end of each phase the owner gets: what went in, the proof (check output and capture),
