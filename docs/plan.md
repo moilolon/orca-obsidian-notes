@@ -250,8 +250,8 @@ an opening bracket before it and a digit after `#`.
 
 ### Phase 3. A command and a shortcut
 
-**Scope.** A command, "Obsidian: Search notes", with a default keybinding, opens the panel on
-its search view with the box ready to type.
+**Scope.** A command, "Obsidian: Search notes", with the default keybinding `Mod+Alt+O`, opens
+the panel on its search view with the box ready to type.
 
 **Out.** Other commands. A status bar item.
 
@@ -269,14 +269,15 @@ its search view with the box ready to type.
 
 **Spikes.** S2.
 
-**Risks.** The shortcut may be taken by Orca or the system: the spike's answer names the one
-chosen and why.
+**Risks.** `Mod+Alt+O` may be taken by Orca or the system: S2 checks it, and names another and
+why if it is.
 
 ### Phase 4. Ticking a task
 
 **Scope.** The box of a task in the reading view can be pressed: the worker rewrites that
-line of the note with `[x]` or `[ ]`, and the note is read again. It is the plugin's one write
-to a vault (rule 2).
+line of the note with `[x]` or `[ ]`, and the note is read again. On a line that has fields of
+the Tasks plugin (phase 1), ticking also adds `✅` and today's day at its end, as that plugin
+does, and unticking removes them. It is the plugin's one write to a vault (rule 2).
 
 **Out.** Any other edit: the text of a task, its fields, adding or deleting one. Other states
 (`[/]`, `[-]`): shown as today, not pressable. A task of a note embedded in another.
@@ -289,15 +290,19 @@ beside it), `src/panel/actions/note.ts`, `src/panel/i18n.ts`. `README.md`, `CLAU
 **Contract.** `notes.tick` takes the vault, the note, the line number, the text of the line as
 the panel read it, and the state wanted. The worker writes only when the line on disk is still
 that text; otherwise it answers with an error code and the panel reads the note again. It
-changes the one character between the brackets and nothing else of the file: its line ends, its
-byte-order mark and its last line stay byte for byte. It writes to a file beside the note and
+changes the character between the brackets and, on a line with Tasks fields, the `✅` and its
+day (the day is the worker's local one; a line that already has a `✅` keeps one, never two),
+and nothing else of the file: its line ends, its byte-order mark and every other line stay byte
+for byte. It writes to a file beside the note and
 renames it over, so a failure leaves the note whole. The guard of `vault-list.ts` decides what
 may be written, as it does what may be read.
 
 **Accepted when.**
 - Tests on a temporary folder: CRLF and LF notes and one with a byte-order mark come back
-  identical but for the one character; a line that changed on disk is not written; a note
-  outside the vault, or reached through a link out of it, is refused.
+  identical but for that line; a line with Tasks fields gains `✅` and the day on ticking and
+  loses them on unticking, and one without fields changes one character; a line that changed on
+  disk is not written; a note outside the vault, or reached through a link out of it, is
+  refused.
 - A capture shows the box ticked after the press.
 - Live, by the owner, on a copy of a note first: the tick shows in Obsidian, and Obsidian's own
   tick shows in the panel.
@@ -307,8 +312,8 @@ may be written, as it does what may be read.
 
 **Risks.** Obsidian, or its sync, writing the same note at the same moment: the
 compare-then-rename leaves a window of milliseconds, and the loser is one tick, never the note.
-Ticking in Obsidian with the Tasks plugin also adds `✅` and the day; the plugin does not, and
-whether it should is a question for the owner below.
+A recurring task (🔁) ticked in Obsidian also gets its next line written by the Tasks plugin;
+this plugin does not write it, and the chip of phase 1 is there to say the task recurs.
 
 ### Phase 5. A note to an agent
 
@@ -368,13 +373,6 @@ so.
 If S1 answers yes, the coordinator writes the move to an HTML panel here as phases, view by
 view, and the owner reads them before any is built. Phases 1 to 5 are built on components
 either way; their readers in `src/markdown/` and their requests do not change with the panel.
-
-### Questions for the owner
-
-- Phase 4: should ticking a task that has Tasks fields also write `✅` and today's day, as
-  Obsidian's Tasks plugin does, and remove it on unticking? The plan says no: one character.
-- Phase 3: which shortcut.
-
 ## 7. Task graph
 
 ```mermaid
