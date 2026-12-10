@@ -57,7 +57,7 @@ export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: s
           <Box direction="row" align="start">
             {task.level ? <Box width={task.level * TASK_BOX_WIDTH} shrink={false} /> : null}
             <Box width={TASK_BOX_WIDTH} shrink={false} align="center">
-              {task.line !== undefined && task.raw !== undefined && tickable(task.raw) ? (
+              {task.line !== undefined && task.raw !== undefined && task.recurrence === undefined && tickable(task.raw) ? (
                 <Button variant="ghost" size="xs" tooltip={text(task.status === 'done' ? 'untickTask' : 'tickTask')} onPress={() => guarded(() => tickTask(task, task.status !== 'done'))}>
                   {TASK_BOXES[task.status]}
                 </Button>

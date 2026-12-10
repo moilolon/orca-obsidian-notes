@@ -1211,3 +1211,69 @@ test('a refused tick shows why, and reads the note again', async () => {
   assert.ok(view.find({ text: /Buy oat milk/ }))
   await view.unmount()
 })
+
+test('a task with a recurrence the panel shows has no pressable box, even when a comment hides it from the raw line', async () => {
+  const notes: Record<string, string> = { 'Docs/Chores.md': '# Chores\n\n- [ ] Water 🔁 every week %%c%%\n- [ ] Plain\n' }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } } })
+  assert.ok(view.find({ text: /Repeats/ }) || view.find({ text: /every week/ }), view.summary().join(' | '))
+  // Only the plain task has a button.
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 1)
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 1)
+  await view.unmount()
+})
+
+test('a press while a tick is in flight is ignored', async () => {
+  const notes: Record<string, string> = { 'Docs/Chores.md': '# Chores\n\n- [ ] One\n- [ ] Two\n' }
+  const ticks: unknown[] = []
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((done) => (release = done))
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.tick': async (params) => {
+        ticks.push(params)
+        await gate
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  const [one, two] = view.findAll({ type: 'Button', text: '⬜' })
+  const first = view.press(one)
+  await new Promise((done) => setTimeout(done, 30))
+  const second = view.press(two)
+  await new Promise((done) => setTimeout(done, 30))
+  release()
+  await Promise.all([first, second])
+  assert.equal(ticks.length, 1)
+  await view.unmount()
+})
+
+test('a note opened while a tick runs is not replaced when the tick ends', async () => {
+  const notes: Record<string, string> = { ...NOTES, 'Docs/Chores.md': '# Chores\n\n- [ ] One\n\nSee [[Release]].\n' }
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((done) => (release = done))
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.tick': async (params) => {
+        await gate
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  const ticking = view.press(view.find({ type: 'Button', text: '⬜' })!)
+  await new Promise((done) => setTimeout(done, 30))
+  // Pressed while the tick is pending, so not awaited: the press settles when the tick does.
+  const opening = view.press({ type: 'Button', text: 'Release' })
+  await new Promise((done) => setTimeout(done, 60))
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  release()
+  await Promise.all([ticking, opening])
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.equal(view.find({ type: 'Heading', text: 'Chores' }), null)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

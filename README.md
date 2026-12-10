@@ -63,9 +63,9 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   (`[ ]`, `[x]` or `[X]`, one that does not repeat), the worker changes that task's line in the
   note, in the file itself: the mark, and the `✅` and today's day after its last field (removed when
   you untick it). It writes only if the line is still what the panel showed and the file did not
-  change meanwhile, keeps every other byte of the note, and puts the note back as it was if the
-  write fails. Nothing else of a vault is ever written. It also keeps the list of vaults and, when
-  it runs from a development folder, a copy of the images it shows and the pictures it draws in
+  change meanwhile, keeps every other byte of the note, and, if the write fails, tries to put the
+  note back as it was (it tells you when it could not). Nothing else of a vault is ever written.
+  It also keeps the list of vaults and, when it runs from a development folder, a copy of the images it shows and the pictures it draws in
   its `cache/` folder (up to 200 MB). Installed, it writes nothing there: images, badges and
   diagrams show as text until Orca can show pictures a plugin makes.
 - **A shortcut to the search.** The command *Obsidian: Search notes* (`Ctrl+Alt+O`, `Cmd+Option+O`

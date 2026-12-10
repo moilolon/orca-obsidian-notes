@@ -100,13 +100,23 @@ function diskError(error: unknown, fallback: string): Error {
   return invalid(code === 'ENOENT' ? 'note_missing' : fallback)
 }
 
+/** The ticks waiting their turn: one runs at a time, so a second reads the file after the first has written it. */
+let queue: Promise<unknown> = Promise.resolve()
+
 /**
  * Ticks (`done`) or unticks the task on line `line` (from 1) of the note at `file`, a real path the
  * guard of `vault-list.ts` has passed. `raw` is the line as the panel read it, `day` the local day.
  * Writes only when the line is still `raw` and the file did not change under the worker; otherwise
- * it answers an error code and leaves the file as it was.
+ * it answers an error code and leaves the file as it was. Ticks run one after another, whatever
+ * note they are for; one that fails does not hold back the next.
  */
-export async function tickNote(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
+export function tickNote(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
+  const turn = queue.then(() => tickOne(file, line, raw, done, day))
+  queue = turn.catch(() => undefined)
+  return turn
+}
+
+async function tickOne(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
   if (!Number.isSafeInteger(line) || line < 1) throw invalid('task_line_missing')
   if (typeof raw !== 'string') throw invalid('task_line_changed')
   let before
@@ -146,6 +156,8 @@ export async function tickNote(file: string, line: number, raw: string, done: bo
   if (!tickable(raw)) throw invalid('task_recurs')
   if ((parts.mark !== ' ') === done) throw invalid('task_already')
   const rewritten = Buffer.concat([Buffer.from(tickedLine(raw, done, day), 'utf8'), bytes.subarray(end)])
+  // A note the tick makes too large to read again is not written.
+  if (start + rewritten.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
   let handle: FileHandle
   try {
     handle = await open(file, 'r+')

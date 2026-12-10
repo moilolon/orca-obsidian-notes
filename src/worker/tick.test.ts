@@ -215,6 +215,53 @@ test('leaves a file that cannot be opened to write as it was', async () => {
   })
 })
 
+test('runs ticks one after another: two at once on one note both land, and a refused one holds back none', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const text = '# T\n- [ ] one\nmiddle text that is long enough\n- [ ] two 📅 2026-03-04\ntail\n'
+    writeFileSync(file, text)
+    // Each tick waits after its read, as a slow disk would: both would read the file before either wrote it.
+    seams.afterRead = () => new Promise((done) => setTimeout(done, 30))
+    const results = await Promise.allSettled([
+      tickNote(file, 2, '- [ ] one', true, DAY),
+      tickNote(file, 4, '- [ ] two 📅 2026-03-04', true, DAY),
+      tickNote(file, 3, '- [ ] not a task', true, DAY),
+      tickNote(file, 1, '# T', true, DAY)
+    ])
+    assert.deepEqual(results.map((result) => result.status), ['fulfilled', 'fulfilled', 'rejected', 'rejected'])
+    assert.equal(readFileSync(file, 'utf8'), `# T\n- [x] one ✅ ${DAY}\nmiddle text that is long enough\n- [x] two 📅 2026-03-04 ✅ ${DAY}\ntail\n`)
+    // After a refusal the next one still runs.
+    seams.afterRead = undefined
+    await tickNote(file, 2, `- [x] one ✅ ${DAY}`, false, DAY)
+    assert.match(readFileSync(file, 'utf8'), /^# T\n- \[ \] one\n/)
+  })
+})
+
+test('refuses a tick that would make the note too large to read again', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const fill = (size: number): Buffer => {
+      const bytes = Buffer.alloc(size, 0x61)
+      bytes.write('- [ ] a\n')
+      bytes[size - 1] = 0x0a
+      return bytes
+    }
+    // At the limit: ticking adds the day and the mark, so it would pass it.
+    const atLimit = fill(MAX_NOTE_BYTES)
+    writeFileSync(file, atLimit)
+    assert.equal(await refused(tickNote(file, 1, '- [ ] a', true, DAY)), 'note_too_large')
+    assert.deepEqual(bytesOf(file), atLimit)
+    // With room for what it adds, it is written, and the note stays at or under the limit.
+    const room = fill(MAX_NOTE_BYTES - 20)
+    writeFileSync(file, room)
+    await tickNote(file, 1, '- [ ] a', true, DAY)
+    const after = bytesOf(file)
+    assert.equal(after.length, MAX_NOTE_BYTES - 20 + Buffer.byteLength(` ✅ ${DAY}`))
+    assert.equal(after.subarray(0, Buffer.byteLength(`- [x] a ✅ ${DAY}`)).toString(), `- [x] a ✅ ${DAY}`)
+    assert.deepEqual(after.subarray(after.length - 5), room.subarray(room.length - 5))
+  })
+})
+
 test('notes.tick writes through the guard, at the real path of a link, and refuses the rest', async () => {
   await inFolder(async (folder) => {
     const root = join(folder, 'vault')

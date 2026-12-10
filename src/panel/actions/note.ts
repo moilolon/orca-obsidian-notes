@@ -120,6 +120,9 @@ export async function followLink(link: ResolvedLink): Promise<void> {
   await openNote(path)
 }
 
+/** Whether a tick is in flight. */
+let ticking = false
+
 /**
  * Ticks or unticks a task: the worker rewrites its line in the file, and the note is read again,
  * whether it wrote or refused, so the panel shows the file. The panel keeps no text of the note:
@@ -127,7 +130,9 @@ export async function followLink(link: ResolvedLink): Promise<void> {
  */
 export async function tickTask(task: Task, done: boolean): Promise<void> {
   const open = read(note)
-  if (!open || task.line === undefined || task.raw === undefined) return
+  // A press while a tick is in flight is ignored: the box it was on is about to be drawn again.
+  if (ticking || !open || task.line === undefined || task.raw === undefined) return
+  ticking = true
   let failure: unknown
   try {
     await plugin.request('notes.tick', { vault: read(vault), path: open.path, line: task.line, raw: task.raw, done })
@@ -135,9 +140,12 @@ export async function tickTask(task: Task, done: boolean): Promise<void> {
     failure = error
   }
   try {
-    await openNote(open.path, false, false)
+    // Only if the note shown is still this one: one opened meanwhile is not replaced.
+    if (read(note)?.path === open.path) await openNote(open.path, false, false)
   } catch (error) {
     failure = failure ?? error
+  } finally {
+    ticking = false
   }
   if (failure) throw failure
 }
