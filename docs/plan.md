@@ -31,7 +31,10 @@ phases here first, and who reads and approves them before any worker is sent, is
 5. One plugin, one panel (`notes`) and one worker. The access list is `storage:own` plus what
    a phase of section 6 names under **Access**, and nothing else: a phase that finds it needs
    more stops and asks. The owner approves each new access list in Orca. A spike's throwaway
-   plugin (section 5) is not this plugin: it has its own id and its own access.
+   plugin (section 5) is not this plugin: it has its own id and its own access. Outside the
+   access list the worker runs one command and no other: Orca's own launcher, as `orca plugin
+   open` with this plugin's key and panel, to show the panel (phase 3). No text of the person
+   reaches that command.
 6. Every text the panel shows is in every language of `src/panel/i18n.ts`.
 7. No phase writes the version: who does, and what the catalog does with a released one, is in
    `.claude/rules/git-workflow.md` (*Versions* and *This repo*).
@@ -57,6 +60,22 @@ told again.
   `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window: what it needs of it is in
   `CLAUDE.md`, *Captures*.
+- No host call shows a plugin's own panel: only the CLI does (`orca plugin open <key>
+  --panel <id>`), which opens the right sidebar if it is closed. From a worker on Windows a
+  bare `orca` resolves to the app's `Orca.exe`, which runs as Node and fails: the launcher is
+  `bin/orca.exe` under `process.resourcesPath` (`bin/orca` elsewhere), run without a shell,
+  with `APPDATA` and `LOCALAPPDATA` put back from the home folder when the worker lacks them.
+- A worker registers a command (`orca.commands.register`) and tells an open panel with
+  `orca.panels.post`; a panel the command had to open asks when it mounts. Commands and
+  keybindings need no capability, but a manifest that adds them needs a new approval.
+- Orca's `Input` cannot be given the focus.
+- A worker's answer to `plugin.request` is JSON of at most 1 MiB, and the request 64 KiB.
+- `agent.launch` takes a prompt of at most 4,096 characters. `agents.list` gives no
+  `terminalId`, and an agent that has exited shows as one that waits (`done`).
+- An HTML panel (S1) asks the worker and the storage as a components panel does, shows
+  pictures from bytes, inline SVG and its own colors on Orca's theme variables, and cannot
+  `eval` or fetch. `orca plugin check` and `shot --scenario` do nothing for it, and the
+  testing kit mounts components panels only.
 
 ## 3. Shape of the plugin
 
@@ -144,7 +163,6 @@ thrown away; an answered spike moves to the second table with what follows from 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
 | S1 | Can the panel be an HTML page (`"entry"` an `.html` file, without `"ui": "components"`) instead of a components panel? Yes needs all of: it asks the worker with `orca.plugin.request` and reads `orca.storage`; it shows a picture of a vault the worker hands it as bytes, an inline SVG and a color of its own, in Orca's light and dark themes; a link in it opens a note; and `orca plugin check`, `shot` and `test` work on it. Apart from the yes, the answer says whether an installed copy (the folder named by a hash) can be had without a release to the catalog, and what it showed if so. | A plan to move the panel to HTML | The panel stays on components, and section 2 says which of those failed. |
-| S2 | Can the manifest contribute a command with a keybinding that opens the `notes` panel on its search view, with the access list unchanged? Yes needs all of: `orca plugin validate` passes; the worker hears the command; the panel is shown when it was closed and when another sidebar panel was in front; a components panel learns of the command (a message from the worker, or a request it makes when it mounts); and `Mod+Alt+O` is free in Orca on Windows and macOS and is not what AltGr types on a Spanish keyboard, or the answer names one that is. The answer says apart whether the search box can take the focus. | Phase 3 | If the panel cannot be shown, phase 3 stops and the report says what host call is missing. If only the focus fails, phase 3 ships without it. |
 | S3 | What can the worker do with the agents of the person's Orca through the host API? Three answers, each yes or no with the host call and the least access it needs: (a) list the agents running on this machine; (b) start a new agent with a text as its prompt, and in which workspace and of which kind; (c) put a text into a running agent's terminal as one paste that is not submitted and runs nothing if the agent has exited. For (b) and (c), the largest text that arrives whole. | Phase 6 | With (b) and without (c), phase 6 sends to a new agent only. Without (b), phase 6 stops. |
 
 Every spike needs a plugin loaded (a new kind of panel, a command, a new access list): each is
@@ -155,8 +173,7 @@ the owner, so the owner's `local.notes` stays as it is.
 
 | Id | Question | Answer | What follows |
 | --- | --- | --- | --- |
-
-None yet.
+| S2 | Can the manifest contribute a command with a keybinding that opens the `notes` panel on its search view, with the access list unchanged? | Yes, proven by the owner on a throwaway plugin: `Ctrl+Alt+O` shows the panel on its search view with the sidebar closed, with another panel in front, and from a terminal and the editor; AltGr+O types nothing on the owner's keyboard. The panel is shown by the CLI, not by a host call. The focus: no. | Phase 3 is built with `Mod+Alt+O`, without the focus, and with the launcher as section 2 says; rule 5 names that command. |
 
 ## 6. Phases
 
@@ -278,16 +295,26 @@ an opening bracket before it and a digit after `#`.
 ### Phase 3. A command and a shortcut
 
 **Scope.** A command, "Obsidian: Search notes", with the default keybinding `Mod+Alt+O`, opens
-the panel on its search view, with the box ready to type if S2 found how.
+the panel on its search view, from closed or from behind another panel. The box does not take
+the focus: Orca's `Input` cannot (S2).
 
 **Out.** Other commands. A status bar item.
 
-**Files.** `orca-plugin.json` (`contributes.commands`, `keybindings`). Lines in
-`src/worker/worker.ts`, `src/protocol.ts`, `src/panel/panel.tsx` (where the panel hears the
-worker), `src/panel/actions/navigation.ts`, `src/panel/views/search.tsx` (the focus),
-`src/panel/i18n.ts` and `src/panel/panel.test.tsx`. `README.md` and `CLAUDE.md` say it.
+**Files.** `orca-plugin.json` (`contributes.commands`, `keybindings`). New
+`src/worker/launcher.ts` with its test: where Orca's launcher is, and the one command it
+runs. Lines in `src/worker/worker.ts`, `src/protocol.ts`, `src/panel/panel.tsx` (where the
+panel hears the worker), `src/panel/actions/navigation.ts`, `src/panel/i18n.ts` and
+`src/panel/panel.test.tsx`. `README.md` (the command the worker runs) and `CLAUDE.md` say it.
 
-**Access.** None new: S2's yes says so.
+**Contract.** The worker keeps a flag when the command arrives, posts to the panel and runs
+the launcher; the panel moves to the search view on the post, or on asking when it mounts,
+and either clears the flag, so a panel opened later does not jump. `launcher.ts` runs
+`plugin open` with this plugin's key and panel and nothing else: no shell, no argument that
+comes from a vault or the person. If the launcher fails, the command still moves an open panel
+and the worker logs why.
+
+**Access.** None new (S2). The manifest's new command and keybinding need the owner's approval
+again.
 
 **Accepted when.**
 - `npm run validate` passes with the manifest.
