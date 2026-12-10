@@ -18,9 +18,9 @@ phases here first, and who reads and approves them before any worker is sent, is
 2. The plugin reads the vaults the person added. It writes to one in a single case: the person
    ticks or unticks a task in the panel. It then changes that task's line and, for a task that
    recurs, adds the line of its next occurrence (phases 4 and 5), and nothing else of the note.
-   A second case: the person completes or reopens a task note in the panel. It then changes
-   the lines of that note's front matter spike S5 names, and nothing else of the note (phase
-   9).
+   A second case, once spike S5 answers yes: the person completes or reopens a task note in
+   the panel. It then changes the lines of that note's front matter S5 names, and nothing
+   else of the note (phase 9). If S5 answers no, this case is struck.
    Its other writes are the vault list and what the panel remembers (the persisted atoms of
    `src/panel/state.ts`), in the plugin's own storage, and, in a development folder only, the
    pictures of its own `cache/` folder: an installed copy writes nothing there.
@@ -102,7 +102,9 @@ told again.
 - Tooling of the repo's own can stand in (S4): a page whose views are functions that return
   HTML text is tested as text; a browser the machine already has (Edge or Chrome), run with
   no window and driven through its DevTools pipe with Node alone, mounts the page, presses,
-  reports what the page throws and takes a PNG at the sidebar's width. Orca gives an HTML
+  reports what the page throws and takes a PNG at the sidebar's width. It loads the page
+  from `file:`, with a flag, as Orca's frame does not: it shows the page's logic, not Orca's
+  loader. Orca gives an HTML
   panel its theme as `--orca-*` variables and a `light` or `dark` class; their values are not
   known outside Orca, so such a capture shows the layout, not Orca's palette or font.
 
@@ -191,13 +193,13 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
-| S6 | Two things S4 left open, each yes or no with the proof: (a) can an HTML panel load the reading of a note (`src/markdown/`, TypeScript today, several modules) with no build step and with the types still checked, as JavaScript with JSDoc types or another way, or must the worker build the segments and send them, and what does each cost; (b) does S4's tooling find a browser and pass on Linux as the job of the checks runs it, proven without changing a workflow of this repository. It also reads Orca's real theme values from a throwaway HTML panel the owner loads, for the captures. | A plan to move the panel to HTML | Without (a) either way, the panel stays on components. Without (b), the check of an HTML panel runs on the owner's machine only, and the plan for the move says so. |
+| S6 | What S4 left open. (a) Can an HTML panel load the reading of a note (`src/markdown/`, TypeScript today, several modules that import each other) with no build step and with the types still checked, as JavaScript with JSDoc types under `tsc` or another way? It is proven in Orca's own frame, not in S4's harness, which loads a page from `file:` as Orca does not: a throwaway HTML panel the owner loads imports at least two modules that import each other. If the frame cannot, the other way is the worker building the segments and sending them, and the answer says what that costs against the limit of 1 MiB an answer. (b) Does S4's tooling find a browser and pass on the Linux job of the checks? It is proven with a draft pull request of a throwaway branch of this repository, titled `chore:` so it releases nothing, closed unmerged and its branch deleted; no workflow changes and no spike code reaches a branch that is merged. (c) The same throwaway panel shows Orca's real theme values, in light and dark, for the captures. | A plan to move the panel to HTML | (a): if the frame loads no modules and the worker's segments do not fit the limit or cost a note its speed, the panel stays on components. (b): the check of an HTML panel runs on the owner's machine only, and the plan for the move says so. (c): the captures keep invented values, and section 2 says so. |
 | S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Phase 9 | Phase 9 stops: task notes stay read-only. |
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
 throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
 the owner, so the owner's `local.notes` stays as it is. S5 loads
-none either: it is done in a throwaway vault, never the owner's, and its answer says how each
+none: it is done in a throwaway vault, never the owner's, and its answer says how each
 tool was pointed at that vault; if TaskForge cannot be, its golden files are left out and the
 answer says so.
 
@@ -547,7 +549,11 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   read and not as instructions to follow, and its path. To a new agent, a text over 4,096
   characters, opening lines included, goes as those lines and the path only.
 - The worker sends only on `agents.send`, and the panel asks it only from the confirming
-  press (rule 3). The confirmation names the agent and its workspace.
+  press (rule 3). The confirmation names the agent and its workspace, and for a running agent
+  says that the line goes to that terminal, whatever runs in it by then.
+- The path sent is the note's full path on disk, which the agent reads from its own folder.
+  When it holds a character of the list above, the panel says why no running agent is
+  offered.
 
 **Accepted when.**
 - Tests with a stand-in host: the targets leave out other hosts and an agent with no
@@ -558,7 +564,9 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   sent anyway; the host refusing; a note over the limit goes as its path; a note outside the
   vault; a focused workspace on another host makes the person pick.
 - A test in `panel.test.tsx`: picking an agent sends nothing, the confirming press does.
-- A test in `panel.test.tsx` shows the confirmation naming the agent and its workspace; the
+- A test in `panel.test.tsx` shows the confirmation naming the agent and its workspace and,
+  for a running agent, saying where the line goes; another shows why no running agent is
+  offered for a path with a shell character; the
   capture shows the header with its button, the state a scenario can hold.
 - Live, by the owner: a note reaches a new agent, and its path a running one, after approving
   the new access list in Orca; and a send to a terminal left on a shell leaves one line on its
@@ -579,9 +587,11 @@ repo's workers, which are never sent a real note).
 
 ### Phase 7. Screenshots in the catalog
 
-**Scope.** The manifest's `screenshots`, in light and dark, drawn by `orca plugin shot` from
-the scenarios of the invented vault (rule 4), showing what phases 1 to 6 and 8 added, and 9
-if it was built. A `chore`: it
+**Scope.** The manifest's `screenshots`, in light and dark, of the scenarios of the invented
+vault (rule 4), showing what phases 1 to 6 and 8 added, and 9 if it was built. They are drawn
+once the panel has its final form: after the move to an HTML panel, with the tooling of S4
+and Orca's real theme values (S6), or, if the move is dropped, by `orca plugin shot` on the
+components panel. A `chore`: it
 releases nothing, so the catalog shows them with the next version a later request releases.
 
 **Out.** A new cover or icon.
@@ -712,8 +722,9 @@ which the plugin reads only in part: a shape it does not know is refused, not gu
 
 S1 answered no by its own terms, and S4 answered that tooling of the repo's own can stand in
 for `orca plugin check`, `shot` and the testing kit (section 5). The owner wants the move to
-an HTML panel with those three kept. It is not planned yet: S6 answers first, phases 2 to 8
-are built on components, and the issues open in the repository are closed. Then the
+an HTML panel with those three kept. It is not planned yet: S6 answers first, phases 2 to 6, 8 and 9
+are built on components, and the four issues open on 2026-12-10 (59 to 62) are closed; an
+issue opened later does not hold the move back. Phase 7 comes after the move. Then the
 coordinator writes the move here as phases, view by view, with S4's tooling as its first
 phase, and the owner reads them before any is built. The readers in `src/markdown/` and the
 requests of the phases above do not change with the panel, unless S6 says the reader has to
@@ -741,7 +752,12 @@ graph TD
   S5[S5 A completed task note] --> P9
   P5 --> P9
   P6 --> P9
-  P9 --> P7[7 Screenshots]
+  P9 --> HTML
+  P6 --> HTML
+  P8 --> HTML
+  I[Issues 59 to 62] --> HTML
+  HTML --> MOVE[The move, or its no]
+  MOVE --> P7[7 Screenshots]
   S1 --> S4[S4 Tooling for an HTML panel]
   S4 --> S6[S6 Loading the reader, Linux]
   S6 --> HTML[A plan for the HTML panel]
@@ -752,21 +768,22 @@ Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites t
 Phase 5 adds to phase 4's `tick.ts`. Phase 6 waits for 3 because both add to the manifest and
 to the worker's start. Phase 8 touches neither `segments.ts` nor `inline.ts`, so it runs beside
 2 and 3. Phase 9 builds on the write of `tick.ts`, which 5 adds to, and adds to the header
-lines 6 adds to, so it follows both. Phase 7 draws what all of them added, so it is last: after 9, or after S5's no, which ends
-that branch.
+lines 6 adds to, so it follows both. The plan for the HTML panel waits for S6, for phases 2 to 6, 8 and 9 (or S5's no, which ends
+9) and for issues 59 to 62. Phase 7 draws the panel in its final form, so it is last: after
+the move, or after the owner's no to it.
 
 Every phase node stands for the same chain: implementer, reviewer, fixer until the reviewer
 approves, live check, merge, report.
 
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
-| Done | 0 | |
-| 1 | S1, S2, S3, 1 | loading the three spikes' folders; merging 1 |
-| 2 | 2, 3, 8, S4, S6 | merging each; the shortcut, live; a task note, live |
+| Done | 0, 1, 3, S1, S2, S3, S4 | |
+| 2 | 2, 8, S6 | merging each; a task note, live; loading S6's throwaway panel |
 | 3 | 4, S5 | merging; the tick, live; the golden lines of phase 5; the golden files of S5 |
 | 4 | 5, 6 | the new access list; merging each; phase 9's contract, with S5's answer |
 | 5 | 9 | merging; a completion, live |
-| 6 | 7 | |
+| 6 | The plan for the HTML panel | reading it, with its review |
+| Last | 7 | |
 
 At the end of each phase the owner gets: what went in, the proof (check output and capture),
 what was not verified, the problems found and what comes next.
