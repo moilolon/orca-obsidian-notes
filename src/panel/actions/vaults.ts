@@ -5,7 +5,7 @@
  */
 import { plugin, read, set } from 'orca'
 import { backlinks, errorText, expanded, imageSources, lastNote, newVault, note, problem, recent, results, steps, stepsAt, tree, treeLimit, truncated, vault, vaults, vaultsLoaded, vaultTags, view, type OpenNote } from '../state'
-import { recordStep, showView } from './navigation'
+import { recordStep, scrollToTop, showView } from './navigation'
 import { openNote } from './note'
 
 /** The folder dialog waits for the person: give it the longest wait Orca allows. */
@@ -63,6 +63,8 @@ export async function switchVault(path: string): Promise<void> {
   set(backlinks, null)
   set(imageSources, {})
   set(tree, [])
+  // The new vault's tree is read from its top, even when the tree was already shown.
+  scrollToTop()
   showView('notes')
   await loadTree()
 }

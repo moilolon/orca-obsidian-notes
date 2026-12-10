@@ -5,7 +5,7 @@
  */
 import { plugin, read, set } from 'orca'
 import { foldedGroups, guarded, query, results, resultsTruncated, vault, vaultTags } from '../state'
-import { showView } from './navigation'
+import { scrollToTop, showView } from './navigation'
 
 /** The search that waits for the person to stop typing. */
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -50,6 +50,7 @@ export async function loadTags(): Promise<void> {
 
 /** Shows the notes that have a tag, in the search view. */
 export async function searchTag(tag: string): Promise<void> {
+  scrollToTop()
   showView('search')
   await search(`#${tag}`)
 }

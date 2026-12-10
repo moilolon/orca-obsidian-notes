@@ -16,6 +16,9 @@ let commandPending = false
 /** How many times the panel asked, so the flag it clears is counted. */
 let commandAsks = 0
 
+/** Whether the worker refuses to open a note in Obsidian, so the panel has an error to show. */
+let obsidianFails = false
+
 /** What the panel asked the worker to draw for the section lines, in order. */
 const drawn: string[] = []
 
@@ -43,7 +46,10 @@ function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES,
       'notes.resolveFiles': ({ targets }) => ({ paths: targets.map((target) => (target === 'hours.json' ? 'Docs/hours.json' : null)) }),
       'notes.openFile': (params) => (opened.push(params), { opened: true }),
       'notes.tags': () => ({ tags: Array.from({ length: 30 }, (_unused, index) => ({ tag: index === 29 ? 'zeta' : `tag-${String(index).padStart(2, '0')}`, count: 30 - index })) }),
-      'notes.openInObsidian': () => ({ opened: true }),
+      'notes.openInObsidian': () => {
+        if (obsidianFails) throw hostError('invalid_params', 'not_a_vault')
+        return { opened: true }
+      },
       'notes.searchPending': () => {
         commandAsks++
         const pending = commandPending
@@ -475,24 +481,60 @@ test('a panel the search command had to open starts on the search view; one open
   await later.unmount()
 })
 
-test('heads a task note with its fields as chips and not as rows; pressing a project opens its note', async () => {
-  const notes: Record<string, string> = {
-    ...NOTES,
-    'Docs/Chores.md':
-      '---\ntags: [Task]\nstatus: in-progress\npriority: high\ndue: 2000-01-01\nrecurrence: FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE\ncontexts: [home]\nprojects:\n  - "[[Release]]"\n  - Allotment\nestimate: 30\n---\n# Chores\n'
+type Drawn = { key?: string; props?: { scroll?: string }; children?: unknown[] }
+
+/** The box the views scroll in, from the drawn tree: null when the panel draws none. */
+function bodyBox(view: { tree(): unknown }): Drawn | null {
+  const walk = (node: unknown): Drawn | null => {
+    if (!node || typeof node === 'string') return null
+    const drawn = node as Drawn
+    if (drawn.props?.scroll === 'y' && drawn.key?.startsWith('body-')) return drawn
+    for (const child of drawn.children || []) {
+      const found = walk(child)
+      if (found) return found
+    }
+    return null
   }
-  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } } })
+  return walk(view.tree())
+}
+
+/** The number in the box's key: a new one means Orca draws the box again, at its top. Fails when there is no box. */
+function bodyKeyNumber(view: { tree(): unknown }): number {
+  const box = bodyBox(view)
+  assert.ok(box, 'the panel draws no keyed scroll box')
+  const number = Number((box.key as string).slice('body-'.length))
+  assert.ok(Number.isInteger(number), `the box's key is not a number: ${box.key}`)
+  return number
+}
+
+/** Whether a node titled so is drawn inside another. */
+function titled(node: unknown, title: string): boolean {
+  if (!node || typeof node === 'string') return false
+  const drawn = node as Drawn & { props?: { title?: string } }
+  return drawn.props?.title === title || (drawn.children || []).some((child) => titled(child, title))
+}
+
+/** Every text drawn inside a node. */
+function textsIn(node: unknown): string[] {
+  if (typeof node === 'string') return [node]
+  if (!node) return []
+  return ((node as Drawn).children || []).flatMap(textsIn)
+}
+
+test('keeps the head in place and takes what is below it back to the top', async () => {
+  const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
-  for (const chip of ['in-progress', 'high', 'Overdue: 2000-01-01', 'Repeats every 2 weeks, on Monday and Wednesday', 'Not done today', 'home', 'Allotment']) {
-    assert.ok(view.find({ type: 'Badge', text: chip }), `${chip}: ${view.summary().join(' | ')}`)
+  // Orca gives a panel no way to scroll: the box below the head is drawn again, at its top.
+  const first = bodyKeyNumber(view)
+  const inside = textsIn(bodyBox(view))
+  for (const arrow of ['←', '→', '↑']) {
+    assert.ok(view.find({ type: 'Button', text: arrow }), `the head has ${arrow}`)
+    assert.ok(!inside.includes(arrow), `${arrow} is outside the scroll box`)
   }
-  // Only the property that is no field of a task stays in the list.
-  assert.ok(view.find({ type: 'Button', text: 'Properties (1)' }), view.summary().join(' | '))
-  await view.press({ type: 'Button', text: 'Properties (1)' })
-  assert.deepEqual(view.find({ type: 'KeyValue' })?.props.items, [{ label: 'estimate', value: '30' }])
-  await view.press({ type: 'Button', text: 'Release' })
-  await view.settled()
-  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.ok(inside.includes('TODO'), `the note is inside the scroll box: ${inside.join(' | ')}`)
+  await view.press({ type: 'Button', text: '↑' })
+  assert.equal(bodyKeyNumber(view), first + 1)
+  assert.ok(view.find({ type: 'Heading', text: 'TODO' }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -514,6 +556,94 @@ test('draws the line in each section’s color until the person turns it off', a
   await view.press({ label: 'Vaults' })
   assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
   assert.equal(lines().length, 0)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('a followed link and a switched view are drawn from their top', async () => {
+  const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
+  await view.settled()
+  const first = bodyKeyNumber(view)
+  await view.press({ type: 'ListItem', text: /^Release/ })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.equal(bodyKeyNumber(view), first + 1)
+  await view.press({ type: 'Button', text: 'Search' })
+  assert.equal(bodyKeyNumber(view), first + 2)
+  await view.press({ type: 'Button', text: '←' })
+  await view.settled()
+  assert.equal(bodyKeyNumber(view), first + 3)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('an error from a head action is drawn above the scroll box, not inside it', async () => {
+  const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
+  await view.settled()
+  assert.equal(view.find({ label: 'Something went wrong' }), null)
+  obsidianFails = true
+  try {
+    await view.press({ label: 'Open in Obsidian' })
+    await view.settled()
+  } finally {
+    obsidianFails = false
+  }
+  assert.ok(view.find({ label: 'Something went wrong' }), view.summary().join(' | '))
+  const inside = bodyBox(view)
+  assert.ok(inside, 'the box is drawn')
+  assert.equal(titled(inside, 'Something went wrong'), false, 'the error is not inside the scroll box')
+  await view.unmount()
+})
+
+test('switching the vault and searching a tag draw the scroll box again, at its top', async () => {
+  const view = await mount(panel, { host: host([VAULT, 'C:\\other']), locale: 'en', persisted: { plugin: { vault: VAULT } } })
+  await view.settled()
+  const first = bodyKeyNumber(view)
+  await view.select({ label: 'Vault' }, 'C:\\other')
+  await view.settled()
+  assert.equal(bodyKeyNumber(view), first + 1, view.summary().join(' | '))
+  // Already on the search view, a tag pressed still shows new results from their top.
+  await view.press({ type: 'Button', text: 'Search' })
+  await view.settled()
+  const before = bodyKeyNumber(view)
+  await view.press({ type: 'Button', text: '#tag-00 · 30' })
+  await view.settled()
+  assert.equal(bodyKeyNumber(view), before + 1, view.summary().join(' | '))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('with the lines off from the start, a note is read without asking the worker for them', async () => {
+  const notes: Record<string, string> = { 'Docs/TODO.md': '# TODO\n\n## Goal\n\nText\n\n### Detail\n\nMore\n\n## Next\n\nMore\n' }
+  drawn.length = 0
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md', sectionLines: false } } })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
+  assert.equal(view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('assets/sections/')).length, 0)
+  assert.deepEqual(drawn, [], 'with the lines off the worker is not asked for them')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('heads a task note with its fields as chips and not as rows; pressing a project opens its note', async () => {
+  const notes: Record<string, string> = {
+    ...NOTES,
+    'Docs/Chores.md':
+      '---\ntags: [Task]\nstatus: in-progress\npriority: high\ndue: 2000-01-01\nrecurrence: FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE\ncontexts: [home]\nprojects:\n  - "[[Release]]"\n  - Allotment\nestimate: 30\n---\n# Chores\n'
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } } })
+  await view.settled()
+  for (const chip of ['in-progress', 'high', 'Overdue: 2000-01-01', 'Repeats every 2 weeks, on Monday and Wednesday', 'Not done today', 'home', 'Allotment']) {
+    assert.ok(view.find({ type: 'Badge', text: chip }), `${chip}: ${view.summary().join(' | ')}`)
+  }
+  // Only the property that is no field of a task stays in the list.
+  assert.ok(view.find({ type: 'Button', text: 'Properties (1)' }), view.summary().join(' | '))
+  await view.press({ type: 'Button', text: 'Properties (1)' })
+  assert.deepEqual(view.find({ type: 'KeyValue' })?.props.items, [{ label: 'estimate', value: '30' }])
+  await view.press({ type: 'Button', text: 'Release' })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.deepEqual(view.warnings, [])
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -602,17 +732,5 @@ test('a day with a time due today says both, from one text of the language', asy
   const view = await mount(panel, { host: host([VAULT], notes), locale: 'es', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
   await view.settled()
   assert.ok(view.find({ type: 'Badge', text: 'Vence hoy 09:30' }), view.summary().join(' | '))
-  await view.unmount()
-})
-
-test('with the lines off from the start, a note is read without asking the worker for them', async () => {
-  const notes: Record<string, string> = { 'Docs/TODO.md': '# TODO\n\n## Goal\n\nText\n\n### Detail\n\nMore\n\n## Next\n\nMore\n' }
-  drawn.length = 0
-  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md', sectionLines: false } } })
-  await view.settled()
-  assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
-  assert.equal(view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('assets/sections/')).length, 0)
-  assert.deepEqual(drawn, [], 'with the lines off the worker is not asked for them')
-  assert.deepEqual(view.errors, [])
   await view.unmount()
 })

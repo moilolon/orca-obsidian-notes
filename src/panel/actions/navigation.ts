@@ -4,7 +4,7 @@
  * @module
  */
 import { plugin, read, set } from 'orca'
-import { expanded, note, steps, stepsAt, view, type View } from '../state'
+import { expanded, note, steps, stepsAt, toTop, view, type View } from '../state'
 
 /** The trail keeps this many steps: the oldest go first. */
 const MAX_STEPS = 50
@@ -18,8 +18,14 @@ export function recordStep(step: string): void {
   set(stepsAt, next.length - 1)
 }
 
+/** Draws the box the views scroll in again, at its top: what is shown next is read from its start. */
+export function scrollToTop(): void {
+  set(toTop, read(toTop) + 1)
+}
+
 /** Shows a view, and adds it to the trail: the open note when it is the reading view. */
 export function showView(next: View): void {
+  if (read(view) !== next) scrollToTop()
   set(view, next)
   const open = read(note)
   if (next !== 'reading') recordStep(next)

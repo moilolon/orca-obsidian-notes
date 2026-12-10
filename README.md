@@ -20,7 +20,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 
 | | Feature | What it does |
 |---|---|---|
-| 📖 | **Full-panel reading** | The open note fills the panel; the tree and the search are a segment away, with back and forward like a browser |
+| 📖 | **Full-panel reading** | The open note fills the panel; the tree and the search are a segment away, with back and forward like a browser, and a button that takes you back to the top |
 | 🧾 | **Orca's Markdown** | Nested lists, links, tables and code |
 | 🪨 | **Speaks Obsidian** | Shows the properties, draws callouts and tasks, shows a task note's status, days and recurrence as chips, hides `%% comments %%`, and turns `[[links]]` to notes and files into buttons that open them, where they are in the text |
 | 🖼️ | **Images and READMEs** | Images show in the note, and a README keeps its centered blocks, its sizes and its badges |

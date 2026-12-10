@@ -1,18 +1,19 @@
 /**
  * The sidebar panel's shell: the head, the band of views and the open one.
  *
- * The head holds back and forward, the vault and its actions. Each view is a file of
- * src/panel/views/, what they do is in src/panel/actions/, and what they know in src/panel/state.ts.
+ * The head holds back and forward, "back to top", the vault and its actions; it stays in place
+ * while the views scroll in a box below it. Each view is a file of src/panel/views/, what they do
+ * is in src/panel/actions/, and what they know in src/panel/state.ts.
  * Orca strips the types and compiles the JSX on load. Every text comes from src/panel/i18n.ts, in
  * Orca's language.
  *
  * @module
  */
 import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
-import { searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
+import { scrollToTop, searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
 import { openInObsidian, walkTrail } from './actions/note'
 import { bindPanel, followDisk, reload, retryNow, start, switchVault } from './actions/vaults'
-import { folderName, guarded, note, problem, steps, stepsAt, text, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
+import { folderName, guarded, note, problem, steps, stepsAt, text, toTop, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
 import { countNotes, NotesView } from './views/notes'
 import { ReadingView } from './views/reading'
 import { SearchView } from './views/search'
@@ -74,12 +75,14 @@ export default function Panel() {
   const items = read(tree)
   const count = items ? countNotes(items) : 0
   return (
-    <Stack gap="sm">
+    // The head stays put and what is below it scrolls on its own, so "back to top" is always at hand.
+    <Box height="100%" gap="sm">
       {/* The head, as Orca's own sidebars have it: back and forward, the vault and what it holds, the actions on the right. */}
       <Box direction="row" align="center" gap="xs">
         <Toolbar label={text('history')} gap="none">
           <Button variant="ghost" size="xs" tooltip={text('back')} disabled={read(stepsAt) <= 0} onPress={() => guarded(() => walkTrail(-1))}>←</Button>
           <Button variant="ghost" size="xs" tooltip={text('forward')} disabled={read(stepsAt) >= read(steps).length - 1} onPress={() => guarded(() => walkTrail(1))}>→</Button>
+          <Button variant="ghost" size="xs" tooltip={text('toTop')} onPress={scrollToTop}>↑</Button>
         </Toolbar>
         <Box grow minWidth={0}>
           <Stack gap="none">
@@ -97,20 +100,23 @@ export default function Panel() {
         </Toolbar>
       </Box>
       <Separator />
+      {/* An error stays above the box that scrolls, in sight whatever the view is scrolled to. */}
       {read(problem) ? <Callout tone="danger" title={text('errorTitle')}>{read(problem)}</Callout> : null}
-      {current === 'vaults' ? (
-        VaultsView()
-      ) : (
-        <Stack gap="sm">
-          {/* The views as Orca's own sidebars switch theirs ("Names | Contents"): one band the whole width, a segment each, the open one raised. */}
-          <Box direction="row" gap="xs" padding="xs" radius="md" border>
-            {Segment('notes', text('treeButton'), current)}
-            {Segment('search', text('searchButton'), current)}
-            {Segment('reading', text('noteButton'), current, !open)}
-          </Box>
-          {current === 'search' ? SearchView() : current === 'notes' ? NotesView() : ReadingView()}
-        </Stack>
-      )}
-    </Stack>
+      <Box key={`body-${read(toTop)}`} grow minHeight={0} scroll="y" gap="sm">
+        {current === 'vaults' ? (
+          VaultsView()
+        ) : (
+          <Stack gap="sm">
+            {/* The views as Orca's own sidebars switch theirs ("Names | Contents"): one band the whole width, a segment each, the open one raised. */}
+            <Box direction="row" gap="xs" padding="xs" radius="md" border>
+              {Segment('notes', text('treeButton'), current)}
+              {Segment('search', text('searchButton'), current)}
+              {Segment('reading', text('noteButton'), current, !open)}
+            </Box>
+            {current === 'search' ? SearchView() : current === 'notes' ? NotesView() : ReadingView()}
+          </Stack>
+        )}
+      </Box>
+    </Box>
   )
 }
