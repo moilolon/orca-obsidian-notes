@@ -4,7 +4,7 @@
  * @module
  */
 import { Badge, Box, Button, Markdown, Row, Stack, Text } from 'orca'
-import { tickable } from '../../markdown/segments'
+import { repeatNotRead, taskTickable } from '../../markdown/segments'
 import { dueState } from '../../markdown/task-fields'
 import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
 import { tickTask } from '../actions/note'
@@ -29,7 +29,9 @@ const PRIORITIES: Record<TaskPriority, { label: 'priorityHighest' | 'priorityHig
 function chips(task: Task, today: string): { label: string; tone: Tone }[] {
   const out: { label: string; tone: Tone }[] = []
   if (task.priority) out.push({ label: text(PRIORITIES[task.priority].label), tone: PRIORITIES[task.priority].tone })
-  if (task.recurrence) out.push({ label: text('repeats', { rule: task.recurrence }), tone: 'neutral' })
+  const unread = repeatNotRead(task)
+  if (task.recurrence) out.push({ label: text(unread ? 'repeatsNotRead' : 'repeats', { rule: task.recurrence }), tone: 'neutral' })
+  else if (unread) out.push({ label: text('repeatsUnread'), tone: 'neutral' })
   if (task.start) out.push({ label: text('startsOn', { day: task.start }), tone: 'neutral' })
   if (task.scheduled) out.push({ label: text('scheduledOn', { day: task.scheduled }), tone: 'neutral' })
   if (task.due) {
@@ -57,7 +59,7 @@ export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: s
           <Box direction="row" align="start">
             {task.level ? <Box width={task.level * TASK_BOX_WIDTH} shrink={false} /> : null}
             <Box width={TASK_BOX_WIDTH} shrink={false} align="center">
-              {task.line !== undefined && task.raw !== undefined && task.recurrence === undefined && tickable(task.raw) ? (
+              {taskTickable(task) ? (
                 <Button variant="ghost" size="xs" tooltip={text(task.status === 'done' ? 'untickTask' : 'tickTask')} onPress={() => guarded(() => tickTask(task, task.status !== 'done'))}>
                   {TASK_BOXES[task.status]}
                 </Button>

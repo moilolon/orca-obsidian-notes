@@ -6,6 +6,7 @@
  *
  * @module
  */
+import { nextDays, ruleRead, type RuleDays } from './recurrence'
 import type { Task, TaskPriority, TaskStatus } from './types'
 
 /** What the reader takes from a task's text: its fields, the fields it only knows of, and the text left. */
@@ -52,6 +53,23 @@ function day(parts: RegExpExecArray, at: number): string | null {
  * the read goes on before them; the other fields leave it.
  */
 export function readTaskFields(source: string): TaskFields {
+  return scan(source).fields
+}
+
+/** What the read saw that a repeat rule cannot be trusted with: more than one of a field, a day off the calendar. */
+interface Seen {
+  rules: number
+  days: Partial<Record<'start' | 'scheduled' | 'due', number>>
+  badDay: boolean
+}
+
+/** Where each day field's `YYYY-MM-DD` starts in the source: what `moveTaskDays` rewrites. */
+type DayAt = Partial<Record<'start' | 'scheduled' | 'due', number>>
+
+function scan(source: string): { fields: TaskFields; at: DayAt; seen: Seen } {
+  const lead = source.length - source.trimStart().length
+  const at: DayAt = {}
+  const seen: Seen = { rules: 0, days: {}, badDay: false }
   let rest = source.trim()
   const kept: string[] = []
   const fields: Omit<TaskFields, 'text'> = {}
@@ -81,6 +99,7 @@ export function readTaskFields(source: string): TaskFields {
       match = priority
     } else if (recurrence && recurrence[1].trim()) {
       fields.recurrence = recurrence[1].trim().replace(/\s+/g, ' ')
+      seen.rules++
       match = recurrence
     } else {
       for (const [value, found, key] of dated) {
@@ -88,11 +107,17 @@ export function readTaskFields(source: string): TaskFields {
         // A day not on the calendar does not end the read, as in the Tasks plugin, but it has no
         // chip: it stays in the text, so the person sees the typo.
         if (value === null) {
+          seen.badDay = true
           kept.unshift(found[0].trim())
           rest = rest.slice(0, found.index).trimEnd()
           continue outer
         }
         ;(fields as Record<string, string>)[key] = value
+        // The day is the last ten characters of the match, whatever sign and spaces come before it.
+        if (key === 'due' || key === 'scheduled' || key === 'start') {
+          at[key] = lead + found.index + found[0].length - 10
+          seen.days[key] = (seen.days[key] ?? 0) + 1
+        }
         match = found
         break
       }
@@ -108,7 +133,64 @@ export function readTaskFields(source: string): TaskFields {
     kept.unshift(found[0].trim())
     rest = rest.slice(0, found.index).trimEnd()
   }
-  return { ...fields, ...(others.length ? { others } : {}), text: [rest, ...kept].filter(Boolean).join(' ') }
+  return { fields: { ...fields, ...(others.length ? { others } : {}), text: [rest, ...kept].filter(Boolean).join(' ') }, at, seen }
+}
+
+/** The days of a task the repeat rule moves. */
+function ruleDays(fields: Pick<TaskFields, 'start' | 'scheduled' | 'due'>): RuleDays {
+  return { ...(fields.start ? { start: fields.start } : {}), ...(fields.scheduled ? { scheduled: fields.scheduled } : {}), ...(fields.due ? { due: fields.due } : {}) }
+}
+
+/**
+ * Whether a line of a task has a `🔁` the read does not take as its rule, or a repeat the read cannot
+ * trust: a `🔁` left in the text (a rule with a sign it does not read, text after the fields, a comment
+ * in the way), several rules, a due, scheduled or start day twice, or a day off the calendar.
+ */
+export function repeatUnread(source: string): boolean {
+  const { fields, seen } = scan(source)
+  if (/🔁/u.test(fields.text)) return true
+  if (fields.recurrence === undefined) return false
+  return seen.rules > 1 || seen.badDay || Object.values(seen.days).some((count) => count > 1)
+}
+
+/**
+ * Whether a task line allows ticking it: its `🔁`, if any, is its rule and the rule is read
+ * (`recurrence.ts`), and a task that repeats has none of the fields the Tasks plugin clears or acts
+ * on when it writes the next occurrence (`🆔`, `⛔`, `➕`, `❌`, `🏁`). The panel and the worker ask this
+ * of the text after the mark.
+ */
+export function fieldsTickable(source: string): boolean {
+  if (repeatUnread(source)) return false
+  const fields = readTaskFields(source)
+  if (fields.recurrence === undefined) return true
+  return !fields.others?.length && ruleRead(fields.recurrence, ruleDays(fields))
+}
+
+/** Whether a task's repeat rule is one that is not read, so its chip says so. */
+export function ruleNotRead(fields: Pick<TaskFields, 'start' | 'scheduled' | 'due' | 'recurrence'>): boolean {
+  return fields.recurrence !== undefined && !ruleRead(fields.recurrence, ruleDays(fields))
+}
+
+/**
+ * The text of a task that repeats, with its due, scheduled and start days moved to the next
+ * occurrence, `today` being the day it is ticked; every other character stays. Null when the task
+ * does not repeat or its rule is not read.
+ */
+export function moveTaskDays(source: string, today: string): string | null {
+  const { fields, at } = scan(source)
+  if (fields.recurrence === undefined || repeatUnread(source)) return null
+  const next = nextDays(fields.recurrence, ruleDays(fields), today)
+  if (!next) return null
+  let out = source
+  // From the end, so an earlier offset stays right.
+  const keys: ('due' | 'scheduled' | 'start')[] = ['due', 'scheduled', 'start']
+  for (const key of keys.sort((a, b) => (at[b] ?? 0) - (at[a] ?? 0))) {
+    const place = at[key]
+    const day = next[key]
+    if (place === undefined || day === undefined) continue
+    out = out.slice(0, place) + day + out.slice(place + 10)
+  }
+  return out
 }
 
 /** The day as a person's clock gives it: `YYYY-MM-DD` from the local date, not the UTC one. */
