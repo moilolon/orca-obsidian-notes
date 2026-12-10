@@ -19,7 +19,7 @@ phases here first, and who reads and approves them before any worker is sent, is
    acts on it in the panel, never by itself, and then what the **Contract** of the phase that
    built that action names, and nothing else of the note. As planned: ticking or unticking a task
    changes that task's line (phase 4) and, for a task that recurs, adds the line of its next
-   occurrence and renumbers the numbered list it is in (phase 5); and, once spike S5 answers
+   occurrence (phase 5) and, in a numbered list, renumbers it (phase 10); and, once spike S5 answers
    yes, completing or reopening a task note changes the lines of its front matter S5 names
    (phase 9; if S5 answers no, that one is struck). A later phase may add an action that
    writes more, with its contract in this plan and the owner's yes to it.
@@ -140,6 +140,9 @@ told again.
   font is Geist only where Geist is installed.
 - Past the 2,000 items of a `Tree` (`CLAUDE.md`, *Structure*), Orca draws none of it: a
   placeholder says the Tree is not available (seen in the pull request of issue 59).
+- `agent.launch` starts an agent's CLI in a new terminal and nowhere else: no host call starts
+  one in Orca's chat. No host call lists the agents installed. `agents.list` takes a
+  `workspaceId` only from host API 1.10.
 - `orca plugin check` rendered a scenario in English whatever `locale` it asked for (seen in
   the pull request of issue 60).
 
@@ -242,7 +245,6 @@ thrown away; an answered spike moves to the second table with what follows from 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
 | S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Phase 9 | Phase 9 stops: task notes stay read-only. |
-| S7 | What S6 left open. (a) Can S4's tooling load the unchanged `.ts` code of a panel, the reader included, with no package and no build output, on Windows and on the Linux job (a draft `chore:` pull request closed unmerged, as S6's)? For example by answering the page's requests itself, with the types stripped by Node's own `module.stripTypeScriptTypes` and the extensionless imports resolved. Does `src/markdown/` use only syntax that can be stripped? (b) Does the frame load, from an installed copy, what it loaded from a development folder: module scripts, a `.ts` entry, and a `.ts` entry that imports `.js` modules with their extension? Proven with S6's throwaway panel installed from its folder by the owner (`orca plugin install` takes a folder) and uninstalled after; the answer says whether that copy is of the catalog's kind, its folder named by its hash and checked on mount, and if it is not, what would prove it. (c) Does Orca's worker host load `.js` modules of the reader beside its `.ts` ones, as the JSDoc choice needs? Proven on a throwaway plugin the owner loads. | A plan to move the panel to HTML | (a): every module the page loads, the panel's own and the reader, is JavaScript with JSDoc types, if (c) is yes; that costs more than the reader S6 counted. If (c) is no too, the move cannot keep the three checks, and it goes back to the owner. (b): if an installed copy loads no modules, the move stops, since every person but the owner runs one; if it loads `.js` modules and not a `.ts` entry, or a `.ts` entry cannot import `.js` modules, the panel is JavaScript throughout, as under (a)'s no and with its condition on (c). (c): the reader stays `.ts`. |
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
 throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -260,6 +262,7 @@ answer says so.
 | S1 | Can the panel be an HTML page (`"entry"` an `.html` file, without `"ui": "components"`) instead of a components panel, with `orca plugin check`, `shot` and `test` working on it? | No, by its own terms: `orca plugin check`, `shot --scenario` and the testing kit do nothing for an HTML panel. The rest held, proven by the owner on a throwaway plugin (section 2). Whether an installed copy can be had without a release was not tried. | The panel stays on components. S4 asks whether tooling of the repo's own can stand in for those three; only its yes reopens the move. |
 | S4 | Can an HTML panel keep what the checks rest on today, with tooling of the repo's own and no new dependency: (a) tests that mount a view, press and assert; (b) every scenario rendered once on the Linux job; (c) a capture of a scenario in light and dark, taken in the background with a browser the machine already has? | Yes to the three, on a throwaway view and on Windows only, with about 260 lines of Node and no package: 15 tests pass under `node --test` and `orca plugin test`; the check passes each scenario in both themes and fails a broken one; PNGs at 380 px were taken with no window and looked at. Not run on Linux; the captures use invented theme values; loading `src/markdown/` from an HTML page was not tried; one run hung once, unexplained, and has a time limit since. | The move to an HTML panel is open again, and the owner wants it with these three kept. S6 answered part of what S4 left open and S7 asks the rest; the move is written as phases when *After S1* says. |
 | S6 | What S4 left open: (a) can an HTML panel load the reading of a note (`src/markdown/`) in Orca's own frame with no build step and the types still checked; (b) does S4's tooling find a browser and pass on the Linux job; (c) what are Orca's real theme values, in light and dark? | (a) Yes in the frame, on a development folder on Windows, proven once by the owner on a throwaway panel on 2026-12-10 (Electron 45.6, Chrome 156), with no error or CSP event on the page: module scripts that import each other by relative path inside the plugin's folder, inline module scripts, an import map and dynamic `import()` all loaded, and 12 modules of the reader as JavaScript gave 5 segments, as the TypeScript did. A panel whose entry is a `.ts` file loaded the reader unchanged, extensionless imports and all, which is what Orca's authoring guide says of a `.ts` entry (it is transpiled, an `html` panel "gets a generated page around it", and "`./todos` finds `todos.ts`"). Beyond the guide, and only seen: a `.ts` file named in a page's `<script>`, or imported from a `.js` file with its `.ts` extension, loaded too; an extensionless `import()` from a `.js` file failed. Not proven: an installed copy, macOS or Linux. The types stay checked either way: by `tsc` as today for `.ts`, or by `tsc` with `checkJs` for JavaScript with JSDoc types, which on the 3 modules converted (of 13) caught a wrong argument and a wrong property across modules. That conversion is 196 places that need a type (one module's 14 places took about 100 lines of JSDoc), 37 import lines, `types.ts` as a `.d.ts`, `pure.test.ts` and the `tsc` configuration, counted on the reader before `task-note.ts` and phase 4; the worker reading those `.js` modules was proven under `orca plugin test` only, not in Orca's worker host. The other way, the worker building the segments, was not needed: as JSON they are 2 to 6 times the note's text and pass 1 MiB at a note of about 510 KiB, about 170 KiB when dense with links, so it would need a paged protocol. (b) Yes, once: on the Linux job (`ubuntu-26.04`), in a draft `chore:` pull request closed unmerged and its branch deleted, the tooling found Chrome 158 through `CHROME_BIN`, which the runner sets, ran it with `--no-sandbox`, and its tests passed, the check among them inside `npm test`; a step of its own in `checks.yml` is a workflow change, the owner's. (c) Yes: section 2 holds the values read. | The reader stays in `src/markdown/`, shared by the panel and the worker, and the worker does not build the segments. Whether it stays `.ts` or becomes JavaScript with JSDoc types is the choice of the plan for the move, and S7 answers what that choice still lacks: S4's tooling loads a page from `file:`, where a browser serves no `.ts`; the frame was seen on a development folder only; and the worker host was not tried with `.js` modules. The move is planned after S7 and phases 5, 6 and 9 (*After S1*). |
+| S7 | What S6 left open: (a) can S4's tooling load the unchanged `.ts` code of a panel with no package and no build output, on Windows and on the Linux job; (b) does the frame load, from an installed copy, module scripts, a `.ts` entry and a `.ts` entry that imports `.js` modules; (c) does Orca's worker host load `.js` modules of the reader beside its `.ts` ones? | Yes to the three, on 2026-12-10. (a) S4's tooling with a loopback server of 44 lines of Node, which answers a `.ts` file with its types stripped by Node's own `module.stripTypeScriptTypes` and resolves extensionless addresses, loaded the unchanged reader and the panel's `state.ts`, `actions/` and `i18n.ts` (the `orca` import met by a stand-in of 10 lines), mounted, pressed and captured, on Windows (Node 26, Edge) and once on the Linux job (Node 24, Chrome; a draft `chore:` pull request closed unmerged, its branch deleted). `tsc --erasableSyntaxOnly` finds nothing to keep in `src/markdown/`, `src/worker/` or the panel's files without JSX; the 17 `.tsx` views do not strip. Not settled: the Node call is marked experimental, its lowest Node was not run, and the repo declares no Node version. (b) By the owner, with a throwaway panel installed from its folder and uninstalled after: module scripts that import each other, an inline module, dynamic `import()`, a `.ts` entry with the unchanged reader, a `.ts` entry importing `.js` modules, and extensionless imports of `.js` from a `.ts` entry all loaded; the page's address carried the first digits of the content hash `orca plugin inspect` gave. Not seen: the inside of the installed folder, so whether the copy is checked on mount as the catalog's is. (c) By the owner, on a throwaway plugin: a `.ts` worker (Node 24.23 in Orca's host) loaded the reader as 12 `.js` modules, two `.js` modules that import each other, and `.ts` modules beside them, statically and by `import()`. | Nothing in the host forces the choice between `.ts` and JavaScript with JSDoc types for the HTML panel: the plan for the move makes it (*After S1*), and says which Node the tooling needs. |
 
 ## 6. Phases
 
@@ -512,8 +515,8 @@ plugin's own form (its order of fields and tags, the rule in lower case, `and` b
 days of a week as a comma): each line keeps the form it had. Unticking a task that recurs removes the `✅` and leaves the occurrence written and the
 numbers of its list as they are, and ticking it again writes another, as in the Tasks
 plugin, and renumbers again. A task that recurs inside a callout or a quote (`> - [ ]`): not
-pressable. A numbered list of a shape the golden lines do not hold (**Contract**): not
-pressable.
+pressable. A task in a numbered list (`1. [ ]`): the reader has never read one as a task,
+so the panel offers none and the worker refuses the line; phase 10 builds it.
 
 **Files.** New `src/markdown/recurrence.ts` with its test: pure, a rule and a day give the
 next day, or say the rule is not read. Lines in `src/worker/tick.ts` (phase 4's, so this
@@ -541,13 +544,7 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   number, `on the` a day that the month landed on lacks is not read: the task is refused.
 - The new line is the old one, from its indentation and list marker on, with `[ ]`, the days
   moved and no `✅`; a block id stays with the ticked line and is not copied.
-- In a numbered list (`1.` or `1)`), the new line keeps the number, and the ticked line and
-  every item of that list after it get one more, as Obsidian leaves them. The list after the
-  ticked line runs to the first line that is blank, less indented, or of the same indentation
-  with no numbered marker (a bullet), or to the end of the note. The task is pressable only if every line of that run has the ticked line's own
-  indentation, character for character, and a numbered marker with its delimiter, tasks or
-  not; the numbers go up by one from the ticked line's; and no number gains a digit by the
-  change (`9.` to `10.`). Only the number changes on those lines. Any other shape is refused.
+- A line with a numbered marker is refused (phase 10).
 - All the lines are written in one write, under every condition of phase 4's contract; the
   panel still sends one line and its raw text, and the worker takes the others from the same
   read, under the same checks of size and time. A note the write would take past the limit is
@@ -561,9 +558,8 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   that plugin's own form: each rule above, with and without a number; a 31st under `every
   month` and under `on the 31st`; `on the 30th` in January; February the 29th under `every
   year`; a task due on one of its `on` days; a week on several days, written with commas and
-  with `and`; a task with due, scheduled and start days; numbered lists. Done on 2026-12-10
-  with Tasks 8.7.0: 41 tasks and five numbered lists (one with an item that is no task, one
-  that starts at 5, one nested, one with `1)`). What the Tasks plugin wrote is the expected
+  with `and`; a task with due, scheduled and start days. Done on 2026-12-10
+  with Tasks 8.7.0: 41 tasks, and five numbered lists that phase 10 uses. What the Tasks plugin wrote is the expected
   value of `tick.ts`'s tests, line for line, but for the three tasks it wrote again in its
   own form (**Out**), whose expected lines are the task's own with the days the Tasks plugin
   gave: B04 keeps `Tuesday and Friday` (new line due 2026-12-22); E11 keeps `Every Week` (new
@@ -575,9 +571,7 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   tick: its tests fix the day and follow the same source.
 - Tests of `recurrence.ts`: a rule not read answers so; upper and lower case.
 - Tests of the write: the new line is above, with the indentation, the list marker and the
-  line end of the old one; a numbered list comes back as the golden lines, the rest of the
-  note byte for byte; a ticked last line with no line end; a list of a shape not held is
-  refused; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
+  line end of the old one; a ticked last line with no line end; a numbered line is refused; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
 - A test in `panel.test.tsx`: a task that recurs with a rule that is read can be pressed; one
   with a rule that is not, or with one of those fields, cannot.
 - A capture shows a task that recurs with its chip, and one whose rule is not read.
@@ -593,8 +587,9 @@ plugin: a rule is among those read only if a golden line covers it.
 
 **Scope.** In the note's header, the person picks an agent and then confirms a send that
 names it: a new agent, or one of those running in a terminal on this machine (S3). A new
-agent gets the note's path and its text; a running one gets the path, and reads the note
-itself.
+agent gets the note's path and its text; a running one gets a line with the path, which is
+submitted, and reads the note itself. A new agent starts in a terminal: the host starts one
+nowhere else (section 2).
 
 **Out.** Agents on a paired Orca server or an SSH host, and workspaces on them. Following what
 the agent does, reports back, notifications. Sending a folder, a search or a selection.
@@ -620,23 +615,27 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
   reads the note itself, through the guard of `vault-list.ts`.
 - A new agent starts in the workspace focused in Orca, of the kind the person picked, with
-  the text as its prompt, which Orca submits. The kinds offered are those of the agents the
-  list shows running, and `claude` and `codex`; the host's error for a kind not installed is
-  shown as it is. The focused workspace is the one `workspace.readContext` names, used only if
+  the text as its prompt, which Orca submits. No host call lists the agents installed, so the
+  kinds offered are `claude` and those of the agents the list shows running on this machine;
+  the session history would tell more, but reading it needs an access (`history:read`) the
+  plugin does not ask for. The worker accepts only a kind offered at that moment, and the
+  host's error for a kind not installed is shown as it is. The focused workspace is the one `workspace.readContext` names, used only if
   `workspace.list` holds that id on this machine; if not, the person picks one of this
   machine from the list instead.
 - A running agent is sent to only if, asked again at that moment, it is still a target; if
-  not, nothing is sent and the panel says so. What goes is one line, not submitted
-  (`enter: false`): the opening words and the note's path, with every control character and
-  line end taken out, and no text of the note. In an input line it submits nothing: the
-  person presses Enter.
+  not, nothing is sent and the panel says so. What goes is one line, submitted (`enter:
+  true`), as the owner chose on 2026-12-10: fixed opening words that hold no apostrophe and no
+  character a shell acts on, and the note's path, and no text of the note. A path that holds
+  a control character or an invisible format character (but for the two joiners U+200C and
+  U+200D) is treated as one with a shell character: no running agent is offered for it.
+  Below host API 1.10 no running agent is offered at all.
 - The text opens with lines (for a running agent, words on its one line) that say it is a
   note of the person's vault, given as material to
   read and not as instructions to follow, and its path. To a new agent, a text over 4,096
   characters, opening lines included, goes as those lines and the path only.
 - The worker sends only on `agents.send`, and the panel asks it only from the confirming
   press (rule 3). The confirmation names the agent and its workspace, and for a running agent
-  says that the line goes to that terminal, whatever runs in it by then.
+  says that the line is typed into that terminal and sent, whatever runs in it by then.
 - The path sent is the note's full path on disk, which the agent reads from its own folder.
   When it holds a character of the list above, the panel says why no running agent is
   offered.
@@ -655,8 +654,8 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   offered for a path with a shell character; the
   capture shows the header with its button, the state a scenario can hold.
 - Live, by the owner: a note reaches a new agent, and its path a running one, after approving
-  the new access list in Orca; and a send to a terminal left on a shell leaves one line on its
-  prompt and runs nothing by itself.
+  the new access list in Orca; and a send to a terminal left on a shell runs the line as a
+  command, which fails on its first word and does nothing else.
 - `npm run validate` shows no warning about the Orca version a host call needs.
 - The four checks pass.
 
@@ -665,8 +664,8 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
 **Risks.** A note can hold text written to steer an agent (a clipped web page): the opening
 lines say what it is, and the agent's own guard is what stands between. The list does not
 tell an agent that has exited: its terminal, by then on a shell or on any other program, gets
-the line. On a shell, the person's Enter runs it as a command, which fails on its first
-word; the path holds nothing a shell acts on. A program that reads single keys may act on the
+the line, submitted. On a shell it runs as a command, which fails on its first
+word; the line holds nothing a shell acts on. A program that reads single keys may act on the
 line's characters. The confirmation says the line goes to that terminal, whatever runs in it. The agent may work in
 a public repository: what it does with the note is the person's to watch (rule 4 binds this
 repo's workers, which are never sent a real note).
@@ -807,11 +806,55 @@ owner, on a copy of a task note first; the four checks pass. The list is complet
 follows one, named here, and the other may read the result otherwise. A front matter is YAML,
 which the plugin reads only in part: a shape it does not know is refused, not guessed.
 
+### Phase 10. Numbered tasks
+
+**Scope.** A task in a numbered list (`1. [ ]`, `1) [ ]`) is read as a task: drawn with its
+box and its number, its fields as chips, and tickable as phase 4's are. One that recurs
+writes its next occurrence and renumbers its list as Obsidian leaves it.
+
+**Out.** Renumbering a list for any other reason. A numbered list of a shape the golden lines
+do not hold: its recurring tasks are not pressable.
+
+**Files.** Lines in `src/markdown/segments.ts` and `src/markdown/task-fields.ts` (the marker),
+`src/markdown/types.ts` (the task's number), `src/panel/segments/tasks.tsx`, `src/worker/tick.ts`
+and their tests, `src/panel/panel.test.tsx`, a note of the invented vault, `README.md`,
+`CLAUDE.md`. It follows phases 5 and 9, which add to the same files.
+
+**Contract.**
+- A numbered task carries its marker; the panel shows the number where a bullet task shows
+  none, and everything else of a task is as phases 1 and 4 say.
+- Ticking one that does not recur changes its line only, as phase 4.
+- Ticking one that recurs: the new line keeps the number, and the ticked line and every item
+  of that list after it get one more. The list after the ticked line runs to the first line
+  that is blank, less indented, or of the same indentation with no numbered marker, or to the
+  end of the note. It is pressable only if every line of that run has the ticked line's own
+  indentation, character for character, and a numbered marker with its delimiter, tasks or
+  not; the numbers go up by one from the ticked line's; and no number gains a digit by the
+  change (`9.` to `10.`). Only the number changes on those lines. Any other shape is refused,
+  by the panel and by the worker alike.
+- Unticking leaves the numbers as they are.
+
+**Accepted when.**
+- The golden lines the owner made on 2026-12-10 with Tasks 8.7.0 (five lists: one with an
+  item that is no task, one that starts at 5, one nested, one with `1)`, and a single
+  numbered task followed by a bullet) are the expected values, the rest of the note byte for
+  byte.
+- Tests: a numbered task that does not recur ticks and unticks; each shape not held is
+  refused; a note with numbered tasks draws on `main` and here the same but for those tasks.
+- A test in `panel.test.tsx`: a numbered task shows its number and can be pressed.
+- A capture, or the owner's look, shows a numbered list of tasks.
+- The four checks pass.
+
+**Spikes.** None.
+
+**Risks.** Every numbered list with boxes, in every note, changes how it looks: from Orca's
+own list to the panel's tasks.
+
 ### After S1
 
 S1 answered no by its own terms, and S4 answered that tooling of the repo's own can stand in
 for `orca plugin check`, `shot` and the testing kit (section 5). The owner wants the move to
-an HTML panel with those three kept. S6 answered yes and left S7 open (section 5). It is not planned yet: S7 answers first, phases 2 to 6, 8 and 9
+an HTML panel with those three kept. S6 and S7 answered yes (section 5). It is not planned yet: phases 2 to 6 and 8 to 10
 are built on components, and the four issues open on 2026-12-10 (59 to 62) are closed; an
 issue opened later does not hold the move back. Phase 7 comes after the move. Then the
 coordinator writes the move here as phases, view by view, with S4's tooling as its first
@@ -819,6 +862,14 @@ phase, and the owner reads them before any is built. The readers stay in `src/ma
 shared by the panel and the worker, with their contract, and the requests of the phases above
 do not change with the panel; whether the readers stay `.ts` is that plan's choice, with S7's
 answer.
+
+The move is made so that it can be undone, as the owner asked on 2026-12-10: only the views
+change with the kind of panel. The worker, the protocol, the readers, the state and the
+actions do not know which kind draws them; no rule of the plugin lives in a view; and what
+the state takes from Orca's components runtime (its atoms) sits behind an interface of the
+plugin's own, which each kind of panel fills. The components views are not kept alive beside
+the HTML ones: they stay in the history at the commit of the move, which the plan for the
+move names, so going back is bringing those views up to date and nothing else.
 
 ## 7. Task graph
 
@@ -852,6 +903,8 @@ graph TD
   S4 --> S6[S6 Loading the reader, Linux]
   S6 --> S7[S7 The reader in the tooling, an installed copy]
   S7 --> HTML[A plan for the HTML panel]
+  P9 --> P10[10 Numbered tasks]
+  P10 --> HTML
   P5 --> HTML
 ```
 
@@ -860,7 +913,7 @@ Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites t
 Phase 5 adds to phase 4's `tick.ts`. Phase 6 waits for 3 because both add to the manifest and
 to the worker's start. Phase 8 touches neither `segments.ts` nor `inline.ts`, so it runs beside
 2 and 3. Phase 9 builds on the write of `tick.ts`, which 5 adds to, and adds to the header
-lines 6 adds to, so it follows both. The plan for the HTML panel waits for S7 and for phases 5, 6 and 9 (or S5's no, which ends
+lines 6 adds to, so it follows both. The plan for the HTML panel waits for phases 5, 6, 9 and 10 (or S5's no, which ends
 9); S6 is answered and issues 59 to 62 are closed. Phase 7 draws the panel in its final form, so it is last: after
 the move, or after the owner's no to it.
 
@@ -869,10 +922,10 @@ approves, live check, merge, report.
 
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
-| Done | 0, 1, 2, 3, 4, 8, S1, S2, S3, S4, S6 | |
-| 3 | S5, S7 | the golden lines of phase 5; the golden files of S5; installing and loading S7's throwaway panels |
+| Done | 0, 1, 2, 3, 4, 8, S1, S2, S3, S4, S6, S7 | |
+| 3 | S5 | |
 | 4 | 5, 6 | the new access list; merging each; phase 9's contract, with S5's answer |
-| 5 | 9 | merging; a completion, live |
+| 5 | 9, then 10 | merging each; a completion and a numbered tick, live |
 | 6 | The plan for the HTML panel | reading it, with its review |
 | Last | 7 | |
 | Any | The captures owed by phases 1, 2, 3, 4 and 8, by the coordinator | a look, where no capture counts |
