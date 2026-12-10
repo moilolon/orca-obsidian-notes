@@ -1,0 +1,16 @@
+html.dark { color-scheme: dark; }
+html.light { color-scheme: light; }
+body { margin: 0; font: 13px/1.45 var(--orca-font-sans, system-ui, sans-serif); color: var(--orca-foreground); background: var(--orca-background); }
+header { padding: 8px 12px; border-bottom: 1px solid var(--orca-border); }
+nav { display: flex; gap: 4px; padding: 2px; border-radius: var(--orca-radius, 6px); background: var(--orca-muted); }
+.tab { flex: 1; border: 0; border-radius: 4px; padding: 4px 8px; background: transparent; color: var(--orca-muted-foreground); font: inherit; cursor: pointer; }
+.tab[aria-pressed="true"] { background: var(--orca-background); color: var(--orca-foreground); box-shadow: 0 0 0 1px var(--orca-border); }
+main { padding: 8px 12px; }
+ul { list-style: none; margin: 0; padding: 0; }
+.row, .back { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.row:hover, .back:hover { background: var(--orca-accent); color: var(--orca-accent-foreground); }
+h1 { font-size: 15px; margin: 8px 0 4px; }
+.muted { color: var(--orca-muted-foreground); }
+.error { color: var(--orca-destructive); }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, #3b82f6 25%, var(--orca-background)); border: 1px solid var(--orca-border); font-size: 11px; }
+.chip.due { background: #e5484d; color: #fff; border-color: transparent; }
