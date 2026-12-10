@@ -201,3 +201,28 @@ test('finds the notes with a tag in their property, and those nested under it', 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('the search command posts to the panel, runs the launcher once and keeps the flag until the panel asks', async () => {
+  const opened: string[] = []
+  main.launch.openPanel = async () => void opened.push('open')
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.command('notes.search')
+  assert.deepEqual(opened, ['open'])
+  assert.deepEqual(worker.posts.map((post) => post.event), ['notes.searchCommand'])
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: true })
+  // Asking clears it: a panel opened later does not jump to the search.
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
+  await worker.deactivate()
+})
+
+test('when the launcher fails the command still tells the panel, logs why and leaves no flag', async () => {
+  main.launch.openPanel = async () => {
+    throw new Error('launcher exited with 1')
+  }
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.command('notes.search')
+  assert.deepEqual(worker.posts.map((post) => post.event), ['notes.searchCommand'])
+  assert.ok(worker.logs.some((line) => line.includes('launcher exited with 1')), worker.logs.join(' | '))
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
+  await worker.deactivate()
+})

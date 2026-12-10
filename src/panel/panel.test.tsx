@@ -11,6 +11,11 @@ const NOTES: Record<string, string> = {
 /** What the panel searched for, in order. */
 const searched: string[] = []
 
+/** What the worker answers when the panel asks whether the search command opened it. */
+let commandPending = false
+/** How many times the panel asked, so the flag it clears is counted. */
+let commandAsks = 0
+
 /** What the panel asked the worker to open, in order. */
 const opened: unknown[] = []
 
@@ -35,7 +40,13 @@ function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES,
       'notes.resolveFiles': ({ targets }) => ({ paths: targets.map((target) => (target === 'hours.json' ? 'Docs/hours.json' : null)) }),
       'notes.openFile': (params) => (opened.push(params), { opened: true }),
       'notes.tags': () => ({ tags: Array.from({ length: 30 }, (_unused, index) => ({ tag: index === 29 ? 'zeta' : `tag-${String(index).padStart(2, '0')}`, count: 30 - index })) }),
-      'notes.openInObsidian': () => ({ opened: true })
+      'notes.openInObsidian': () => ({ opened: true }),
+      'notes.searchPending': () => {
+        commandAsks++
+        const pending = commandPending
+        commandPending = false
+        return { pending }
+      }
     }
   })
 }
@@ -421,4 +432,40 @@ test('folds and unfolds the tree while it is filtered, and the folders of the se
   assert.equal(view.find({ type: 'ListItem', text: /^Release/ }), null)
   assert.deepEqual(view.errors, [])
   await view.unmount()
+})
+
+test('the search command moves the panel to the search view, from the tree and from a note, and clears the flag', async () => {
+  const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT } } })
+  await view.settled()
+  assert.ok(!view.find({ label: 'Search', type: 'Input' }))
+  commandAsks = 0
+  await view.post('notes.searchCommand', {})
+  await view.settled()
+  assert.ok(view.find({ label: 'Search', type: 'Input' }), view.summary().join(' | '))
+  assert.equal(commandAsks, 1)
+  await view.unmount()
+
+  const open = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
+  await open.settled()
+  assert.ok(open.find({ type: 'Heading', text: 'TODO' }))
+  await open.post('notes.searchCommand', {})
+  await open.settled()
+  assert.ok(open.find({ label: 'Search', type: 'Input' }), open.summary().join(' | '))
+  assert.ok((open.persisted.plugin.steps as string[]).includes('search'))
+  assert.deepEqual(open.errors, [])
+  await open.unmount()
+})
+
+test('a panel the search command had to open starts on the search view; one opened later does not', async () => {
+  commandPending = true
+  const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
+  await view.settled()
+  assert.ok(view.find({ label: 'Search', type: 'Input' }), view.summary().join(' | '))
+  assert.equal(commandPending, false)
+  await view.unmount()
+  // The flag is gone: the next panel starts on the note it had.
+  const later = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
+  await later.settled()
+  assert.ok(later.find({ type: 'Heading', text: 'TODO' }), later.summary().join(' | '))
+  await later.unmount()
 })

@@ -29,6 +29,18 @@
         "entry": "src/panel/panel.tsx",
         "ui": "components"
       }
+    ],
+    "commands": [
+      {
+        "id": "notes.search",
+        "title": "Obsidian: Search notes"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "notes.search",
+        "key": "Mod+Alt+O"
+      }
     ]
   },
   "capabilities": [

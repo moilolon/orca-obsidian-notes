@@ -13,6 +13,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { badgeOf, badgesScene } from './badges'
 import { cachedImage, cachedScene, predrawn } from './cache'
 import { pickFolder } from './folder-picker'
+import { openPanel } from './launcher'
 import { flowchartScene } from './mermaid'
 import { backlinks, forgetLinks, readNote, searchVault, vaultTags } from './notes'
 import { openFile, openUrl } from './open'
@@ -24,7 +25,31 @@ import { invalid, knownVault, noteInVault, sameFolder, storedVaults, VAULTS_KEY 
 /** Where the pictures are written: the tests look there. */
 export { CACHE_DIR } from './cache'
 
+/** The launcher the command uses: the tests put a stand-in here so no test runs Orca's CLI. */
+export const launch = { openPanel }
+
 export default function activate(orca: OrcaWorkerApi): void {
+  // The command "Obsidian: Search notes". An open panel hears the post; a panel the command has to
+  // open asks for the flag when it mounts. Either clears it.
+  let searchPending = false
+  orca.commands.register('notes.search', async () => {
+    searchPending = true
+    orca.panels.post('notes.searchCommand', {})
+    try {
+      await launch.openPanel()
+    } catch (error) {
+      // The panel could not be shown: a panel opened later by hand must not jump to the search.
+      searchPending = false
+      orca.log(`could not show the panel: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  })
+
+  orca.panels.handle('notes.searchPending', () => {
+    const pending = searchPending
+    searchPending = false
+    return { pending }
+  })
+
   orca.panels.handle('vaults.list', async () => ({ vaults: await storedVaults(orca) }))
 
   /** Stores a folder as a vault, once; answers the list and the folder as it was stored. */
