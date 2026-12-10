@@ -56,15 +56,24 @@ const FOLDER_MS = 1000
 /** A folder on the network (`\\\\host` or `//host`): reading it would reach out, so it is skipped. */
 const NETWORK_FOLDER = /^[\\/]{2}/
 
+/**
+ * Whether a directory entry is a program's file. A link counts off Windows, where a link to a
+ * program is common; on Windows readdir reports a directory junction as a link too and does not
+ * say what it leads to, so only a plain file counts there.
+ */
+export function countsAsFile(entry: { isFile(): boolean; isSymbolicLink(): boolean }, platform: string): boolean {
+  return entry.isFile() || (platform !== 'win32' && entry.isSymbolicLink())
+}
+
 /** The machine as it is: this process's PATH, and the folders read from disk. */
 export function realMachine(): Machine {
   return {
     path: process.env.PATH ?? process.env.Path ?? '',
     pathext: process.platform === 'win32' ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : '',
-    // Files only: a folder named like a program is no program. A link is taken as a file.
+    // Files only: a folder named like a program is no program.
     names: (folder) =>
       readdir(folder, { withFileTypes: true }).then(
-        (entries) => entries.filter((entry) => entry.isFile() || entry.isSymbolicLink()).map((entry) => entry.name),
+        (entries) => entries.filter((entry) => countsAsFile(entry, process.platform)).map((entry) => entry.name),
         () => []
       )
   }
@@ -73,14 +82,28 @@ export function realMachine(): Machine {
 /** The machine the handlers read: the tests put theirs here, so none looks at the real PATH. */
 export const hostMachine = { value: realMachine }
 
-/** One folder's files, or none when it fails or takes longer than the limit. */
+/**
+ * The folders whose listing timed out, for the life of the worker: a listing that is not
+ * cancelled (a dead mapped drive) keeps a file thread of Node's busy, so the folder is not asked again.
+ */
+const slowFolders = new Set<string>()
+
+/** Forgets the folders that timed out; the tests use it. */
+export function forgetSlowFolders(): void {
+  slowFolders.clear()
+}
+
+/** One folder's files, or none when it fails, takes longer than the limit or timed out before. */
 async function listed(machine: Machine, folder: string): Promise<string[]> {
+  if (slowFolders.has(folder)) return []
   let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<string[]>((resolve) => {
-    timer = setTimeout(() => resolve([]), machine.timeoutMs ?? FOLDER_MS)
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), machine.timeoutMs ?? FOLDER_MS)
   })
   try {
-    return await Promise.race([machine.names(folder).catch(() => [] as string[]), late])
+    const names = await Promise.race([machine.names(folder).catch(() => [] as string[]), late])
+    if (names === null) slowFolders.add(folder)
+    return names ?? []
   } finally {
     clearTimeout(timer)
   }

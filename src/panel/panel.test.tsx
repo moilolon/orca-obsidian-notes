@@ -2,6 +2,7 @@
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import type { TreeItem } from 'orca'
 import * as panel from './panel'
+import { messagesFor } from './i18n'
 import { treeWork } from './views/notes'
 
 const VAULT = 'C:\\vault'
@@ -1429,7 +1430,7 @@ test('picking a new agent names its kind and the focused workspace, and sends on
   assert.ok(shows(view, 'Start codex in shed / garden with this note as its prompt'))
   await view.press({ type: 'Button', text: 'Send' })
   assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'new', agent: 'codex', workspaceId: 'ws-a' } }])
-  assert.ok(shows(view, 'Started codex in shed / garden with this note'), view.summary().join(' | '))
+  assert.ok(shows(view, 'Started codex in shed / garden and gave Orca this note as its prompt. Check the terminal.'), view.summary().join(' | '))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -1571,4 +1572,24 @@ test('with no agent elsewhere the line about other workspaces is not shown', asy
   await view.press({ label: 'Send to an agent' })
   assert.ok(!shows(view, 'Agents of other workspaces'))
   await view.unmount()
+})
+
+test('after a new agent is started the texts say only that it was started and the note or its path was given to Orca, and to look at the terminal', () => {
+  // Orca can start the agent and never deliver the prompt, and the plugin cannot know: no table says it arrived.
+  const claims: Record<string, RegExp> = {
+    en: /deliver|receiv|\bread\b|hand(ed)? over|reached/i,
+    es: /entreg|recib|\bley|llegó|pasó a el agente/i,
+    ko: /전달|받았|읽었|도착/,
+    ja: /渡し|届|受け|読み|届け/
+  }
+  const hints: Record<string, RegExp> = { en: /Check the terminal/, es: /Mira el terminal/, ko: /터미널을 확인/, ja: /ターミナルを確認/ }
+  for (const locale of ['en', 'es', 'ko', 'ja']) {
+    const table = messagesFor(locale)
+    for (const text of [table.sentNew, table.sentNewPath]) {
+      assert.ok(!claims[locale].test(text), `${locale}: ${text}`)
+      assert.ok(hints[locale].test(text), `${locale}: ${text}`)
+      assert.ok(text.includes('{agent}') && text.includes('{workspace}'))
+    }
+    assert.ok(/Orca/.test(table.sentNew) && /Orca/.test(table.sentNewPath), locale)
+  }
 })

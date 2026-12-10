@@ -4,7 +4,7 @@ import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { agentTargets, hostMachine, realMachine, hasShellChar, type Machine, PROGRAMS, programsFound, hasUnsafeChar, MAX_PROMPT, newAgentPrompt, openingLines, runningLine, sendNote, withoutControls } from './agents'
+import { agentTargets, countsAsFile, forgetSlowFolders, hostMachine, realMachine, hasShellChar, type Machine, PROGRAMS, programsFound, hasUnsafeChar, MAX_PROMPT, newAgentPrompt, openingLines, runningLine, sendNote, withoutControls } from './agents'
 import * as main from './worker'
 
 /** A machine with the programs given in one folder of its PATH; `claude` alone by default. */
@@ -592,4 +592,38 @@ test('only files count: a folder named like a program is no program', async () =
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a folder that timed out is not listed again for the life of the worker', async () => {
+  forgetSlowFolders()
+  const asked: string[] = []
+  const machine = machineWith([], {
+    path: ['/dead-drive', '/second'].join(sep === '\\' ? ';' : ':'),
+    timeoutMs: 20,
+    names: (folder) => (asked.push(folder), folder === '/dead-drive' ? new Promise<string[]>(() => {}) : Promise.resolve(['claude']))
+  })
+  assert.deepEqual([...(await programsFound(machine))], ['claude'])
+  assert.deepEqual(asked, ['/dead-drive', '/second'])
+  // The second press: the dead folder is skipped, the other is read again, and nothing waits.
+  const started = Date.now()
+  assert.deepEqual([...(await programsFound(machine))], ['claude'])
+  assert.deepEqual(asked, ['/dead-drive', '/second', '/second'])
+  assert.ok(Date.now() - started < 15)
+  // A folder that failed quickly, not by timing out, is asked again.
+  const failing = machineWith([], { path: '/flaky', names: async () => { asked.push('flaky'); throw new Error('busy') } })
+  await programsFound(failing)
+  await programsFound(failing)
+  assert.equal(asked.filter((folder) => folder === 'flaky').length, 2)
+  forgetSlowFolders()
+})
+
+test('a directory junction is not a file: on Windows only a plain file counts, elsewhere a link does too', () => {
+  const entry = (kind: 'file' | 'dir' | 'link') => ({ isFile: () => kind === 'file', isSymbolicLink: () => kind === 'link' })
+  assert.equal(countsAsFile(entry('file'), 'win32'), true)
+  assert.equal(countsAsFile(entry('link'), 'win32'), false)
+  assert.equal(countsAsFile(entry('dir'), 'win32'), false)
+  assert.equal(countsAsFile(entry('file'), 'linux'), true)
+  assert.equal(countsAsFile(entry('link'), 'linux'), true)
+  assert.equal(countsAsFile(entry('link'), 'darwin'), true)
+  assert.equal(countsAsFile(entry('dir'), 'linux'), false)
 })
