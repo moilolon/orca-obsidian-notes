@@ -13,7 +13,7 @@ import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } 
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, replaceNoteLinks } from './links'
 import { headingText } from './plain'
-import { fieldsTickable, readTaskFields } from './task-fields'
+import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
 import type { CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
@@ -44,13 +44,13 @@ export function taskParts(line: string): { head: string; mark: string; gap: stri
 
 /**
  * Whether the box of a task line can be pressed: its mark is `[ ]`, `[x]` or `[X]`, and, when the
- * task recurs (`🔁`), its rule is one that is read and it has no field the Tasks plugin acts on
- * (`fieldsTickable`, which asks `recurrence.ts`). The panel asks it of a task's `raw` line and the
+ * line holds a `🔁`, it is the rule and it is one that is read, and the task has no field the Tasks
+ * plugin acts on (`fieldsTickable`, which asks `recurrence.ts`). The panel asks it of a task's `raw` line and the
  * worker of the line it reads in the file, so they give one answer.
  */
 export function tickable(raw: string): boolean {
   const parts = taskParts(raw)
-  return parts !== null && ' xX'.includes(parts.mark) && fieldsTickable(readTaskFields(parts.content))
+  return parts !== null && ' xX'.includes(parts.mark) && fieldsTickable(parts.content)
 }
 
 /**
@@ -61,6 +61,13 @@ export function taskTickable(task: Task): boolean {
   if (task.line === undefined || task.raw === undefined || !tickable(task.raw)) return false
   const parts = taskParts(task.raw)
   return parts !== null && readTaskFields(parts.content).recurrence === task.recurrence
+}
+
+/** Whether a task the panel draws repeats by something that is not read: its chip then says so. */
+export function repeatNotRead(task: Task): boolean {
+  const parts = task.raw === undefined ? null : taskParts(task.raw)
+  if (parts && repeatUnread(parts.content)) return true
+  return task.recurrence === undefined ? task.text.includes('🔁') : ruleNotRead(task)
 }
 
 const CALLOUT_TONES: Record<string, CalloutTone> = {

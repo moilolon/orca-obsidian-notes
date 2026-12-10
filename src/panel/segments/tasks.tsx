@@ -4,8 +4,8 @@
  * @module
  */
 import { Badge, Box, Button, Markdown, Row, Stack, Text } from 'orca'
-import { taskTickable } from '../../markdown/segments'
-import { dueState, ruleNotRead } from '../../markdown/task-fields'
+import { repeatNotRead, taskTickable } from '../../markdown/segments'
+import { dueState } from '../../markdown/task-fields'
 import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
 import { tickTask } from '../actions/note'
 import { guarded, text } from '../state'
@@ -29,7 +29,9 @@ const PRIORITIES: Record<TaskPriority, { label: 'priorityHighest' | 'priorityHig
 function chips(task: Task, today: string): { label: string; tone: Tone }[] {
   const out: { label: string; tone: Tone }[] = []
   if (task.priority) out.push({ label: text(PRIORITIES[task.priority].label), tone: PRIORITIES[task.priority].tone })
-  if (task.recurrence) out.push({ label: text(ruleNotRead(task) ? 'repeatsNotRead' : 'repeats', { rule: task.recurrence }), tone: 'neutral' })
+  const unread = repeatNotRead(task)
+  if (task.recurrence) out.push({ label: text(unread ? 'repeatsNotRead' : 'repeats', { rule: task.recurrence }), tone: 'neutral' })
+  else if (unread) out.push({ label: text('repeatsUnread'), tone: 'neutral' })
   if (task.start) out.push({ label: text('startsOn', { day: task.start }), tone: 'neutral' })
   if (task.scheduled) out.push({ label: text('scheduledOn', { day: task.scheduled }), tone: 'neutral' })
   if (task.due) {

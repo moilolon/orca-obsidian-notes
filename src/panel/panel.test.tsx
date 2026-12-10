@@ -1257,6 +1257,32 @@ test('a task that recurs can be pressed when its rule is read, and not when it i
   await view.unmount()
 })
 
+test('a task with a 🔁 the reader does not take as its rule, several rules, a day twice or a day off the calendar has no pressable box', async () => {
+  const notes: Record<string, string> = {
+    'Docs/Chores.md': [
+      '# Chores',
+      '',
+      '- [ ] Until 🔁 every week until 2027-01-01 📅 2026-12-14',
+      '- [ ] Half 🔁 every 1.5 weeks 📅 2026-12-14',
+      '- [ ] Negative 🔁 every -1 weeks 📅 2026-12-14',
+      '- [ ] Link 🔁 every week 📅 2026-12-14 [[Release]]',
+      '- [ ] Hidden 🔁 every week %%c%% 📅 2026-12-14',
+      '- [ ] Twice 🔁 every week 🔁 every day 📅 2026-12-14',
+      '- [ ] Days 🔁 every week 📅 2026-12-01 📅 2026-12-14',
+      '- [ ] Off 🔁 every week 📅 2026-02-30',
+      '- [ ] Fine 🔁 every week 📅 2026-12-14',
+      ''
+    ].join('\n')
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } } })
+  // Only the last has a button.
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 1, view.summary().join(' | '))
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 8)
+  // The chip of each of the first five says its rule is not read, where a task is shown with the rule or without one.
+  assert.ok(view.findAll({ text: /rule not read/ }).length >= 5, view.summary().join(' | '))
+  await view.unmount()
+})
+
 test('a press while a tick is in flight is ignored', async () => {
   const notes: Record<string, string> = { 'Docs/Chores.md': '# Chores\n\n- [ ] One\n- [ ] Two\n' }
   const ticks: unknown[] = []

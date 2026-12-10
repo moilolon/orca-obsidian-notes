@@ -65,7 +65,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   repeats (`🔁`) also gets the line of its next occurrence, written above it as the Tasks plugin
   does, but only for the rules it reads (every day, week, month or year, with or without a number,
   weekdays, days of the week, days of the month and `when done` in a few forms); a task with
-  another rule says so and cannot be ticked here. It writes only if the line is still what the
+  another rule, or a `🔁` the plugin does not read as one, says so and cannot be ticked here. It writes only if the line is still what the
   panel showed and the file did not change meanwhile, keeps every other byte of the note, and, if
   the write fails, tries to put the note back as it was (it tells you when it could not). Nothing
   else of a vault is ever written.

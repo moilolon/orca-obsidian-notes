@@ -532,3 +532,39 @@ test('two ticks of tasks that recur, one after another, both land and each reads
     assert.equal(readFileSync(file, 'utf8'), `- [ ] One 🔁 every day 📅 2026-12-15\n- [x] One 🔁 every day 📅 2026-12-14 ✅ ${GOLDEN_DAY}\n- [ ] Two 🔁 every week 📅 2026-12-21\n- [x] Two 🔁 every week 📅 2026-12-14 ✅ ${GOLDEN_DAY}\n`)
   })
 })
+
+test('refuses, writing nothing, a 🔁 the reader does not take as the rule, several rules, a day twice and a day off the calendar', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const lines = [
+      // A 🔁 left in the text: ticked as a plain task, the series would end without a word.
+      '- [ ] A 🔁 every week until 2027-01-01 📅 2026-12-14',
+      '- [ ] B 🔁 every week until 2027-01-01',
+      '- [ ] C 🔁 every 1.5 weeks 📅 2026-12-14',
+      '- [ ] D 🔁 every -1 weeks 📅 2026-12-14',
+      '- [ ] E 🔁 every week; when done 📅 2026-12-14',
+      '- [ ] F 🔁 every week 📅 2026-12-14 [[Other]]',
+      '- [ ] G 🔁 every week 📅 2026-12-14 %%c%%',
+      '- [ ] H 🔁 every week %%c%% 📅 2026-12-14',
+      // Several rules, a day twice.
+      '- [ ] I 🔁 every week 🔁 every day 📅 2026-12-14',
+      '- [ ] J 🔁 every week 📅 2026-12-01 📅 2026-12-14',
+      '- [ ] K 🔁 every week ⏳ 2026-12-01 ⏳ 2026-12-14 📅 2026-12-14',
+      // A day that is not real, or out of range: not copied.
+      '- [ ] L 🔁 every week 📅 2026-02-30',
+      '- [ ] M 🔁 every year 📅 0099-01-01',
+      '- [ ] N 🔁 every year 📅 0999-01-01',
+      '- [ ] O 🔁 every day 📅 9999-12-31'
+    ]
+    const text = `${lines.join('\n')}\n`
+    writeFileSync(file, text)
+    for (const [index, line] of lines.entries()) assert.equal(await refused(tickNote(file, index + 1, line, true, GOLDEN_DAY)), 'task_recurs', line)
+    assert.equal(readFileSync(file, 'utf8'), text)
+    // The same lines are as refused when the person unticks nothing: a ticked one with a rule not read can still be unticked.
+    writeFileSync(file, '- [x] A 🔁 every week until 2027-01-01 📅 2026-12-14 ✅ 2026-12-10\n')
+    await tickNote(file, 1, '- [x] A 🔁 every week until 2027-01-01 📅 2026-12-14 ✅ 2026-12-10', false, GOLDEN_DAY).then(
+      () => assert.equal(readFileSync(file, 'utf8'), '- [ ] A 🔁 every week until 2027-01-01 📅 2026-12-14\n'),
+      (error) => assert.equal((error as Error).message, 'task_recurs')
+    )
+  })
+})

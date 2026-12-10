@@ -199,6 +199,10 @@ test('says which task lines can be pressed: [ ], [x] and [X], and, when they rec
   // A rule that is read can be pressed; one that is not, and a rule that lands on a day the month lacks, cannot.
   for (const raw of ['- [ ] Again 🔁 every week', '- [x] Again ✅ 2026-03-01 🔁 every day 📅 2026-03-01']) assert.equal(tickable(raw), true, raw)
   assert.equal(tickable('- [ ] Again 🔁 every 2 months 📅 2026-12-31'), false)
-  // A sign followed by something the reader does not take as a rule is text.
-  assert.equal(tickable('- [ ] Say 🔁 is a sign: not a rule'), true)
+  // A 🔁 the reader does not take as the rule, wherever it is, is not pressable: the series would end silently.
+  for (const raw of ['- [ ] Say 🔁 is a sign: not a rule', '- [ ] T 🔁 every week until 2027-01-01 📅 2026-12-14', '- [ ] T 🔁 every 1.5 weeks 📅 2026-12-14', '- [ ] T 🔁 every -1 weeks 📅 2026-12-14', '- [ ] T 🔁 every week 📅 2026-12-14 [[Other]]', '- [ ] T 🔁 every week 📅 2026-12-14 %%c%%', '- [ ] T 🔁 every week %%c%% 📅 2026-12-14']) assert.equal(tickable(raw), false, raw)
+  // Several rules, a day twice and a day off the calendar on a task that recurs.
+  for (const raw of ['- [ ] T 🔁 every week 🔁 every day 📅 2026-12-14', '- [ ] T 🔁 every week 📅 2026-12-01 📅 2026-12-14', '- [ ] T 🔁 every week 📅 2026-02-30', '- [ ] T 🔁 every year 📅 0099-01-01', '- [ ] T 🔁 every year 📅 0999-01-01', '- [ ] T 🔁 every day 📅 9999-12-31']) assert.equal(tickable(raw), false, raw)
+  // A task that does not recur keeps its days as they are.
+  assert.equal(tickable('- [ ] T 📅 2026-12-01 📅 2026-12-14'), true)
 })

@@ -107,6 +107,8 @@ function toNumber(day: string | undefined): number | null {
   const match = day === undefined ? null : /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
   if (!match) return null
   const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  // Years before 1000 are out of the range: such a day is not one to move.
+  if (year < 1000) return null
   const real = new Date(Date.UTC(year, month - 1, date))
   if (real.getUTCFullYear() !== year || real.getUTCMonth() !== month - 1 || real.getUTCDate() !== date) return null
   return Math.round(real.getTime() / 86_400_000)
