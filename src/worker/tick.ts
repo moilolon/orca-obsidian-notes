@@ -1,0 +1,186 @@
+/**
+ * Ticks or unticks one task of a note, in the file itself: the only write the worker makes to a vault.
+ *
+ * It changes one line, the mark between the brackets and the `✅` day, and keeps every other byte:
+ * line ends, a byte-order mark, the spaces that end a line. It works on the bytes of the file, never
+ * on a text decoded and encoded again, and writes only when the line is what the panel read.
+ *
+ * @module
+ */
+import { open, readFile, stat, type FileHandle } from 'node:fs/promises'
+import { taskParts, tickable } from '../markdown/segments'
+import { readTaskFields } from '../markdown/task-fields'
+import { MAX_NOTE_BYTES } from './notes'
+import { invalid } from './vault-list'
+
+/** A tag, or a block id, ending a line: the same as the reader of fields takes them (`task-fields.ts`). */
+const TAG_END = /(?:^|\s)#[^\s!@#$%^&*(),.;:?"'<>{}[\]\\|]+$/u
+const BLOCK_ID = /(?:^|\s)\^[a-zA-Z0-9-]+$/
+const DONE_DAY = /✅️? *\d{4}-\d{2}-\d{2}/gu
+
+/** Writes the bytes at the position in the open file; all of them or it throws. */
+async function writeAll(handle: FileHandle, bytes: Buffer, position: number): Promise<void> {
+  let done = 0
+  while (done < bytes.length) {
+    const { bytesWritten } = await handle.write(bytes, done, bytes.length - done, position + done)
+    if (bytesWritten === 0) throw new Error('nothing written')
+    done += bytesWritten
+  }
+}
+
+/** What the disk does, as an object the tests can replace to make a write fail or a file change under it. */
+export const seams: {
+  /** Runs once the bytes are read, before the second look at the file. */
+  afterRead: (() => void | Promise<void>) | undefined
+  /** Writes the rewritten bytes; the bytes put back after a failure never go through it. */
+  write: typeof writeAll
+} = { afterRead: undefined, write: writeAll }
+
+/** Whether the fields read from a text hold any: the reader's answer is the text and, when there are, the fields. */
+function hasFields(text: string): boolean {
+  return Object.keys(readTaskFields(text)).some((key) => key !== 'text')
+}
+
+/** The same fields and text, with no regard for the done day. */
+function withoutDay(text: string): string {
+  const { done: _done, ...rest } = readTaskFields(text)
+  return JSON.stringify(rest)
+}
+
+/**
+ * A task's text and fields with `✅` and the day added: after the last field, or after the text on
+ * a line with none, and before a block id that ends the line. A line that has its `✅` is as it was.
+ */
+function withDone(content: string, day: string): string {
+  if (readTaskFields(content).done !== undefined) return content
+  const body = content.trimEnd()
+  const spaces = content.slice(body.length)
+  const id = BLOCK_ID.exec(body)
+  const head = id ? body.slice(0, id.index) : body
+  const tail = id ? body.slice(id.index) : ''
+  // The tags that end the line stay after the fields, as the Tasks plugin reads them.
+  let before = head.length
+  for (let tag = TAG_END.exec(head.slice(0, before)); tag; tag = TAG_END.exec(head.slice(0, before))) before = tag.index
+  const at = hasFields(head.slice(0, before)) ? before : head.length
+  const start = head.slice(0, at)
+  let rest = head.slice(at) + tail
+  if (rest && !/^\s/.test(rest)) rest = ` ${rest}`
+  const written = `${start}${start ? ' ' : ''}✅ ${day}${rest}${spaces}`
+  // The line must read back with the day; one that does not is left as it was.
+  return readTaskFields(written).done === day ? written : content
+}
+
+/** A task's text and fields without its `✅` and day, and the space before it. */
+function withoutDone(content: string): string {
+  let current = content
+  for (let pass = 0; pass < 5 && readTaskFields(current).done !== undefined; pass++) {
+    const wanted = withoutDay(current)
+    const found = [...current.matchAll(DONE_DAY)].reverse().find((match) => {
+      const start = current.slice(0, match.index).trimEnd().length
+      return withoutDay(current.slice(0, start) + current.slice(match.index + match[0].length)) === wanted
+    })
+    if (!found) break
+    const start = current.slice(0, found.index).trimEnd().length
+    const after = current.slice(found.index + found[0].length)
+    current = current.slice(0, start) + (start === 0 ? after.trimStart() : after)
+  }
+  return current
+}
+
+/** The line with its mark and its `✅` as `done` says. */
+export function tickedLine(raw: string, done: boolean, day: string): string {
+  const parts = taskParts(raw)
+  if (!parts) return raw
+  return `${parts.head}${done ? 'x' : ' '}${parts.gap}${done ? withDone(parts.content, day) : withoutDone(parts.content)}`
+}
+
+/** An error from the disk as the code the panel words. */
+function diskError(error: unknown, fallback: string): Error {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code
+  return invalid(code === 'ENOENT' ? 'note_missing' : fallback)
+}
+
+/** The ticks waiting their turn: one runs at a time, so a second reads the file after the first has written it. */
+let queue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Ticks (`done`) or unticks the task on line `line` (from 1) of the note at `file`, a real path the
+ * guard of `vault-list.ts` has passed. `raw` is the line as the panel read it, `day` the local day.
+ * Writes only when the line is still `raw` and the file did not change under the worker; otherwise
+ * it answers an error code and leaves the file as it was. Ticks run one after another, whatever
+ * note they are for; one that fails does not hold back the next.
+ */
+export function tickNote(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
+  const turn = queue.then(() => tickOne(file, line, raw, done, day))
+  queue = turn.catch(() => undefined)
+  return turn
+}
+
+async function tickOne(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
+  if (!Number.isSafeInteger(line) || line < 1) throw invalid('task_line_missing')
+  if (typeof raw !== 'string') throw invalid('task_line_changed')
+  let before
+  try {
+    before = await stat(file)
+  } catch (error) {
+    throw diskError(error, 'note_unreadable')
+  }
+  if (before.size > MAX_NOTE_BYTES) throw invalid('note_too_large')
+  let bytes: Buffer
+  try {
+    bytes = await readFile(file)
+  } catch (error) {
+    throw diskError(error, 'note_unreadable')
+  }
+  if (bytes.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
+  await seams.afterRead?.()
+  try {
+    new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    throw invalid('note_not_utf8')
+  }
+  // The line, as `\r?\n` ends it: the last one has no end, and a `\r` alone is text.
+  let start = 0
+  for (let at = 1; at < line; at++) {
+    const end = bytes.indexOf(10, start)
+    if (end < 0) throw invalid('task_line_missing')
+    start = end + 1
+  }
+  const newline = bytes.indexOf(10, start)
+  let end = newline < 0 ? bytes.length : newline
+  if (newline > start && bytes[newline - 1] === 13) end = newline - 1
+  if (Buffer.compare(bytes.subarray(start, end), Buffer.from(raw, 'utf8')) !== 0) throw invalid('task_line_changed')
+  const parts = taskParts(raw)
+  if (!parts) throw invalid('task_not_a_task')
+  if (!' xX'.includes(parts.mark)) throw invalid('task_other_mark')
+  if (!tickable(raw)) throw invalid('task_recurs')
+  if ((parts.mark !== ' ') === done) throw invalid('task_already')
+  const rewritten = Buffer.concat([Buffer.from(tickedLine(raw, done, day), 'utf8'), bytes.subarray(end)])
+  // A note the tick makes too large to read again is not written.
+  if (start + rewritten.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
+  let handle: FileHandle
+  try {
+    handle = await open(file, 'r+')
+  } catch (error) {
+    throw diskError(error, 'note_cannot_write')
+  }
+  try {
+    const now = await handle.stat()
+    if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) throw invalid('note_changed')
+    try {
+      await seams.write(handle, rewritten, start)
+      await handle.truncate(start + rewritten.length)
+    } catch {
+      // A write that fails leaves the file part written, or cut short: the bytes read go back.
+      try {
+        await writeAll(handle, bytes.subarray(start), start)
+        await handle.truncate(bytes.length)
+      } catch {
+        throw invalid('note_restore_failed')
+      }
+      throw invalid('note_write_failed')
+    }
+  } finally {
+    await handle.close().catch(() => undefined)
+  }
+}

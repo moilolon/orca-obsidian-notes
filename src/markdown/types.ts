@@ -69,7 +69,8 @@ export type TaskPriority = 'highest' | 'high' | 'medium' | 'low' | 'lowest'
  * A task line: how deep it is nested (0 at the left), its status and its text as Markdown, without
  * the fields the Tasks plugin writes at the end of the line. Each field is there only when the line
  * has it; days are `YYYY-MM-DD`. `others` names the fields that have no chip (created, cancelled,
- * id, depends on, on completion): they stay in `text`.
+ * id, depends on, on completion): they stay in `text`. `line` and `raw` are there when the reader can
+ * say where the task is in the file; a task inside an HTML block has neither.
  */
 export type Task = {
   level: number
@@ -82,6 +83,9 @@ export type Task = {
   done?: string
   recurrence?: string
   others?: ('created' | 'cancelled' | 'id' | 'dependsOn' | 'onCompletion')[]
+  /** The number of the task's line in the file, counted from 1 over the front matter and the comments left out, and that line as the file has it (without its line end): both or neither. */
+  line?: number
+  raw?: string
 }
 
 /** A note the text links to: what the button reads and the target the worker resolves. */

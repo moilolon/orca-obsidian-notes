@@ -9,7 +9,7 @@ import { fileLinks, noteLinks } from '../../markdown/links'
 import { taskNote } from '../../markdown/task-note'
 import { folderCrumbs } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
-import type { NoteLink } from '../../markdown/types'
+import type { NoteLink, Task } from '../../markdown/types'
 import type { NoteFile } from '../../protocol'
 import { backlinks, expanded, lastNote, note, recent, steps, stepsAt, text, vault, view, type ResolvedLink, type View } from '../state'
 import { loadImages } from './drawings'
@@ -118,6 +118,36 @@ export async function followLink(link: ResolvedLink): Promise<void> {
   const path = link.path === undefined ? (await plugin.request('notes.resolve', { vault: read(vault), targets: [link.target] })).paths[0] : link.path
   if (!path) throw new Error(text('noLinkedNote', { target: link.target }))
   await openNote(path)
+}
+
+/** Whether a tick is in flight. */
+let ticking = false
+
+/**
+ * Ticks or unticks a task: the worker rewrites its line in the file, and the note is read again,
+ * whether it wrote or refused, so the panel shows the file. The panel keeps no text of the note:
+ * it sends the task's `raw` line, which the worker compares with the file's.
+ */
+export async function tickTask(task: Task, done: boolean): Promise<void> {
+  const open = read(note)
+  // A press while a tick is in flight is ignored: the box it was on is about to be drawn again.
+  if (ticking || !open || task.line === undefined || task.raw === undefined) return
+  ticking = true
+  let failure: unknown
+  try {
+    await plugin.request('notes.tick', { vault: read(vault), path: open.path, line: task.line, raw: task.raw, done })
+  } catch (error) {
+    failure = error
+  }
+  try {
+    // Only if the note shown is still this one: one opened meanwhile is not replaced.
+    if (read(note)?.path === open.path) await openNote(open.path, false, false)
+  } catch (error) {
+    failure = failure ?? error
+  } finally {
+    ticking = false
+  }
+  if (failure) throw failure
 }
 
 export async function openInObsidian(path: string): Promise<void> {

@@ -12,7 +12,8 @@ import { noteTitle, resolveWikilink, snippetAt } from './vault'
 import type { Index } from './vault-index'
 import { invalid } from './vault-list'
 
-const MAX_NOTE_BYTES = 1024 * 1024
+/** The largest note read; the tick writes none above it either. */
+export const MAX_NOTE_BYTES = 1024 * 1024
 
 const MAX_SEARCH_RESULTS = 50
 const MAX_BACKLINKS = 50

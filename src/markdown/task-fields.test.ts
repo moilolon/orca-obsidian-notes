@@ -84,7 +84,10 @@ test('a task line carries its fields as data', () => {
   })
   const [segment] = noteSegments('- [ ] One 📅 2026-03-04\n- [ ] Two\n')
   assert.equal(segment.kind, 'tasks')
-  if (segment.kind === 'tasks') assert.deepEqual(segment.items, [{ level: 0, status: 'todo', text: 'One', due: '2026-03-04' }, { level: 0, status: 'todo', text: 'Two' }])
+  if (segment.kind === 'tasks') assert.deepEqual(segment.items, [
+    { level: 0, status: 'todo', text: 'One', due: '2026-03-04', line: 1, raw: '- [ ] One 📅 2026-03-04' },
+    { level: 0, status: 'todo', text: 'Two', line: 2, raw: '- [ ] Two' }
+  ])
 })
 
 test('an open task due before the day is overdue, due on it is today, any other is neither', () => {

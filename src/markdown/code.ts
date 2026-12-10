@@ -23,22 +23,32 @@ export function fenceAfter(line: string, open: string | null): string | null {
   return closes ? null : open
 }
 
-/** The text without Obsidian's `%% comments %%`, inline or over several lines; code keeps them. */
-export function stripComments(text: string): string {
+/**
+ * The text without Obsidian's `%% comments %%`, inline or over several lines; code keeps them.
+ * `origins`, when given, gets for each line kept the number (from 0) of the line it was in
+ * `text`: a line that was only a comment goes, so the numbers skip.
+ */
+export function stripComments(text: string, origins?: number[]): string {
   const kept: string[] = []
   let fence: string | null = null
   let inComment = false
-  for (const line of text.split('\n')) {
+  const lines = text.split('\n')
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]
+    const keep = (value: string): void => {
+      kept.push(value)
+      origins?.push(at)
+    }
     if (!inComment) {
       const next = fenceAfter(line, fence)
       if (fence !== null || next !== null) {
-        kept.push(line)
+        keep(line)
         fence = next
         continue
       }
     }
     if (!inComment && !line.includes('%%')) {
-      kept.push(line)
+      keep(line)
       continue
     }
     const parts = line.split('%%')
@@ -48,7 +58,7 @@ export function stripComments(text: string): string {
       if (!inComment) out += part
     })
     // A line that was only a comment goes, rather than leaving a blank line behind.
-    if (out.trim() || (!line.trim() && !inComment)) kept.push(out)
+    if (out.trim() || (!line.trim() && !inComment)) keep(out)
   }
   return kept.join('\n')
 }
