@@ -632,3 +632,126 @@ test('with the lines off from the start, a note is read without asking the worke
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('heads a task note with its fields as chips and not as rows; pressing a project opens its note', async () => {
+  const notes: Record<string, string> = {
+    ...NOTES,
+    'Docs/Chores.md':
+      '---\ntags: [Task]\nstatus: in-progress\npriority: high\ndue: 2000-01-01\nrecurrence: FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE\ncontexts: [home]\nprojects:\n  - "[[Release]]"\n  - Allotment\nestimate: 30\n---\n# Chores\n'
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } } })
+  await view.settled()
+  for (const chip of ['in-progress', 'high', 'Overdue: 2000-01-01', 'Repeats every 2 weeks, on Monday and Wednesday', 'Not done today', 'home', 'Allotment']) {
+    assert.ok(view.find({ type: 'Badge', text: chip }), `${chip}: ${view.summary().join(' | ')}`)
+  }
+  // Only the property that is no field of a task stays in the list.
+  assert.ok(view.find({ type: 'Button', text: 'Properties (1)' }), view.summary().join(' | '))
+  await view.press({ type: 'Button', text: 'Properties (1)' })
+  assert.deepEqual(view.find({ type: 'KeyValue' })?.props.items, [{ label: 'estimate', value: '30' }])
+  await view.press({ type: 'Button', text: 'Release' })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('speaks the recurrence in Spanish, and shows a rule it does not read as written', async () => {
+  const notes: Record<string, string> = {
+    'Docs/A.md': '---\ntags: [task]\nrecurrence: FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=15\ncomplete_instances: [2000-01-01]\n---\n# A\n',
+    'Docs/B.md': '---\ntags: [task]\nrecurrence: FREQ=WEEKLY;COUNT=3\n---\n# B\n'
+  }
+  const first = await mount(panel, { host: host([VAULT], notes), locale: 'es', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
+  await first.settled()
+  assert.ok(first.find({ type: 'Badge', text: 'Se repite cada 2 meses, el día 15' }), first.summary().join(' | '))
+  assert.ok(first.find({ type: 'Badge', text: 'No hecha hoy' }), first.summary().join(' | '))
+  await first.unmount()
+  const second = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/B.md' } } })
+  await second.settled()
+  assert.ok(second.find({ type: 'Badge', text: 'Repeats: FREQ=WEEKLY;COUNT=3' }), second.summary().join(' | '))
+  await second.unmount()
+})
+
+test('a note that is not a task lists its properties as before, whatever fields it has', async () => {
+  const notes: Record<string, string> = {
+    'Docs/Plain.md': '---\ntags: [tasks, work]\nstatus: open\npriority: high\ndue: 2000-01-01\nprojects: "[[Release]]"\n---\n# Plain\n'
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Plain.md' } } })
+  await view.settled()
+  assert.ok(view.find({ type: 'Button', text: 'Properties (4)' }), view.summary().join(' | '))
+  await view.press({ type: 'Button', text: 'Properties (4)' })
+  assert.deepEqual(view.find({ type: 'KeyValue' })?.props.items, [
+    { label: 'status', value: 'open' },
+    { label: 'priority', value: 'high' },
+    { label: 'due', value: '2000-01-01' },
+    { label: 'projects', value: 'Release' }
+  ])
+  assert.equal(view.find({ type: 'Badge', text: 'open' }), null)
+  assert.equal(view.find({ type: 'Button', text: 'Release' }), null)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('a status or priority named as an Object.prototype member gets the plain tone and no warning', async () => {
+  const notes: Record<string, string> = { 'Docs/A.md': '---\ntags: [task]\nstatus: constructor\npriority: toString\n---\n# A\n' }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
+  await view.settled()
+  assert.ok(view.find({ type: 'Badge', text: 'constructor' }) && view.find({ type: 'Badge', text: 'toString' }), view.summary().join(' | '))
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('a project that links to no note is drawn but cannot be pressed, as a link in the text is; one that does is a button', async () => {
+  const notes: Record<string, string> = { ...NOTES, 'Docs/A.md': '---\ntags: [task]\nprojects:\n  - "[[Missing]]"\n  - "[[Release]]"\n---\n# A\n' }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
+  await view.settled()
+  assert.equal(view.find({ type: 'Button', text: 'Missing' })?.disabled, true, view.summary().join(' | '))
+  assert.notEqual(view.find({ type: 'Button', text: 'Release' })?.disabled, true)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('says several days of the week and of the month as a list, and the singular as one', async () => {
+  const notes: Record<string, string> = {
+    'Docs/A.md': '---\ntags: [task]\nrecurrence: FREQ=MONTHLY;BYMONTHDAY=1,15\n---\n# A\n',
+    'Docs/B.md': '---\ntags: [task]\nrecurrence: FREQ=WEEKLY;BYDAY=MO,WE,FR\n---\n# B\n',
+    'Docs/C.md': '---\ntags: [task]\nrecurrence: FREQ=MONTHLY;BYMONTHDAY=15\n---\n# C\n'
+  }
+  const shown = async (note: string, locale: string): Promise<string> => {
+    const view = await mount(panel, { host: host([VAULT], notes), locale, persisted: { plugin: { vault: VAULT, lastNote: note } } })
+    await view.settled()
+    const found = view.find({ type: 'Badge', text: /^(Repeats|Se repite|반복)/ })
+    const summary = view.summary().join(' | ')
+    await view.unmount()
+    assert.ok(found, summary)
+    return String(found.text)
+  }
+  assert.equal(await shown('Docs/A.md', 'en'), 'Repeats every month, on days 1 and 15')
+  assert.equal(await shown('Docs/A.md', 'es'), 'Se repite cada mes, los días 1 y 15')
+  assert.equal(await shown('Docs/B.md', 'en'), 'Repeats every week, on Monday, Wednesday and Friday')
+  assert.equal(await shown('Docs/C.md', 'es'), 'Se repite cada mes, el día 15')
+})
+
+test('a day with a time due today says both, from one text of the language', async () => {
+  const now = new Date()
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const notes: Record<string, string> = { 'Docs/A.md': `---\ntags: [task]\ndue: ${day}T09:30\n---\n# A\n` }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'es', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
+  await view.settled()
+  assert.ok(view.find({ type: 'Badge', text: 'Vence hoy 09:30' }), view.summary().join(' | '))
+  await view.unmount()
+})
+
+test('a note named in the text and in the projects, with or without an alias, is listed once under Links', async () => {
+  const notes: Record<string, string> = {
+    ...NOTES,
+    'Docs/A.md': '---\ntags: [task]\nprojects:\n  - "[[Release|Rel]]"\n  - "[[Release]]"\n---\n# A\n\nSee [[Release]].\n'
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
+  await view.settled()
+  const summary = view.summary().join(' | ')
+  assert.ok(summary.includes('List "Links": 1 item(s)'), summary)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

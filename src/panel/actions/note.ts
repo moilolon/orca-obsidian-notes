@@ -6,6 +6,7 @@
 import { plugin, read, set } from 'orca'
 import { frontMatterProperties } from '../../markdown/front-matter'
 import { fileLinks, noteLinks } from '../../markdown/links'
+import { taskNote } from '../../markdown/task-note'
 import { folderCrumbs } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
 import type { NoteLink } from '../../markdown/types'
@@ -69,6 +70,12 @@ export async function openNote(path: string, show: boolean = true, record: boole
   // The files drawn where they are: on lines of their own, and as the values of a property.
   const onLines = [...segments.flatMap((segment) => (segment.kind === 'files' ? segment.items : [])), ...properties.flatMap((property) => property.files || [])]
   const [links, files, placed] = await Promise.all([resolveLinks(noteLinks(answer.text, answer.path)), resolveFiles(fileLinks(answer.text, answer.path)), resolveFiles(onLines)])
+  // The notes a task note's projects link to, resolved after the text's links, so a missing one is drawn as a missing link is. Only a task note's, and a note already linked or named twice is listed once: any other note lists what it did.
+  const seen = new Set(links.map((link) => link.target.toLowerCase()))
+  const projects = (taskNote(properties) ? properties : [])
+    .filter((property) => property.label.trim().toLowerCase() === 'projects')
+    .flatMap((property) => (property.notes || []).flatMap((target) => (target && !seen.has(target.toLowerCase()) && seen.add(target.toLowerCase()) ? [{ label: target, target }] : [])))
+  links.push(...(await resolveLinks(projects)))
   set(note, {
     path: answer.path,
     title: answer.title,

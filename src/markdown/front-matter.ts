@@ -33,30 +33,41 @@ export function frontMatterProperties(text: string): Property[] {
   const match = FRONT_MATTER_BODY.exec(text)
   if (!match) return []
   // `raw`: the values as written, to tell a link to a file from its name as text.
-  const found: { label: string; raw: string[] }[] = []
-  let current: { label: string; raw: string[] } | null = null
+  const found: { label: string; raw: string[]; list?: true }[] = []
+  let current: { label: string; raw: string[]; list?: true } | null = null
   for (const line of match[1].split(/\r?\n/)) {
     const pair = /^([^\s#:-][^:]*):(?:\s+(.*))?$/.exec(line)
     if (pair) {
       const raw = (pair[2] || '').trim()
       // `[a, b]` is a list; `[[file]]` alone is one link, not a list of a list.
       const isList = raw.startsWith('[') && raw.endsWith(']') && !/^\[\[[^\]]*\]\]$/.test(raw)
-      current = { label: pair[1].trim(), raw: isList ? raw.slice(1, -1).split(',') : raw ? [raw] : [] }
+      current = { label: pair[1].trim(), raw: isList ? raw.slice(1, -1).split(',') : raw ? [raw] : [], ...(isList ? { list: true as const } : {}) }
       found.push(current)
       continue
     }
     const item = /^\s*-\s+(.*)$/.exec(line)
-    if (item && current) current.raw.push(item[1])
-    else if (!/^\s/.test(line)) current = null
+    if (item && current) {
+      current.raw.push(item[1])
+      current.list = true
+    } else if (!/^\s/.test(line)) current = null
   }
   return found
-    .map((property) => ({ label: property.label, raw: property.raw.filter((value) => unquoted(value)) }))
+    .map((property) => ({ label: property.label, list: property.list, raw: property.raw.filter((value) => unquoted(value)) }))
     .filter((property) => property.raw.length)
     .map((property) => {
       const values = property.raw.map(unquoted)
       const files = property.raw.map(propertyFile)
       const all = files.filter((file): file is NoteLink => file !== null)
-      return { label: property.label, value: values.join(', '), values, ...(all.length === files.length ? { files: all } : {}) }
+      // The note each value links to, when it is one `[[link]]` to a note: the value shown stays the alias or the name.
+      const notes = property.raw.map(propertyNote)
+      return {
+        label: property.label,
+        value: values.join(', '),
+        values,
+        ...(property.list ? { list: true as const } : {}),
+        ...(all.length === files.length ? { files: all } : {}),
+        ...(notes.some((target) => target !== null) ? { notes } : {})
+      }
     })
 }
 
@@ -66,6 +77,13 @@ function propertyFile(raw: string): NoteLink | null {
   if (!link) return null
   const target = link[1].trim()
   return isAttachmentName(target) ? { label: (link[2] || '').trim() || target.split('/').pop() || target, target } : null
+}
+
+/** The note a property value links to, `[[Note]]` or `[[Note#part|Alias]]`, quoted or not; null for anything else, a file other than a note too. */
+function propertyNote(raw: string): string | null {
+  const link = /^\s*["']?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]["']?\s*$/.exec(raw)
+  const target = link ? link[1].trim() : ''
+  return target && !isAttachmentName(target) ? target : null
 }
 
 /** The note's tags (Obsidian's `tags` or `tag` property, `#` dropped) and its other properties. */
