@@ -1292,11 +1292,11 @@ const TARGETS = {
 
 /** Whether the panel draws a text, a button or a callout holding these words. */
 function shows(view: { find(query: { text: RegExp }): unknown }, words: string): boolean {
-  return view.find({ text: new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, '\\/** A panel on the note TODO')) }) !== null
+  return view.find({ text: new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, (char) => `\\${char}`)) }) !== null
 }
 
 /** A panel on the note TODO, with a stand-in worker that answers the targets and records every send. */
-async function sendView(targets = TARGETS, fails?: string, locale = 'en') {
+async function sendView(targets = TARGETS, fails?: string, locale = 'en', kind = '') {
   const targetsAsked: unknown[] = []
   const sent: unknown[] = []
   const view = await mount(panel, {
@@ -1309,7 +1309,7 @@ async function sendView(targets = TARGETS, fails?: string, locale = 'en') {
       }
     }),
     locale,
-    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } }
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md', sendKind: kind } }
   })
   return { view, targetsAsked, sent }
 }
@@ -1321,8 +1321,10 @@ test('the note header has a button that sends nothing: it only lists what the no
   await view.press({ label: 'Send to an agent' })
   assert.deepEqual(targetsAsked, [{ vault: VAULT, path: 'Docs/TODO.md' }])
   assert.ok(shows(view, 'Running agents'))
+  assert.ok(view.find({ type: 'ListItem', text: /tidy the notes/ }))
   assert.ok(shows(view, 'claude in greenhouse'))
-  assert.ok(shows(view, 'New claude') && shows(view, 'New codex'))
+  assert.ok(view.find({ label: 'Kind of agent' }) && view.find({ label: 'Workspace' }))
+  assert.ok(view.find({ type: 'Button', text: 'Start claude' }))
   assert.deepEqual(sent, [])
   // Pressing the button again closes it.
   await view.press({ label: 'Send to an agent' })
@@ -1336,7 +1338,7 @@ test('the note header has a button that sends nothing: it only lists what the no
 test('picking a running agent sends nothing and names it, its workspace and where the line goes; the confirming press sends', async () => {
   const { view, sent } = await sendView()
   await view.press({ label: 'Send to an agent' })
-  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  await view.press({ type: 'ListItem', text: /tidy the notes/ })
   assert.deepEqual(sent, [])
   assert.ok(shows(view, 'claude') && shows(view, 'greenhouse'))
   assert.ok(shows(view, 'Type one line with the path of this note into the terminal of claude in greenhouse'))
@@ -1344,8 +1346,8 @@ test('picking a running agent sends nothing and names it, its workspace and wher
   // Cancelling sends nothing and goes back to the list.
   await view.press({ type: 'Button', text: 'Cancel' })
   assert.deepEqual(sent, [])
-  assert.ok(view.find({ type: 'Button', text: 'claude in greenhouse' }))
-  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  assert.ok(view.find({ type: 'ListItem', text: /tidy the notes/ }))
+  await view.press({ type: 'ListItem', text: /tidy the notes/ })
   await view.press({ type: 'Button', text: 'Send' })
   assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-b' } }])
   assert.ok(shows(view, 'was typed into the terminal of claude in greenhouse and sent'), view.summary().join(' | '))
@@ -1358,7 +1360,9 @@ test('picking a running agent sends nothing and names it, its workspace and wher
 test('picking a new agent names its kind and the focused workspace, and sends only when confirmed', async () => {
   const { view, sent } = await sendView()
   await view.press({ label: 'Send to an agent' })
-  await view.press({ type: 'Button', text: 'New codex' })
+  await view.select({ label: 'Kind of agent' }, 'codex')
+  assert.deepEqual(sent, [])
+  await view.press({ type: 'Button', text: 'Start codex' })
   assert.deepEqual(sent, [])
   assert.ok(shows(view, 'Start codex in shed / garden with this note as its prompt'))
   await view.press({ type: 'Button', text: 'Send' })
@@ -1371,10 +1375,10 @@ test('picking a new agent names its kind and the focused workspace, and sends on
 test('with no focused workspace of this machine, the person picks one before a new agent can be picked', async () => {
   const { view, sent } = await sendView({ ...TARGETS, focused: null })
   await view.press({ label: 'Send to an agent' })
-  assert.equal(view.find({ type: 'Button', text: 'New claude' })?.props.disabled, true)
+  assert.equal(view.find({ type: 'Button', text: 'Start claude' })?.props.disabled, true)
   await view.select({ label: 'Workspace' }, 'ws-b')
-  assert.notEqual(view.find({ type: 'Button', text: 'New claude' })?.props.disabled, true)
-  await view.press({ type: 'Button', text: 'New claude' })
+  assert.notEqual(view.find({ type: 'Button', text: 'Start claude' })?.props.disabled, true)
+  await view.press({ type: 'Button', text: 'Start claude' })
   assert.ok(shows(view, 'Start claude in greenhouse'), view.summary().join(' | '))
   assert.deepEqual(sent, [])
   await view.unmount()
@@ -1384,20 +1388,20 @@ test('a note whose path a shell acts on says why no running agent is offered', a
   const { view } = await sendView({ ...TARGETS, running: [], shellPath: true })
   await view.press({ label: 'Send to an agent' })
   assert.ok(shows(view, 'No running agent is offered: the path of this note has a character a terminal could act on or that cannot be seen'))
-  assert.equal(view.findAll({ type: 'Button', text: 'claude in greenhouse' }).length, 0)
-  assert.ok(view.find({ type: 'Button', text: 'New claude' }))
+  assert.equal(view.findAll({ type: 'ListItem', text: /tidy the notes/ }).length, 0)
+  assert.ok(view.find({ type: 'Button', text: 'Start claude' }))
   await view.unmount()
 })
 
 test('a send the worker refuses shows why, sends nothing more and reads the list again', async () => {
   const { view, targetsAsked, sent } = await sendView(TARGETS, 'agent_gone')
   await view.press({ label: 'Send to an agent' })
-  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  await view.press({ type: 'ListItem', text: /tidy the notes/ })
   await view.press({ type: 'Button', text: 'Send' })
   assert.equal(sent.length, 1)
   assert.equal(targetsAsked.length, 2)
   assert.ok(shows(view, 'That agent is no longer waiting'), view.summary().join(' | '))
-  assert.ok(view.find({ type: 'Button', text: 'claude in greenhouse' }))
+  assert.ok(view.find({ type: 'ListItem', text: /tidy the notes/ }))
   await view.unmount()
 })
 
@@ -1427,7 +1431,7 @@ test('a send picked for a note of one vault never shows for the note of the same
     persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } }
   })
   await view.press({ label: 'Send to an agent' })
-  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  await view.press({ type: 'ListItem', text: /tidy the notes/ })
   assert.ok(shows(view, 'Type one line'))
   await view.press({ label: 'Vaults' })
   await view.press({ label: 'Use other' })
@@ -1448,6 +1452,45 @@ test('an Orca that cannot list the agents of a workspace says why no running age
   const { view } = await sendView({ ...TARGETS, running: [], oldHost: true })
   await view.press({ label: 'Send to an agent' })
   assert.ok(shows(view, 'this version of Orca cannot list the agents of each workspace'))
-  assert.ok(view.find({ type: 'Button', text: 'New claude' }))
+  assert.ok(view.find({ type: 'Button', text: 'Start claude' }))
+  await view.unmount()
+})
+
+test('the selectors of a new agent send nothing, the kind last picked is remembered and the button leads to the confirmation', async () => {
+  const { view, sent } = await sendView()
+  await view.press({ label: 'Send to an agent' })
+  await view.select({ label: 'Kind of agent' }, 'codex')
+  await view.select({ label: 'Workspace' }, 'ws-b')
+  assert.deepEqual(sent, [])
+  assert.equal(view.persisted.plugin.sendKind, 'codex')
+  assert.ok(!shows(view, 'Start codex in'))
+  await view.press({ type: 'Button', text: 'Start codex' })
+  assert.ok(shows(view, 'Start codex in greenhouse with this note as its prompt'))
+  assert.deepEqual(sent, [])
+  await view.unmount()
+})
+
+test('the kind last picked is the one shown the next time, when it is still offered', async () => {
+  const kept = await sendView(TARGETS, undefined, 'en', 'codex')
+  await kept.view.press({ label: 'Send to an agent' })
+  assert.ok(kept.view.find({ type: 'Button', text: 'Start codex' }))
+  await kept.view.unmount()
+  // Not offered any more: the first one offered is shown, and the remembered one is left as it was.
+  const gone = await sendView({ ...TARGETS, kinds: ['claude'] }, undefined, 'en', 'codex')
+  await gone.view.press({ label: 'Send to an agent' })
+  assert.ok(gone.view.find({ type: 'Button', text: 'Start claude' }))
+  await gone.view.unmount()
+})
+
+test('the confirmation of an agent that works says it is working and that it gets the line as it is', async () => {
+  const working = { ...TARGETS, running: [{ ...TARGETS.running[0], state: 'working' as 'waiting' }] }
+  const { view, sent } = await sendView(working)
+  await view.press({ label: 'Send to an agent' })
+  assert.ok(shows(view, 'working'))
+  await view.press({ type: 'ListItem', text: /tidy the notes/ })
+  assert.ok(shows(view, 'claude in greenhouse is working. The line is typed into its terminal and sent as it is'))
+  assert.deepEqual(sent, [])
+  await view.press({ type: 'Button', text: 'Send' })
+  assert.equal(sent.length, 1)
   await view.unmount()
 })

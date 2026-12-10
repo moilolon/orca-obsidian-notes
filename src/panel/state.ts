@@ -109,6 +109,8 @@ export function sendKey(path: string): string {
 export const agentTargets = atom<AgentTargets | null>(null)
 export const sendPick = atom<SendTarget | null>(null)
 export const sendWorkspace = atom<string | null>(null)
+/** The kind of agent last picked for a new one, remembered; used when the list still offers it. */
+export const sendKind = atom('sendKind', '', { persist: 'plugin' })
 export const sending = atom(false)
 export const sendDone = atom('')
 export const newVault = atom('')

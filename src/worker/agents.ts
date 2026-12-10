@@ -7,7 +7,8 @@
  *
  * @module
  */
-import { sep } from 'node:path'
+import { readdir } from 'node:fs/promises'
+import { delimiter, sep } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { AgentTargets, RunningAgent, SendTarget } from '../protocol'
 import { invalid } from './vault-list'
@@ -16,11 +17,61 @@ import { invalid } from './vault-list'
 export const MAX_PROMPT = 4096
 
 /**
- * The kind offered even when none is running. Orca lists no installed agents, and the session
- * history (`agent.listSessions`) needs `history:read`, which the plugin does not ask for: so a
- * kind is offered only if one runs now, and `claude` always.
+ * The kinds of agent the host API's types name (`agent.resume`) whose program name is known, and
+ * that name. A kind absent here is offered only while one runs. Orca lists no installed agents and
+ * its session history needs `history:read`, which the plugin does not ask for: the worker looks
+ * for the programs in the folders of its own PATH, by file name, and runs nothing. The names are
+ * the commands each tool documents for itself.
  */
-const KINDS = ['claude']
+export const PROGRAMS: Readonly<Record<string, string>> = {
+  claude: 'claude',
+  codex: 'codex',
+  gemini: 'gemini',
+  copilot: 'copilot',
+  opencode: 'opencode',
+  droid: 'droid',
+  'qwen-code': 'qwen',
+  kimi: 'kimi',
+  cursor: 'cursor-agent',
+  kiro: 'kiro-cli',
+  devin: 'devin',
+  hermes: 'hermes'
+}
+
+/** What the worker knows of the machine's PATH: passed in, so a test makes its own. */
+export type Machine = {
+  /** The PATH, folders joined by the platform's separator. */
+  path: string
+  /** PATHEXT on Windows, the endings a program's file may have; empty elsewhere. */
+  pathext: string
+  /** The file names of a folder; none when it cannot be read. */
+  names(folder: string): Promise<string[]>
+}
+
+/** The machine as it is: this process's PATH, and the folders read from disk. */
+export function realMachine(): Machine {
+  return {
+    path: process.env.PATH ?? process.env.Path ?? '',
+    pathext: process.platform === 'win32' ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : '',
+    names: (folder) => readdir(folder).catch(() => [])
+  }
+}
+
+/** The machine the handlers read: the tests put theirs here, so none looks at the real PATH. */
+export const hostMachine = { value: realMachine }
+
+/** The programs found by file name in the folders of the PATH, each once. */
+export async function programsFound(machine: Machine): Promise<Set<string>> {
+  const folders = machine.path.split(delimiter).filter(Boolean)
+  const lists = await Promise.all(folders.map((folder) => machine.names(folder).catch(() => [] as string[])))
+  const names = new Set(lists.flat().map((name) => name.toLowerCase()))
+  const endings = machine.pathext.split(';').filter(Boolean).map((ending) => ending.toLowerCase())
+  const found = new Set<string>()
+  for (const program of new Set(Object.values(PROGRAMS))) {
+    if (endings.length ? endings.some((ending) => names.has(program + ending)) : names.has(program)) found.add(program)
+  }
+  return found
+}
 
 /** A kind of agent as the host writes it: a free text, so only a plain name goes on. */
 const KIND = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/
@@ -112,6 +163,9 @@ async function localWorkspaces(orca: OrcaWorkerApi): Promise<LocalWorkspace[]> {
   return workspaces.filter((w) => w.hostId === 'local').map((w) => ({ id: w.id, name: w.project ? `${w.project} / ${w.name}` : w.name }))
 }
 
+/** The states of a running agent that is a target: one blocked on a question is not. */
+const TARGET_STATES: readonly string[] = ['waiting', 'done', 'working']
+
 /** The agents of one workspace; the host's own error when it cannot say. */
 async function agentsOf(orca: OrcaWorkerApi, workspaceId: string) {
   return (await orca.host.call('agents.list', { workspaceId })).agents
@@ -122,19 +176,24 @@ async function agentsOrNone(orca: OrcaWorkerApi, workspaceId: string) {
   return agentsOf(orca, workspaceId).catch(() => [])
 }
 
-/** The kinds of agent offered: `claude` and those the list shows running on this machine. */
-function kindsOf(rows: readonly { agent: string | null }[]): string[] {
-  const kinds = [...KINDS]
+/**
+ * The kinds of agent offered: those whose program is found on the PATH, and those the list shows
+ * running on this machine. When `claude` is not found the PATH is taken as not the person's: then
+ * `claude` and those running.
+ */
+async function kindsOf(machine: Machine, rows: readonly { agent: string | null }[]): Promise<string[]> {
+  const found = await programsFound(machine)
+  const kinds = found.has(PROGRAMS.claude) ? Object.keys(PROGRAMS).filter((kind) => found.has(PROGRAMS[kind])) : ['claude']
   for (const row of rows) if (row.agent && KIND.test(row.agent) && !kinds.includes(row.agent)) kinds.push(row.agent)
   return kinds
 }
 
 /**
  * The workspaces of this machine, the focused one when `workspace.list` holds its id, the kinds
- * of agent to start and the agents running in a terminal that wait or are done. `file` is the
+ * of agent to start and the agents running in a terminal that wait, are done or work. `file` is the
  * note's full path: with a character a shell acts on, no running agent is offered.
  */
-export async function agentTargets(orca: OrcaWorkerApi, file: string): Promise<AgentTargets> {
+export async function agentTargets(orca: OrcaWorkerApi, file: string, machine: Machine = hostMachine.value()): Promise<AgentTargets> {
   const workspaces = await localWorkspaces(orca)
   const context = await orca.host.call('workspace.readContext').catch(() => null)
   const focused = workspaces.find((w) => w.id === context?.workspaceId)?.id ?? null
@@ -143,12 +202,12 @@ export async function agentTargets(orca: OrcaWorkerApi, file: string): Promise<A
   const running: RunningAgent[] = []
   // Before host API 1.10 the list answers for the focused workspace whatever is asked: none is read.
   const lists = oldHost ? [] : await Promise.all(workspaces.map(async (w) => ({ w, agents: await agentsOrNone(orca, w.id) })))
-  const kinds = kindsOf(lists.flatMap(({ agents }) => agents))
+  const kinds = await kindsOf(machine, lists.flatMap(({ agents }) => agents))
   for (const { w, agents } of lists) {
     for (const row of agents) {
-      // One that works or is blocked reads keys, and one in Orca's chat has no terminal.
-      if (shellPath || !row.terminalId || (row.state !== 'waiting' && row.state !== 'done')) continue
-      running.push({ terminalId: row.terminalId, workspaceId: w.id, workspace: w.name, agent: row.agent, title: row.title, state: row.state })
+      // One blocked on a question reads keys, and one in Orca's chat has no terminal.
+      if (shellPath || !row.terminalId || !TARGET_STATES.includes(row.state)) continue
+      running.push({ terminalId: row.terminalId, workspaceId: w.id, workspace: w.name, agent: row.agent, title: row.title, state: row.state as RunningAgent['state'] })
     }
   }
   return { workspaces, focused, kinds, running, shellPath, oldHost }
@@ -163,16 +222,17 @@ export async function sendNote(
   orca: OrcaWorkerApi,
   file: string,
   read: () => Promise<string | null>,
-  target: SendTarget
+  target: SendTarget,
+  machine: Machine = hostMachine.value()
 ): Promise<{ terminalId: string; whole: boolean }> {
   if (typeof target !== 'object' || target === null) throw invalid('agent_target_invalid')
   const workspaces = await localWorkspaces(orca)
   if (typeof target.workspaceId !== 'string' || !workspaces.some((w) => w.id === target.workspaceId)) throw invalid('workspace_unknown')
   if (target.kind === 'new') {
-    // Only a kind offered at this moment: claude and those the list shows running on this machine.
+    // Only a kind offered at this moment: those found on the PATH and those the list shows running.
     if (typeof target.agent !== 'string' || !KIND.test(target.agent)) throw invalid('agent_kind_invalid')
     const rows = canListByWorkspace(orca) ? (await Promise.all(workspaces.map((w) => agentsOrNone(orca, w.id)))).flat() : []
-    if (!kindsOf(rows).includes(target.agent)) throw invalid('agent_kind_invalid')
+    if (!(await kindsOf(machine, rows)).includes(target.agent)) throw invalid('agent_kind_invalid')
     const { prompt, whole } = newAgentPrompt(file, await read())
     const { terminalId } = await orca.host.call('agent.launch', { workspaceId: target.workspaceId, agent: target.agent, prompt })
     return { terminalId, whole }
@@ -181,7 +241,7 @@ export async function sendNote(
   if (!canListByWorkspace(orca)) throw invalid('agent_list_unsupported')
   if (hasUnsafeChar(file)) throw invalid('agent_path_unsafe')
   const still = (await agentsOf(orca, target.workspaceId)).some(
-    (row) => row.terminalId === target.terminalId && (row.state === 'waiting' || row.state === 'done')
+    (row) => row.terminalId === target.terminalId && TARGET_STATES.includes(row.state)
   )
   if (!still) throw invalid('agent_gone')
   const { accepted } = await orca.host.call('terminal.sendText', { terminalId: target.terminalId, text: runningLine(file), enter: true })

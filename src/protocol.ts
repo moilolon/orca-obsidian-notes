@@ -26,7 +26,7 @@ export type NoteContent = {
 /** A workspace of this machine, as Orca names it. */
 export type AgentWorkspace = { id: string; name: string }
 
-/** An agent running in a terminal of this machine that waits or is done: one line can be typed into its terminal. */
+/** An agent running in a terminal of this machine that waits, is done or works: one line can be typed into its terminal. */
 export type RunningAgent = {
   terminalId: string
   workspaceId: string
@@ -34,7 +34,7 @@ export type RunningAgent = {
   workspace: string
   agent: string | null
   title: string | null
-  state: 'waiting' | 'done'
+  state: 'waiting' | 'done' | 'working'
 }
 
 /** What a note can be sent to, on this machine only. */
@@ -42,7 +42,7 @@ export type AgentTargets = {
   workspaces: AgentWorkspace[]
   /** The workspace focused in Orca, only when `workspaces` holds it; otherwise null and the person picks one. */
   focused: string | null
-  /** The kinds of agent a new one can be: `claude` and those the list shows running. */
+  /** The kinds of agent a new one can be: those whose program is on the worker's PATH and those the list shows running (`claude` and those running when `claude` is not found there). */
   kinds: string[]
   running: RunningAgent[]
   /** The note's path holds a character a shell acts on, a control character or an invisible one, so no running agent is offered. */

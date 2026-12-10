@@ -7,7 +7,7 @@
  */
 import { plugin, read, set } from 'orca'
 import type { RunningAgent, SendTarget } from '../../protocol'
-import { agentTargets, note, sendDone, sendFor, sendKey, sendPick, sendWorkspace, sending, text, vault } from '../state'
+import { agentTargets, note, sendDone, sendFor, sendKey, sendKind, sendPick, sendWorkspace, sending, text, vault } from '../state'
 
 /** Asks the worker what the open note can be sent to, for the note `path`; ignored if the send moved on meanwhile. */
 async function loadTargets(path: string): Promise<void> {
@@ -51,6 +51,16 @@ export function cancelPick(): void {
 
 export function chooseWorkspace(id: string): void {
   set(sendWorkspace, id)
+}
+
+/** Remembers the kind picked for a new agent; nothing is sent. */
+export function chooseKind(kind: string): void {
+  set(sendKind, kind)
+}
+
+/** The kind the selector shows: the one last picked if the list still offers it, else the first offered. */
+export function shownKind(kinds: readonly string[]): string | null {
+  return kinds.includes(read(sendKind)) ? read(sendKind) : (kinds[0] ?? null)
 }
 
 /** A workspace of this machine by its id, as named in the list. */

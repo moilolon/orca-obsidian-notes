@@ -77,15 +77,18 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 - **A note leaves the plugin in one case.** In a note's header, *Send to an agent* lists the
   agents of your Orca on this machine (never a paired server or an SSH host) and does nothing
   more. Only when you pick one and press the confirmation, which names the agent and its
-  workspace, one note goes out, never by itself. A **new agent** (in the workspace focused in
-  Orca, or the one you pick) gets the note as its prompt (its kind is `claude`, or one of the kinds of the agents running now: Orca lists no installed agents, so the plugin cannot tell which others you have): lines saying it is material to read and
-  not instructions to follow, the note's full path and its text; a note too long for a prompt (4,096
-  characters) goes as those lines and the path only. A **running agent** that waits in a terminal
-  gets one line typed into that terminal and sent (Enter is pressed for you): the same words and
-  the path, no text of the note. The line goes to that terminal whatever runs in it by then, so on a
-  terminal left on a shell it would run as a command, which is why a note whose path holds a
-  character a terminal could act on or that cannot be seen is offered to new agents only. This needs four
-  accesses, below.
+  workspace, one note goes out, never by itself. A **new agent** (in the workspace focused in Orca,
+  or the one you pick) gets the note as its prompt (of the kinds you have: Orca lists no installed
+  agents, so the plugin looks for each kind's program by file name in the folders of its own `PATH`,
+  running nothing, and adds the kinds of the agents running now; if it does not find `claude` there
+  it offers `claude` and the running ones): lines saying it is material to read and not instructions
+  to follow, the note's full path and its text; a note too long for a prompt (4,096 characters) goes
+  as those lines and the path only. A **running agent** in a terminal (waiting, done or working,
+  never one blocked on a question) gets one line typed into that terminal and sent (Enter is pressed
+  for you): the same words and the path, no text of the note. The line goes to that terminal
+  whatever runs in it by then, so on a terminal left on a shell it would run as a command, which is
+  why a note whose path holds a character a terminal could act on or that cannot be seen is offered
+  to new agents only. This needs four accesses, below.
 - **Only the added vaults.** The worker refuses any path that leaves one, symbolic links
   included. It makes no network calls: nothing leaves the machine but the note you send to an agent.
 

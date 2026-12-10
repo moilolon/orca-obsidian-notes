@@ -3,12 +3,12 @@
  *
  * @module
  */
-import { Badge, Box, Button, Callout, Heading, IconButton, Image, KeyValue, read, Row, Select, Separator, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
+import { Badge, Box, Button, Callout, Heading, IconButton, Image, KeyValue, List, ListItem, read, Row, Select, Separator, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
 import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
 import { folderCrumbs, splitTitle } from '../../markdown/sections'
 import { completedOn, taskDayText, taskDueState, taskNote, type Recurrence, type TaskNote } from '../../markdown/task-note'
 import type { Property } from '../../markdown/types'
-import { cancelPick, chooseWorkspace, closeSend, confirmSend, pickTarget, runningAgent, toggleSend, workspaceName } from '../actions/agents'
+import { cancelPick, chooseKind, chooseWorkspace, closeSend, confirmSend, pickTarget, runningAgent, shownKind, toggleSend, workspaceName } from '../actions/agents'
 import { followLink } from '../actions/note'
 import { showInTree } from '../actions/navigation'
 import type { MessageKey } from '../i18n'
@@ -179,7 +179,7 @@ function SendPanel() {
     return (
       <Stack gap="xs">
         {header}
-        <Callout tone="warning">{text(pick.kind === 'running' ? 'sendConfirmRunning' : 'sendConfirmNew', { agent, workspace: where })}</Callout>
+        <Callout tone="warning">{text(pick.kind === 'running' ? (running?.state === 'working' ? 'sendConfirmWorking' : 'sendConfirmRunning') : 'sendConfirmNew', { agent, workspace: where })}</Callout>
         <Row gap="xs" align="center">
           <Button size="xs" icon="agent" disabled={read(sending)} onPress={() => guarded(confirmSend)}>
             {read(sending) ? text('sendSending') : text('sendConfirm')}
@@ -199,19 +199,18 @@ function SendPanel() {
         {targets.shellPath ? <Text muted size="xs">{text('sendShellPath')}</Text> : null}
         {targets.oldHost ? <Text muted size="xs">{text('sendOldHost')}</Text> : null}
         {!targets.shellPath && !targets.oldHost && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
-        <Row gap="xs" wrap>
-          {targets.running.map((agent) => (
-            <Button
-              variant="outline"
-              size="xs"
-              icon="terminal"
-              tooltip={agent.title ? `${agent.title}: ${text('sendRunningTooltip')}` : text('sendRunningTooltip')}
-              onPress={() => pickTarget({ kind: 'running', terminalId: agent.terminalId, workspaceId: agent.workspaceId })}
-            >
-              {text('sendRunningAgent', { agent: agent.agent || text('sendAnAgent'), workspace: agent.workspace })}
-            </Button>
-          ))}
-        </Row>
+        {targets.running.length ? (
+          <List label={text('sendRunningHead')}>
+            {targets.running.map((agent) => (
+              <ListItem
+                icon="terminal"
+                title={agent.title || agent.agent || text('sendAnAgent')}
+                description={`${text('sendRunningAgent', { agent: agent.agent || text('sendAnAgent'), workspace: agent.workspace })}${agent.state === 'working' ? ` · ${text('sendWorkingMark')}` : ''}`}
+                onPress={() => pickTarget({ kind: 'running', terminalId: agent.terminalId, workspaceId: agent.workspaceId })}
+              />
+            ))}
+          </List>
+        ) : null}
       </Stack>
       <Stack gap="xs">
         <Text muted size="xs">{text('sendNewHead')}</Text>
@@ -226,12 +225,25 @@ function SendPanel() {
         ) : (
           <Text muted size="xs">{text('sendNoWorkspace')}</Text>
         )}
-        <Row gap="xs" wrap>
-          {targets.kinds.map((kind) => (
-            <Button variant="outline" size="xs" icon="agent" disabled={workspace === null} onPress={() => workspace !== null && pickTarget({ kind: 'new', agent: kind, workspaceId: workspace })}>
-              {text('sendNewAgent', { agent: kind })}
-            </Button>
-          ))}
+        <Select
+          label={text('sendKind')}
+          value={shownKind(targets.kinds) ?? undefined}
+          options={targets.kinds.map((kind) => ({ value: kind, label: kind }))}
+          onChange={chooseKind}
+        />
+        <Row gap="xs">
+          <Button
+            variant="outline"
+            size="xs"
+            icon="agent"
+            disabled={workspace === null || shownKind(targets.kinds) === null}
+            onPress={() => {
+              const kind = shownKind(targets.kinds)
+              if (workspace !== null && kind !== null) pickTarget({ kind: 'new', agent: kind, workspaceId: workspace })
+            }}
+          >
+            {text('sendNewAgent', { agent: shownKind(targets.kinds) ?? '' })}
+          </Button>
         </Row>
       </Stack>
     </Stack>
