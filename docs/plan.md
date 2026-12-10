@@ -305,22 +305,21 @@ keybinding is a default the person can change.
 ### Phase 4. Ticking a task
 
 **Scope.** The box of a task in the reading view can be pressed: the worker rewrites that
-line of the note with `[x]` or `[ ]`, and the note is read again. On a line that has fields of
-the Tasks plugin (phase 1), ticking also writes `✅` and today's day, as that plugin does, and
-unticking removes them.
+line of the note with `[x]` or `[ ]`, and the note is read again. Ticking also writes `✅` and
+today's day on the line, with or without other fields, as the Tasks plugin does on every task
+it ticks, and unticking removes them.
 
 **Out.** Any other edit: the text of a task, its other fields, adding or deleting one. A task
 with another mark (`[/]`, `[-]`, `[>]`, `[!]` and the rest): shown as today, not pressable. A
 task that recurs (🔁): not pressable until phase 5. A task whose line of the file the reader
-cannot give (inside an HTML block): not pressable. A `✅` on a line with no Tasks field: the
-Tasks plugin writes one on every task it ticks, this plugin only where the line already speaks
-that plugin's language, so a plain `- [ ] task` changes one character.
+cannot give (inside an HTML block): not pressable.
 
 **Files.** New `src/worker/tick.ts` with its test. `notes.tick` in `src/protocol.ts`, its
 handler and the module comment of `src/worker/worker.ts` ("It writes nothing to a vault"), and
 its error codes in `src/panel/i18n.ts`. A task of `Segment` gets the number of its line in the
-file and that line as the file has it (`src/markdown/types.ts`), which **rewrites the loop of `src/markdown/segments.ts`**: it
-counts lines through the front matter and the comments it removes today before reading. No
+file and that line as the file has it (`src/markdown/types.ts`), which **rewrites the loop of
+`src/markdown/segments.ts`**: it counts lines through the front matter and the comments it
+removes today before reading. No
 other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/actions/note.ts`,
 `src/panel/panel.test.tsx`. `README.md` (its *Read-only* paragraph), `CLAUDE.md`.
 
@@ -334,9 +333,9 @@ other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/act
   panel reads the note again: the note passes the guard of `vault-list.ts`; it is no larger
   than the limit `notes.ts` reads; it is valid UTF-8; the line at that number is byte for byte
   the raw line; its mark is `[ ]`, `[x]` or `[X]`; and it is not already in the state wanted.
-- What changes is the character between the brackets and, on a line with Tasks fields, the
-  `✅` and its day: written after the last field and before a block id (`^id`) that ends the
-  line, with the worker's local day; a line that already has a `✅` keeps it and its day;
+- What changes is the character between the brackets and the `✅` with its day: written after
+  the last field, or after the text on a line with none, and before a block id (`^id`) that
+  ends the line, with the worker's local day; a line that already has a `✅` keeps it and its day;
   unticking removes it. Every other byte of the file stays: line ends, byte-order mark, the
   spaces that end the line.
 - The write goes to the note's real path, after following links, and into the file itself: no
@@ -349,9 +348,8 @@ other phase runs beside this one. `src/panel/segments/tasks.tsx`, `src/panel/act
 
 **Accepted when.**
 - Tests on a temporary folder: CRLF and LF notes and one with a byte-order mark come back
-  identical but for that line; a line with fields gains `✅` and the day on ticking and loses
-  them on unticking; one ending in a block id keeps the id last; one without fields changes one
-  character; a note with front matter and a comment over several lines ticks the right line.
+  identical but for that line; a line with fields and one without gain `✅` and the day on
+  ticking and lose them on unticking; one ending in a block id keeps the id last; a note with front matter and a comment over several lines ticks the right line.
 - Tests of each refusal: the line changed on disk; the file changed between the read and the
   write; a line number past the end; a line that is not a task; another mark; the state it
   already has; a note that is not UTF-8; one over the limit; one outside the vault; a file
