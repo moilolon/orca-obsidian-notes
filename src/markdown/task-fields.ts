@@ -47,15 +47,16 @@ function day(parts: RegExpExecArray, at: number): string | null {
 /**
  * A task's text split into its fields and the text left, reading from the end of the line
  * backwards and stopping at the first thing that is neither a field nor a tag, as the Tasks
- * plugin does: a sign followed by words is text, a day not on the calendar is a field with no value. Tags, a block id and the fields with no chip
- * stay in the text, in their place at its end; the other fields leave it.
+ * plugin does: a sign followed by words is text. Tags, a block id, the fields with no chip and a
+ * sign followed by a day not on the calendar stay in the text, in their place at its end, and
+ * the read goes on before them; the other fields leave it.
  */
 export function readTaskFields(source: string): TaskFields {
   let rest = source.trim()
   const kept: string[] = []
   const fields: Omit<TaskFields, 'text'> = {}
   const others: NonNullable<Task['others']> = []
-  for (let pieces = 0; pieces < MAX_PIECES; pieces++) {
+  outer: for (let pieces = 0; pieces < MAX_PIECES; pieces++) {
     const tail = TAIL.exec(rest)
     if (tail) {
       kept.unshift(tail[0].trim())
@@ -84,8 +85,14 @@ export function readTaskFields(source: string): TaskFields {
     } else {
       for (const [value, found, key] of dated) {
         if (!found) continue
-        // A day not on the calendar is still a field, as in the Tasks plugin: it leaves the text and the read goes on.
-        if (value !== null) (fields as Record<string, string>)[key] = value
+        // A day not on the calendar does not end the read, as in the Tasks plugin, but it has no
+        // chip: it stays in the text, so the person sees the typo.
+        if (value === null) {
+          kept.unshift(found[0].trim())
+          rest = rest.slice(0, found.index).trimEnd()
+          continue outer
+        }
+        ;(fields as Record<string, string>)[key] = value
         match = found
         break
       }

@@ -41,10 +41,10 @@ test('a sign followed by words, or in code or a link, is text', () => {
   assert.deepEqual(readTaskFields('See [[Plan ⏫]]'), { text: 'See [[Plan ⏫]]' })
   // The first thing that is not a field stops the read: the due day before it is text.
   assert.deepEqual(readTaskFields('Pay 📅 2026-03-04 then ⏫'), { priority: 'high', text: 'Pay 📅 2026-03-04 then' })
-  // Not a day of the calendar: still a field, as in the Tasks plugin, so the read goes on before it.
-  assert.deepEqual(readTaskFields('Pay 📅 2026-02-30'), { text: 'Pay' })
-  assert.deepEqual(readTaskFields('Pay ⏫ 📅 2026-02-30'), { priority: 'high', text: 'Pay' })
-  assert.deepEqual(readTaskFields('Pay ⏫ 📅 2026-13-01 ✅ 2026-03-05'), { priority: 'high', done: '2026-03-05', text: 'Pay' })
+  // Not a day of the calendar: it does not end the read, but gives no chip and stays in the text.
+  assert.deepEqual(readTaskFields('Pay 📅 2026-02-30'), { text: 'Pay 📅 2026-02-30' })
+  assert.deepEqual(readTaskFields('Pay ⏫ 📅 2026-02-30'), { priority: 'high', text: 'Pay 📅 2026-02-30' })
+  assert.deepEqual(readTaskFields('Pay ⏫ 📅 2026-13-01 ✅ 2026-03-05'), { priority: 'high', done: '2026-03-05', text: 'Pay 📅 2026-13-01' })
   assert.deepEqual(readTaskFields('Pay 🔁'), { text: 'Pay 🔁' })
 })
 
