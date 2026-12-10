@@ -494,11 +494,12 @@ which a rename would not; it is the price of keeping the note's creation time an
 plugin does: a new open task on the line above, with the same text and its due, scheduled and
 start days moved by the rule. A rule is read only if a golden line covers it (**Accepted
 when**), and those are: `every day`, `every week`, `every month` and `every year`, each alone
-or with a number (`every 2 weeks`); `every weekday`; `every week on` one, two or three days of
-the week, written with commas or with `and`; `every` a number of `weeks on` one day; `every
-month on the` a day of the month or `last`; `every` a number of `months on the` a day of the
-month; and `when done` after `every week`, `every` a number of `days`, `every month` and
-`every week on` one day. A task whose rule is not one of those stays not pressable, and its
+or with a number (`every 2 weeks`); `every weekday`; `every week on` one day, two days written with a comma or with
+`and`, or three written with commas; `every` a number of `weeks on` one day; `every
+month on the` a day of the month (`15th`, `31st`: a number with its ending and nothing after
+it) or `last`; `every` a number of `months on the` a day of the month; and `when done` after
+`every week`, `every` a number of `days`, `every week on` one day, and `every month` on a
+task with no day. A task whose rule is not one of those stays not pressable, and its
 chip says the rule is not read: so do `on the 2nd Tuesday`, `on the last Friday` (which is not
 `on the last` followed by text), a number of weeks on several days, and `when done` after any
 other rule.
@@ -509,8 +510,8 @@ one (🆔, ⛔, ➕, ❌, 🏁): not pressable. The Tasks plugin's own settings:
 goes above, its default, whatever the vault has set. Writing the two lines again in the Tasks
 plugin's own form (its order of fields and tags, the rule in lower case, `and` between the
 days of a week as a comma): each line keeps the form it had. Unticking a task that recurs removes the `✅` and leaves the occurrence written and the
-numbers of its list as they are, and ticking it again writes another and renumbers again, as
-in the Tasks plugin. A task that recurs inside a callout or a quote (`> - [ ]`): not
+numbers of its list as they are, and ticking it again writes another, as in the Tasks
+plugin, and renumbers again. A task that recurs inside a callout or a quote (`> - [ ]`): not
 pressable. A numbered list of a shape the golden lines do not hold (**Contract**): not
 pressable.
 
@@ -533,16 +534,17 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   The other days move by the same number of days, so the gaps between them stay. A task with
   no day gets a line with no day; its rule is still read, so one not read stays not
   pressable.
-- `every month` and `every year`, with or without a number, from a day the month or year they
-  land on lacks (the 31st, February the 29th) give that month's last day. `every month on
+- `every month` and `every year` from a day the month or year they land on lacks (the 31st,
+  February the 29th) give that month's last day; with a number, landing on a month that lacks
+  the day is not read: the task is refused. `every month on
   the` a day skips the months that lack it: `on the 31st` from January gives March. With a
   number, `on the` a day that the month landed on lacks is not read: the task is refused.
 - The new line is the old one, from its indentation and list marker on, with `[ ]`, the days
   moved and no `✅`; a block id stays with the ticked line and is not copied.
 - In a numbered list (`1.` or `1)`), the new line keeps the number, and the ticked line and
   every item of that list after it get one more, as Obsidian leaves them. The list after the
-  ticked line runs to the first line that is blank or less indented, or to the end of the
-  note. The task is pressable only if every line of that run has the ticked line's own
+  ticked line runs to the first line that is blank, less indented, or of the same indentation
+  with no numbered marker (a bullet), or to the end of the note. The task is pressable only if every line of that run has the ticked line's own
   indentation, character for character, and a numbered marker with its delimiter, tasks or
   not; the numbers go up by one from the ticked line's; and no number gains a digit by the
   change (`9.` to `10.`). Only the number changes on those lines. Any other shape is refused.
@@ -574,7 +576,8 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
 - Tests of `recurrence.ts`: a rule not read answers so; upper and lower case.
 - Tests of the write: the new line is above, with the indentation, the list marker and the
   line end of the old one; a numbered list comes back as the golden lines, the rest of the
-  note byte for byte; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
+  note byte for byte; a ticked last line with no line end; a list of a shape not held is
+  refused; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
 - A test in `panel.test.tsx`: a task that recurs with a rule that is read can be pressed; one
   with a rule that is not, or with one of those fields, cannot.
 - A capture shows a task that recurs with its chip, and one whose rule is not read.
