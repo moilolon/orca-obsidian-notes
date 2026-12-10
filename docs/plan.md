@@ -15,17 +15,20 @@ phases here first, and who reads and approves them before any worker is sent, is
    the plugin's own. What comes from workbench is not the plugin's: the version workflows
    (`.claude/rules/git-workflow.md`, *Versions*) and the base of `assets/draw-images.ps1`
    (`CLAUDE.md`, *Structure*).
-2. The plugin reads the vaults the person added and writes nothing to them. Its only writes are
-   the vault list and what the panel remembers (the persisted atoms of `src/panel/state.ts`),
-   in the plugin's own storage, and, in a development folder only, the pictures of its own
-   `cache/` folder: an installed copy writes nothing there.
-3. Nothing leaves the machine and nothing is downloaded: a README badge is drawn from its
-   address, never fetched.
+2. The plugin reads the vaults the person added. It writes to one in a single case: the box
+   of a task line the person ticks or unticks in the panel (phase 4), and only that line. Its
+   other writes are the vault list and what the panel remembers (the persisted atoms of
+   `src/panel/state.ts`), in the plugin's own storage, and, in a development folder only, the
+   pictures of its own `cache/` folder: an installed copy writes nothing there.
+3. Nothing is downloaded: a README badge is drawn from its address, never fetched. A note
+   leaves the plugin in a single case: the person sends it to an agent of their Orca (phase 5),
+   one note per press, never by itself.
 4. The repository is public and holds nothing of any vault it is used on: no note names, paths
    or contents, in code, tests, fixtures, commits, pull requests or a capture attached to one.
    Every fixture is invented.
-5. One plugin, one panel (`notes`) and one worker. The access list is `storage:own`; a phase
-   that needs more stops and asks.
+5. One plugin, one panel (`notes`) and one worker. The access list is `storage:own` plus what
+   a phase of section 6 names under **Access**, and nothing else: a phase that finds it needs
+   more stops and asks. The owner approves each new access list in Orca.
 6. Every text the panel shows is in every language of `src/panel/i18n.ts`.
 7. No phase writes the version: who does, and what the catalog does with a released one, is in
    `.claude/rules/git-workflow.md` (*Versions* and *This repo*).
@@ -81,7 +84,7 @@ The table adds what it does not say.
 
 | Module | Promise |
 | --- | --- |
-| `src/protocol.ts` | The only contract between panel and worker: request names start with `vaults.` or `notes.`, and the panel words a worker error from its code (`WORKER_ERRORS`). |
+| `src/protocol.ts` | The only contract between panel and worker: request names start with `vaults.`, `notes.` or, from phase 5, `agents.`, and the panel words a worker error from its code (`WORKER_ERRORS`). |
 | `src/markdown/` | A segment carries data, never a component. |
 | `src/panel/segments/` | A drawer renders as a view does, and takes its segment and, to color a heading, the index of its section: nothing else of the note. |
 | `src/worker/vault-list.ts` | The only reader of the vault list, and the guard of what the panel may reach. |
@@ -118,10 +121,12 @@ Why only one is in `CLAUDE.md`, *Loading the plugin*.
 **What waits for the owner here**, beyond the common rule.
 
 - Approving the plugin in Orca, with its access list shown (`CLAUDE.md`, *Loading the plugin*).
-  A phase that needs more than `storage:own` stops.
+  A phase that needs more than its **Access** names stops.
 - A pull request that releases a version reaches the catalog (rule 7 of section 1).
 
-**On real vaults.** A live run reads the owner's vault and writes nothing to it. Note names,
+**On real vaults.** A live run reads the owner's vault and writes nothing to it; what writes
+(phase 4) is proven on an invented vault in a temporary folder, and on the owner's vault only by
+the owner. Note names,
 paths and contents never reach the repository, a commit, a pull request or a capture attached
 to one: captures for a pull request come from the scenarios of `src/panel/panel.check.ts`,
 whose vaults are invented.
@@ -135,8 +140,13 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
+| S1 | Can the panel be an HTML page (`"entry"` an `.html` file, without `"ui": "components"`) instead of a components panel? Yes needs all of: it asks the worker with `orca.plugin.request` and reads `orca.storage`; it shows a picture of a vault the worker hands it as bytes, an inline SVG and a color of its own, in Orca's light and dark themes; a link in it opens a note; `orca plugin check`, `shot` and `test` work on it; and an installed copy (the folder named by a hash) shows all of that, writing no file. | A plan to move the panel to HTML | The panel stays on components, and section 2 says which of those failed. |
+| S2 | Can the manifest contribute a command with a keybinding that opens the `notes` panel on its search view, with the access list unchanged? Yes needs: `orca plugin validate` passes, the worker hears the command, and a components panel learns of it (a message from the worker, or a request it makes when it mounts). | Phase 3 | Phase 3 stops; the report says what access or host call is missing. |
+| S3 | Can the worker list the agents running in the person's Orca, send a text to one's terminal and start a new one with a text, through the host API with `agent:read`, `agent:launch`, `terminal:send` and `workspace:read`? The answer names the host calls, the least access that is enough, and the largest text a terminal takes. | Phase 5 | Phase 5 is cut to "copy the note for an agent" (the clipboard), or stops if that cannot be done either. |
 
-None is open.
+A spike that needs the plugin loaded with a new access list or a new kind of panel (S1, S3) is
+loaded by the owner, from a folder of its own outside the repository, with another plugin id,
+so the owner's `local.notes` stays as it is.
 
 ### Answered
 
@@ -173,23 +183,232 @@ of `CLAUDE.md`.
 **Risks.** A refactor of this size hides a dropped line; the code was moved by line ranges, not
 retyped, and the panel's tests mount every view.
 
-### Next
+Phase 0 is merged. Phases 1 to 6 come from reading `csavur/simple-todo` (MIT), another Orca
+plugin: what it does is taken as an idea and written here again, no file of it is copied (rule
+1). Each is one pull request; 1 to 5 are `feature` and release a version, so the owner merges
+them.
 
-No phase is planned. A request too large for one pull request becomes phases here first.
+### Phase 1. Task fields
+
+**Scope.** A task line written as Obsidian's Tasks plugin writes it shows its fields as chips
+instead of signs in the text: the priority (🔺 ⏫ 🔼 🔽 ⏬), the due day (📅), the done day (✅),
+and also the scheduled (⏳) and start (🛫) days and the recurrence (🔁). An open task whose due
+day has passed is marked overdue, and one due today is marked so. The text of the task keeps
+the rest as it was.
+
+**Out.** Changing a task (phase 4). Queries of the Tasks plugin. Dataview's `[due:: …]` fields.
+A list of the tasks of the whole vault.
+
+**Files.** New `src/markdown/task-fields.ts` with its test. Lines in `src/markdown/types.ts`
+(the fields of a task) and where `src/markdown/segments.ts` reads a task.
+`src/panel/segments/tasks.tsx` draws the chips. Keys in `src/panel/i18n.ts`. A scenario in
+`src/panel/panel.check.ts`.
+
+**Contract.** A task of `Segment` carries its fields as data (`priority`, days as `YYYY-MM-DD`,
+`recurrence` as text) and its text without them. The day "today" is the panel's, given to the
+drawer, never read inside `src/markdown/`.
+
+**Accepted when.**
+- Tests: every sign above, with and without the variation selector; a sign inside code or a
+  link is text; a line with no field gives the task it gave before.
+- A capture of the scenario shows a task with each chip, an overdue one and a done one.
+- The four checks pass.
+
+**Spikes.** None.
+
+**Risks.** Orca's four tones may not tell four priorities apart: the chip then says the
+priority in words.
+
+### Phase 2. Issue and pull request references
+
+**Scope.** In a paragraph, a list or a task, `owner/repo#123` becomes a link to that issue on
+GitHub, and a web address of a GitHub or GitLab issue, pull request or merge request shows
+under its short name (`owner/repo#123`) instead of the whole address. Pressing one opens the
+browser, as any web link of a note does today.
+
+**Out.** Fetching anything about the issue (rule 3): no title, no state. A bare `#123`, which
+in Obsidian is a tag. Other sites.
+
+**Files.** New `src/markdown/refs.ts` with its test. Lines in `src/markdown/inline.ts` (a run
+of the new kind) and in `src/panel/segments/runs.tsx`. A scenario in
+`src/panel/panel.check.ts`.
+
+**Contract.** A reference is a run that carries `href` and `label`. A text with a reference is
+drawn as runs, as a text with a link to a note is.
+
+**Accepted when.**
+- Tests: the short form at the start of a line, after a bracket and in a sentence; not inside
+  a word, a path, a web address, code or a `[[link]]`; GitHub issues and pulls, GitLab issues
+  and merge requests; an address followed by a full stop.
+- A capture shows a paragraph and a task with one of each.
+- The four checks pass.
+
+**Spikes.** None.
+
+**Risks.** `a/b#1` written for another reason becomes a link: the pattern asks for a space or
+an opening bracket before it and a digit after `#`.
+
+### Phase 3. A command and a shortcut
+
+**Scope.** A command, "Obsidian: Search notes", with a default keybinding, opens the panel on
+its search view with the box ready to type.
+
+**Out.** Other commands. A status bar item.
+
+**Files.** `orca-plugin.json` (`contributes.commands`, `keybindings`). Lines in
+`src/worker/worker.ts`, `src/protocol.ts`, `src/panel/actions/navigation.ts` and
+`src/panel/i18n.ts`. `README.md` and `CLAUDE.md` say it.
+
+**Access.** None new, if S2 says so.
+
+**Accepted when.**
+- `npm run validate` passes with the manifest.
+- A test: the command arriving moves the panel to the search view.
+- Live, by the owner: the shortcut opens the search from another panel and from the note view.
+- The four checks pass.
+
+**Spikes.** S2.
+
+**Risks.** The shortcut may be taken by Orca or the system: the spike's answer names the one
+chosen and why.
+
+### Phase 4. Ticking a task
+
+**Scope.** The box of a task in the reading view can be pressed: the worker rewrites that
+line of the note with `[x]` or `[ ]`, and the note is read again. It is the plugin's one write
+to a vault (rule 2).
+
+**Out.** Any other edit: the text of a task, its fields, adding or deleting one. Other states
+(`[/]`, `[-]`): shown as today, not pressable. A task of a note embedded in another.
+
+**Files.** New `src/worker/tick.ts` with its test. `notes.tick` in `src/protocol.ts` and its
+handler in `src/worker/worker.ts`. A task of `Segment` gets its line number
+(`src/markdown/types.ts`, `segments.ts`). `src/panel/segments/tasks.tsx` (after phase 1, not
+beside it), `src/panel/actions/note.ts`, `src/panel/i18n.ts`. `README.md`, `CLAUDE.md`.
+
+**Contract.** `notes.tick` takes the vault, the note, the line number, the text of the line as
+the panel read it, and the state wanted. The worker writes only when the line on disk is still
+that text; otherwise it answers with an error code and the panel reads the note again. It
+changes the one character between the brackets and nothing else of the file: its line ends, its
+byte-order mark and its last line stay byte for byte. It writes to a file beside the note and
+renames it over, so a failure leaves the note whole. The guard of `vault-list.ts` decides what
+may be written, as it does what may be read.
+
+**Accepted when.**
+- Tests on a temporary folder: CRLF and LF notes and one with a byte-order mark come back
+  identical but for the one character; a line that changed on disk is not written; a note
+  outside the vault, or reached through a link out of it, is refused.
+- A capture shows the box ticked after the press.
+- Live, by the owner, on a copy of a note first: the tick shows in Obsidian, and Obsidian's own
+  tick shows in the panel.
+- The four checks pass.
+
+**Spikes.** None.
+
+**Risks.** Obsidian, or its sync, writing the same note at the same moment: the
+compare-then-rename leaves a window of milliseconds, and the loser is one tick, never the note.
+Ticking in Obsidian with the Tasks plugin also adds `✅` and the day; the plugin does not, and
+whether it should is a question for the owner below.
+
+### Phase 5. A note to an agent
+
+**Scope.** A button in the note's header sends the note to an agent: a menu of the agents
+running in the person's Orca, and "new agent". The agent gets the note's path and its text.
+
+**Out.** Agents on a paired Orca server or an SSH host. Following what the agent does, reports
+back, notifications. Sending a folder, a search or a selection. Installing a skill.
+
+**Files.** New `src/worker/agents.ts` with its test. `agents.list` and `agents.send` in
+`src/protocol.ts`, their handlers in `src/worker/worker.ts`. New `src/panel/actions/agents.ts`.
+Lines in `src/panel/views/note-header.tsx`, `src/panel/state.ts`, `src/panel/i18n.ts`.
+`orca-plugin.json` (the access). `README.md` (what leaves the plugin, and its access),
+`CLAUDE.md`.
+
+**Access.** What S3 finds to be the least that is enough, at most `agent:read`,
+`agent:launch`, `terminal:send` and `workspace:read`.
+
+**Contract.** The worker sends only on `agents.send`, which the panel makes only from a press
+(rule 3). What is sent is the note as the vault holds it, behind a line that says where it
+comes from; a note larger than S3's limit goes as its path only.
+
+**Accepted when.**
+- Tests with a stand-in host: the list, the send to a running agent, the new agent, the host
+  refusing, a note over the limit.
+- A capture shows the menu with invented agents.
+- Live, by the owner: a note reaches a running agent and a new one, after approving the new
+  access list in Orca.
+- The four checks pass.
+
+**Spikes.** S3.
+
+**Risks.** A components panel may have no menu: the list is then a view of its own. A long
+text typed into a terminal may be cut or run as input: S3 measures it.
+
+### Phase 6. Screenshots in the catalog
+
+**Scope.** The manifest's `screenshots`, in light and dark, drawn by `orca plugin shot` from
+scenarios of invented vaults (rule 4), showing what phases 1 to 5 added. A `chore`: it
+releases nothing, so the catalog shows them with the next version.
+
+**Out.** A new cover or icon.
+
+**Files.** `assets/screenshots/*`, `orca-plugin.json`, scenarios in `src/panel/panel.check.ts`,
+`CLAUDE.md` (how they are redrawn).
+
+**Accepted when.** `npm run validate` passes; each picture was opened and shows what its `alt`
+says; no name or path of a real vault is in any.
+
+**Spikes.** None.
+
+**Risks.** `orca plugin shot` may draw one theme only: the phase then ships that one and says
+so.
+
+### After S1
+
+If S1 answers yes, the coordinator writes the move to an HTML panel here as phases, view by
+view, and the owner reads them before any is built. Phases 1 to 5 are built on components
+either way; their readers in `src/markdown/` and their requests do not change with the panel.
+
+### Questions for the owner
+
+- Phase 4: should ticking a task that has Tasks fields also write `✅` and today's day, as
+  Obsidian's Tasks plugin does, and remove it on unticking? The plan says no: one character.
+- Phase 3: which shortcut.
 
 ## 7. Task graph
 
 ```mermaid
 graph TD
   PLAN[Plan approved] --> P0[0 Modules]
+  P0 --> S1[S1 HTML panel]
+  P0 --> S2[S2 Command]
+  P0 --> S3[S3 Agents]
+  P0 --> P1[1 Task fields]
+  P0 --> P2[2 References]
+  S2 --> P3[3 Command and shortcut]
+  P1 --> P4[4 Ticking a task]
+  P2 --> P4
+  S3 --> P5[5 A note to an agent]
+  P3 --> P5
+  P4 --> P6[6 Screenshots]
+  P5 --> P6
+  S1 --> HTML[A plan for the HTML panel]
 ```
+
+Phase 4 waits for 1 because both rewrite `tasks.tsx`, and for 2 because a task's text is drawn
+as runs. Phase 5 waits for 3 because both add to the manifest and to the worker's start.
 
 Every phase node stands for the same chain: implementer, reviewer, fixer until the reviewer
 approves, live check, merge, report.
 
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
-| Now | 0 | the panel read on a real vault |
+| Done | 0 | |
+| 1 | S1, S2, S3, 1 | loading the spikes' folders; merging 1 |
+| 2 | 2, 3 | merging each; the shortcut, live |
+| 3 | 4 | merging; the tick, live |
+| 4 | 5 | the new access list; merging |
+| 5 | 6 | |
 
 At the end of each phase the owner gets: what went in, the proof (check output and capture),
 what was not verified, the problems found and what comes next.
