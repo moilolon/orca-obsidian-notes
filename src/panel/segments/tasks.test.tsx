@@ -46,6 +46,8 @@ test('draws the other fields as chips in the language of Orca, and no chip for a
   const summary = await shown('2026-03-04')
   for (const word of ['Highest priority', 'Repeats: every week', 'Scheduled 2026-03-06', 'Starts 2026-03-02']) assert.ok(summary.includes(word), summary)
   assert.ok(!summary.includes('📅'), summary)
+  // The plain task's row holds its text and no chip.
+  assert.ok(summary.endsWith('"content":"Plain"}}]}]}]}]}'), summary)
   const spanish = await shown('2026-03-04', 'es-ES')
   for (const word of ['Vencida: 2026-03-03', 'Vence hoy', 'Prioridad máxima', 'Se repite: every week']) assert.ok(spanish.includes(word), spanish)
 })

@@ -47,7 +47,7 @@ function day(parts: RegExpExecArray, at: number): string | null {
 /**
  * A task's text split into its fields and the text left, reading from the end of the line
  * backwards and stopping at the first thing that is neither a field nor a tag, as the Tasks
- * plugin does: a sign followed by words is text. Tags, a block id and the fields with no chip
+ * plugin does: a sign followed by words is text, a day not on the calendar is a field with no value. Tags, a block id and the fields with no chip
  * stay in the text, in their place at its end; the other fields leave it.
  */
 export function readTaskFields(source: string): TaskFields {
@@ -83,8 +83,9 @@ export function readTaskFields(source: string): TaskFields {
       match = recurrence
     } else {
       for (const [value, found, key] of dated) {
-        if (value === null || !found) continue
-        ;(fields as Record<string, string>)[key] = value
+        if (!found) continue
+        // A day not on the calendar is still a field, as in the Tasks plugin: it leaves the text and the read goes on.
+        if (value !== null) (fields as Record<string, string>)[key] = value
         match = found
         break
       }
