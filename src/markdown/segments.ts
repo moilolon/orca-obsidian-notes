@@ -10,7 +10,7 @@ import { fenceAfter, mapOutsideCode, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
-import { hasVaultLinks, inlineRuns, LIST_ITEM, listLine } from './inline'
+import { needsRuns, inlineRuns, LIST_ITEM, listLine } from './inline'
 import { fileLineLinks, replaceNoteLinks } from './links'
 import { headingText } from './plain'
 import { readTaskFields } from './task-fields'
@@ -171,14 +171,14 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         let end = at
         while (end + 1 < gathered.length && LIST_ITEM.test(gathered[end + 1])) end++
         const block = gathered.slice(at, end + 1)
-        if (block.some((item) => hasVaultLinks(item, notePath))) {
+        if (block.some((item) => needsRuns(item, notePath))) {
           flushPlain()
           segments.push({ kind: 'list', items: block.map((item) => listLine(item, notePath)!) })
         } else plain.push(...block.map(proseLine))
         at = end
         continue
       }
-      if (isParagraphLine(line) && hasVaultLinks(line, notePath)) {
+      if (isParagraphLine(line) && needsRuns(line, notePath)) {
         flushPlain()
         segments.push({ kind: 'rich', runs: inlineRuns(line.trim(), notePath) })
         continue

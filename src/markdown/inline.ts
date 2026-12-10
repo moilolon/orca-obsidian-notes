@@ -8,6 +8,7 @@
 import { HTML_TAG } from './html'
 import { markdownFileAddress, markdownNoteAddress } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
+import { refOfAddress, splitRefs } from './refs'
 import type { Inline, ListLine } from './types'
 
 /** Code, a wikilink, a Markdown link or image, bold text, or a web address, in a line of text. */
@@ -30,7 +31,15 @@ function plainInline(text: string): string {
  */
 export function inlineRuns(line: string, notePath: string, bold: boolean = false): Inline[] {
   const runs: Inline[] = []
-  const text = (value: string, code: boolean = false): void => {
+  const text = (value: string, code: boolean = false, start: boolean = false): void => {
+    if (!code) {
+      // `owner/repo#123` in plain text; what a link or code held is never read for one.
+      const parts = splitRefs(value, start)
+      if (parts.some((part) => typeof part !== 'string')) {
+        parts.forEach((part, index) => (typeof part === 'string' ? text(part, false, false) : runs.push({ kind: 'ref', ...part })))
+        return
+      }
+    }
     const shown = code ? value : plainInline(value)
     if (!shown) return
     const last = runs[runs.length - 1]
@@ -39,7 +48,7 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
   }
   let at = 0
   for (const match of line.matchAll(INLINE)) {
-    text(line.slice(at, match.index))
+    text(line.slice(at, match.index), false, at === 0)
     at = (match.index || 0) + match[0].length
     if (match[1] !== undefined) text(match[2].trim(), true)
     else if (match[4] !== undefined) {
@@ -68,17 +77,22 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const address = match[13] || match[14]
       const tail = match[13] ? '' : (/[.,;:!?]+$/.exec(address) || [''])[0]
       const href = tail ? address.slice(0, -tail.length) : address
-      runs.push({ kind: 'link', text: href, href })
+      const ref = refOfAddress(href)
+      runs.push(ref ? { kind: 'ref', ...ref } : { kind: 'link', text: href, href })
       text(tail)
     }
   }
-  text(line.slice(at))
+  text(line.slice(at), false, at === 0)
   return runs
 }
 
-/** Whether a line links to a note or a file, outside code: the links Orca's Markdown cannot open. */
-export function hasVaultLinks(line: string, notePath: string): boolean {
-  return inlineRuns(line, notePath).some((run) => run.kind === 'note' || run.kind === 'file')
+/**
+ * Whether a line has what Orca's Markdown cannot draw, outside code: a link to a note or a file,
+ * which it cannot open, or an issue or pull request, which it would show as a whole address or
+ * as plain text.
+ */
+export function needsRuns(line: string, notePath: string): boolean {
+  return inlineRuns(line, notePath).some((run) => run.kind === 'note' || run.kind === 'file' || run.kind === 'ref')
 }
 
 /** `- item`, `* item`, `1. item`: the indent, the marker and the text. */

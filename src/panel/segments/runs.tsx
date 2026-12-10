@@ -15,6 +15,7 @@ function TextPiece(runs: readonly Inline[]) {
     <Text>
       {runs.map((run) => {
         if (run.kind === 'link') return <Link href={run.href}>{run.text}</Link>
+        if (run.kind === 'ref') return <Link href={run.href}>{run.label}</Link>
         if (run.kind !== 'text') return run.text
         return run.code ? <Code>{run.text}</Code> : run.bold ? <Text weight="semibold">{run.text}</Text> : run.text
       })}
@@ -40,7 +41,7 @@ export function Runs(runs: readonly Inline[]) {
       const text = index === 0 ? run.text.trimStart() : run.text
       return { ...run, text: index === between.length - 1 ? text.trimEnd() : text }
     })
-    const shown = trimmed.filter((run) => run.text)
+    const shown = trimmed.filter((run) => run.kind === 'ref' || run.text)
     if (shown.length) pieces.push(TextPiece(shown))
     between = []
   }

@@ -49,10 +49,12 @@ export type InlineImage = { src: string; alt: string; target?: string }
 /** A badge: a web image on a line of badges. */
 export type BadgeImage = { alt: string; url: string }
 
-/** A piece of a line of text: plain, bold or code text, or a link to the web, a note or a file. */
+/** A piece of a line of text: plain, bold or code text, or a link to the web, an issue or pull request, a note or a file. */
 export type Inline =
   | { kind: 'text'; text: string; bold?: boolean; code?: boolean }
   | { kind: 'link'; text: string; href: string }
+  /** An issue or pull request: `label` its short name (`acme/widgets#12`), `href` where it opens. */
+  | { kind: 'ref'; label: string; href: string }
   /** `target`: what the worker resolves, a wikilink's target or a vault path. */
   | { kind: 'note'; text: string; target: string }
   | { kind: 'file'; text: string; target: string }
