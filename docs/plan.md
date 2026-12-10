@@ -17,12 +17,12 @@ phases here first, and who reads and approves them before any worker is sent, is
    (`CLAUDE.md`, *Structure*).
 2. The plugin reads the vaults the person added. It writes to a note only when the person
    acts on it in the panel, never by itself, and then what the **Contract** of the phase that
-   built that action names, and nothing else of the note. Today: ticking or unticking a task
+   built that action names, and nothing else of the note. As planned: ticking or unticking a task
    changes that task's line (phase 4) and, for a task that recurs, adds the line of its next
    occurrence and renumbers the numbered list it is in (phase 5); and, once spike S5 answers
    yes, completing or reopening a task note changes the lines of its front matter S5 names
    (phase 9; if S5 answers no, that one is struck). A later phase may add an action that
-   writes more, with its contract in this plan.
+   writes more, with its contract in this plan and the owner's yes to it.
    Its other writes are the vault list and what the panel remembers (the persisted atoms of
    `src/panel/state.ts`), in the plugin's own storage, and, in a development folder only, the
    pictures of its own `cache/` folder: an installed copy writes nothing there.
@@ -492,47 +492,65 @@ which a rename would not; it is the price of keeping the note's creation time an
 
 **Scope.** Ticking a task that recurs (🔁) also writes its next occurrence, as Obsidian's Tasks
 plugin does: a new open task on the line above, with the same text and its due, scheduled and
-start days moved by the rule. The rules read are those the Tasks plugin writes most: `every
-day`, `every week`, `every month`, `every year`, each with a number (`every 2 weeks`), `every
-weekday`, `every week on` one or more days of the week, `every month on the` a day of the
-month or `last`, and any of them followed by `when done`. A task whose rule is not one of
-those stays not pressable, and its chip says the rule is not read.
+start days moved by the rule. A rule is read only if a golden line covers it (**Accepted
+when**), and those are: `every day`, `every week`, `every month` and `every year`, each alone
+or with a number (`every 2 weeks`); `every weekday`; `every week on` one, two or three days of
+the week, written with commas or with `and`; `every` a number of `weeks on` one day; `every
+month on the` a day of the month or `last`; `every` a number of `months on the` a day of the
+month; and `when done` after `every week`, `every` a number of `days`, `every month` and
+`every week on` one day. A task whose rule is not one of those stays not pressable, and its
+chip says the rule is not read: so do `on the 2nd Tuesday`, `on the last Friday` (which is not
+`on the last` followed by text), a number of weeks on several days, and `when done` after any
+other rule.
 
 **Out.** The rest of what a rule can say (the nth weekday of a month, several rules, an end).
 A task that recurs and has a field the Tasks plugin clears or acts on when it writes the next
 one (🆔, ⛔, ➕, ❌, 🏁): not pressable. The Tasks plugin's own settings: the next occurrence
 goes above, its default, whatever the vault has set. Writing the two lines again in the Tasks
 plugin's own form (its order of fields and tags, the rule in lower case, `and` between the
-days of a week as a comma): each line keeps the form it had. Unticking a task that recurs removes the `✅` and leaves the occurrence written, and
-ticking it again writes another, as in the Tasks plugin.
+days of a week as a comma): each line keeps the form it had. Unticking a task that recurs removes the `✅` and leaves the occurrence written and the
+numbers of its list as they are, and ticking it again writes another and renumbers again, as
+in the Tasks plugin. A task that recurs inside a callout or a quote (`> - [ ]`): not
+pressable. A numbered list of a shape the golden lines do not hold (**Contract**): not
+pressable.
 
 **Files.** New `src/markdown/recurrence.ts` with its test: pure, a rule and a day give the
 next day, or say the rule is not read. Lines in `src/worker/tick.ts` (phase 4's, so this
 phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/tasks.tsx`,
 `src/panel/i18n.ts` and `src/panel/panel.test.tsx`. Golden lines in a fixture beside
-`tick.ts`'s test. `README.md`, `CLAUDE.md`.
+`tick.ts`'s test. `README.md` (the paragraph that says it writes in a single case) and
+`CLAUDE.md` (the line of `tick.ts`).
 
 **Contract.**
 - Whether a task that recurs can be pressed is one question with one answer: `task-fields.ts`
   for the panel and `tick.ts` for the worker both ask `recurrence.ts`, and the worker refuses
   what the panel would not offer.
-- The base day is the task's due day, else its scheduled, else its start day; with `when
-  done`, or with none of the three, today. The next day is the first the rule gives strictly
-  after the base day: `every week on Monday`, due on a Monday, gives the Monday after. The
-  other days move by the same number of days, so the gaps between them stay; a task with no
-  day gets none.
-- `every month` and `every year`, with or without a number, from a day the next month or year
-  lacks (the 31st, February the 29th) give that month's last day. `every month on the` a day
-  skips the months that lack it: `on the 31st` from January gives March.
+- The base day is the task's due day, else its scheduled, else its start day, even when it
+  is in the future; with `when done`, today. The next day is the first occurrence after the
+  base day of the rule started on the base day: a number counts days, weeks, months or years
+  from the base day's own, so `every 2 weeks on Wednesday` from a Wednesday gives the
+  Wednesday two weeks on, and `every week on Monday` from a Wednesday gives the next Monday.
+  The other days move by the same number of days, so the gaps between them stay. A task with
+  no day gets a line with no day; its rule is still read, so one not read stays not
+  pressable.
+- `every month` and `every year`, with or without a number, from a day the month or year they
+  land on lacks (the 31st, February the 29th) give that month's last day. `every month on
+  the` a day skips the months that lack it: `on the 31st` from January gives March. With a
+  number, `on the` a day that the month landed on lacks is not read: the task is refused.
 - The new line is the old one, from its indentation and list marker on, with `[ ]`, the days
   moved and no `✅`; a block id stays with the ticked line and is not copied.
 - In a numbered list (`1.` or `1)`), the new line keeps the number, and the ticked line and
-  every item of that list after it get one more, as Obsidian leaves them: each following line
-  of the same indentation with a numbered marker, tasks or not, passing over the lines
-  indented deeper, up to the first line that is blank, less indented, or of the same
-  indentation with no numbered marker. Only the number changes on those lines.
+  every item of that list after it get one more, as Obsidian leaves them. The list after the
+  ticked line runs to the first line that is blank or less indented, or to the end of the
+  note. The task is pressable only if every line of that run has the ticked line's own
+  indentation, character for character, and a numbered marker with its delimiter, tasks or
+  not; the numbers go up by one from the ticked line's; and no number gains a digit by the
+  change (`9.` to `10.`). Only the number changes on those lines. Any other shape is refused.
 - All the lines are written in one write, under every condition of phase 4's contract; the
-  panel still sends one line and its raw text, and the worker reads the others itself.
+  panel still sends one line and its raw text, and the worker takes the others from the same
+  read, under the same checks of size and time. A note the write would take past the limit is
+  refused. When the ticked line is the last of a note and has no line end, the new line ends
+  with the note's first line end, or a line feed if it has none.
 - Rule 1 holds: the rules are read by the plugin's own code, with no library.
 
 **Accepted when.**
@@ -544,8 +562,14 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   with `and`; a task with due, scheduled and start days; numbered lists. Done on 2026-12-10
   with Tasks 8.7.0: 41 tasks and five numbered lists (one with an item that is no task, one
   that starts at 5, one nested, one with `1)`). What the Tasks plugin wrote is the expected
-  value of `tick.ts`'s tests, line for line, but where it wrote a line again in its own form
-  (**Out**): there the expected line is the task's own with the days the Tasks plugin gave. `when done` depends on the day of the
+  value of `tick.ts`'s tests, line for line, but for the three tasks it wrote again in its
+  own form (**Out**), whose expected lines are the task's own with the days the Tasks plugin
+  gave: B04 keeps `Tuesday and Friday` (new line due 2026-12-22); E11 keeps `Every Week` (new
+  line due 2026-12-21); and E06 keeps its tag last, its new line `- [ ] E06 Net the brassicas
+  ⏫ 🔁 every week 📅 2026-12-21 #garden` and its ticked line `- [x] E06 Net the brassicas ⏫ 🔁
+  every week 📅 2026-12-14 ✅ 2026-12-10 #garden`, the `✅` where phase 4 puts it. G02 (three
+  days) is read and is a test; G01 and G03 are the rules not read, and what the Tasks plugin
+  wrote for them is no expected value. `when done` depends on the day of the
   tick: its tests fix the day and follow the same source.
 - Tests of `recurrence.ts`: a rule not read answers so; upper and lower case.
 - Tests of the write: the new line is above, with the indentation, the list marker and the
