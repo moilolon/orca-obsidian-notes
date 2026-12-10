@@ -100,8 +100,9 @@ export default function Panel() {
         </Toolbar>
       </Box>
       <Separator />
+      {/* An error stays above the box that scrolls, in sight whatever the view is scrolled to. */}
+      {read(problem) ? <Callout tone="danger" title={text('errorTitle')}>{read(problem)}</Callout> : null}
       <Box key={`body-${read(toTop)}`} grow minHeight={0} scroll="y" gap="sm">
-        {read(problem) ? <Callout tone="danger" title={text('errorTitle')}>{read(problem)}</Callout> : null}
         {current === 'vaults' ? (
           VaultsView()
         ) : (
