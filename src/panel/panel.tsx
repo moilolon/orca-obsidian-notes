@@ -1,15 +1,15 @@
 /**
  * The sidebar panel's shell: the head, the band of views and the open one.
  *
- * The head holds back and forward, the vault and its actions. Each view is a file of
+ * The head holds back and forward, "back to top", the vault and its actions; it stays in place while the views scroll in a box below it. Each view is a file of
  * src/panel/views/, what they do is in src/panel/actions/, and what they know in src/panel/state.ts.
  * Orca strips the types and compiles the JSX on load. Every text comes from src/panel/i18n.ts, in
  * Orca's language.
  *
  * @module
  */
-import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, set, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
-import { searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
+import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
+import { scrollToTop, searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
 import { openInObsidian, walkTrail } from './actions/note'
 import { bindPanel, followDisk, reload, retryNow, start, switchVault } from './actions/vaults'
 import { folderName, guarded, note, problem, steps, stepsAt, text, toTop, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
@@ -81,7 +81,7 @@ export default function Panel() {
         <Toolbar label={text('history')} gap="none">
           <Button variant="ghost" size="xs" tooltip={text('back')} disabled={read(stepsAt) <= 0} onPress={() => guarded(() => walkTrail(-1))}>←</Button>
           <Button variant="ghost" size="xs" tooltip={text('forward')} disabled={read(stepsAt) >= read(steps).length - 1} onPress={() => guarded(() => walkTrail(1))}>→</Button>
-          <Button variant="ghost" size="xs" tooltip={text('toTop')} onPress={() => set(toTop, read(toTop) + 1)}>↑</Button>
+          <Button variant="ghost" size="xs" tooltip={text('toTop')} onPress={scrollToTop}>↑</Button>
         </Toolbar>
         <Box grow minWidth={0}>
           <Stack gap="none">

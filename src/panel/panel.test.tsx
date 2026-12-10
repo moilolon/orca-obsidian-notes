@@ -470,16 +470,52 @@ test('a panel the search command had to open starts on the search view; one open
   await later.unmount()
 })
 
+/** The key of the box the views scroll in: a new one means Orca draws it again, at its top. */
+function bodyKey(view: { tree(): unknown }): string | undefined {
+  const walk = (node: unknown): string | undefined => {
+    if (!node || typeof node === 'string') return undefined
+    const { key, props, children } = node as { key?: string; props?: { scroll?: string }; children?: unknown[] }
+    if (props?.scroll === 'y' && key?.startsWith('body-')) return key
+    for (const child of children || []) {
+      const found = walk(child)
+      if (found) return found
+    }
+    return undefined
+  }
+  return walk(view.tree())
+}
+
+function bodyKeyNumber(view: { tree(): unknown }): number {
+  return Number(bodyKey(view)?.slice('body-'.length))
+}
+
 test('keeps the head in place and takes what is below it back to the top', async () => {
   const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
   // Orca gives a panel no way to scroll: the box below the head is drawn again, at its top.
-  assert.equal(view.find({ testId: 'body-0' })?.props.scroll, 'y')
+  const first = bodyKeyNumber(view)
+  assert.ok(view.find({ type: 'Button', text: '←' }), 'the head is outside the scroll box')
   await view.press({ type: 'Button', text: '↑' })
-  assert.equal(view.find({ testId: 'body-0' }), null)
-  assert.equal(view.find({ testId: 'body-1' })?.props.scroll, 'y')
+  assert.equal(bodyKeyNumber(view), first + 1)
   assert.ok(view.find({ type: 'Heading', text: 'TODO' }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('a followed link and a switched view are drawn from their top', async () => {
+  const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
+  await view.settled()
+  const first = bodyKeyNumber(view)
+  await view.press({ type: 'ListItem', text: /^Release/ })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.equal(bodyKeyNumber(view), first + 1)
+  await view.press({ type: 'Button', text: 'Search' })
+  assert.equal(bodyKeyNumber(view), first + 2)
+  await view.press({ type: 'Button', text: '←' })
+  await view.settled()
+  assert.equal(bodyKeyNumber(view), first + 3)
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
