@@ -560,11 +560,10 @@ test('refuses, writing nothing, a 🔁 the reader does not take as the rule, sev
     writeFileSync(file, text)
     for (const [index, line] of lines.entries()) assert.equal(await refused(tickNote(file, index + 1, line, true, GOLDEN_DAY)), 'task_recurs', line)
     assert.equal(readFileSync(file, 'utf8'), text)
-    // The same lines are as refused when the person unticks nothing: a ticked one with a rule not read can still be unticked.
-    writeFileSync(file, '- [x] A 🔁 every week until 2027-01-01 📅 2026-12-14 ✅ 2026-12-10\n')
-    await tickNote(file, 1, '- [x] A 🔁 every week until 2027-01-01 📅 2026-12-14 ✅ 2026-12-10', false, GOLDEN_DAY).then(
-      () => assert.equal(readFileSync(file, 'utf8'), '- [ ] A 🔁 every week until 2027-01-01 📅 2026-12-14\n'),
-      (error) => assert.equal((error as Error).message, 'task_recurs')
-    )
+    // Unticking is refused the same way: the answer does not depend on the state wanted, and nothing is written.
+    const ticked = '- [x] A 🔁 every week until 2027-01-01 📅 2026-12-14 ✅ 2026-12-10'
+    writeFileSync(file, `${ticked}\n`)
+    assert.equal(await refused(tickNote(file, 1, ticked, false, GOLDEN_DAY)), 'task_recurs')
+    assert.equal(readFileSync(file, 'utf8'), `${ticked}\n`)
   })
 })
