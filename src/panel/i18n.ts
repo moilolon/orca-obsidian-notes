@@ -294,6 +294,7 @@ const ja: Record<MessageKey, string> = {
   searchHint: '入力するとノートの名前と本文を検索します。',
   showInTree: 'ノートツリーで表示',
   forward: '進む',
+  toTop: '先頭へ戻る',
   actions: '操作',
   filterNotes: 'ノートを絞り込む',
   noMatches: '一致するノートはありません。',
@@ -338,6 +339,8 @@ const ja: Record<MessageKey, string> = {
   backlinks: 'バックリンク',
   linkMissing: 'この保管庫にそのノートはありません',
   properties: 'プロパティ',
+  reading: '閲覧',
+  sectionLines: '各見出しの下にセクションの色の線を表示',
   propertiesCount: 'プロパティ（{count}）',
   loadingImage: '画像を読み込み中',
   searchTruncated: '最初の {count} 件だけを表示しています。',
@@ -347,7 +350,19 @@ const ja: Record<MessageKey, string> = {
   notANote: 'そのファイルはこの保管庫のノートではありません',
   noteTooLarge: 'ノートが 1 MiB を超えています',
   noteMissing: 'そのノートはもうありません',
-  pickerUnavailable: 'このシステムではフォルダ選択ダイアログを使えません。パスを貼り付けてください'
+  pickerUnavailable: 'このシステムではフォルダ選択ダイアログを使えません。パスを貼り付けてください',
+  priorityHighest: '🔺 最優先',
+  priorityHigh: '⏫ 優先度：高',
+  priorityMedium: '🔼 優先度：中',
+  priorityLow: '🔽 優先度：低',
+  priorityLowest: '⏬ 優先度：最低',
+  dueOn: '期限 {day}',
+  dueToday: '今日が期限',
+  dueOverdue: '期限切れ：{day}',
+  scheduledOn: '予定 {day}',
+  startsOn: '開始 {day}',
+  doneOn: '完了 {day}',
+  repeats: '繰り返し：{rule}'
 }
 
 const TABLES: Record<string, Record<MessageKey, string>> = { en, es, ko, ja }
