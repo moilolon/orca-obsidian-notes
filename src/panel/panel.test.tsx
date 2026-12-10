@@ -734,3 +734,16 @@ test('a day with a time due today says both, from one text of the language', asy
   assert.ok(view.find({ type: 'Badge', text: 'Vence hoy 09:30' }), view.summary().join(' | '))
   await view.unmount()
 })
+
+test('a note named in the text and in the projects, with or without an alias, is listed once under Links', async () => {
+  const notes: Record<string, string> = {
+    ...NOTES,
+    'Docs/A.md': '---\ntags: [task]\nprojects:\n  - "[[Release|Rel]]"\n  - "[[Release]]"\n---\n# A\n\nSee [[Release]].\n'
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/A.md' } } })
+  await view.settled()
+  const summary = view.summary().join(' | ')
+  assert.ok(summary.includes('List "Links": 1 item(s)'), summary)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
