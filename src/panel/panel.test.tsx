@@ -258,7 +258,6 @@ test('heads the note with its folders, its title once and its tags; other proper
   const notes: Record<string, string> = {
     'Docs/TODO.md': '---\ntags: [todo, "#work"]\nstatus: open\n---\n# My list\n\n## Today\nSomething\n'
   }
-  drawn.length = 0
   const testHost = host([VAULT], notes)
   const view = await mount(panel, { host: testHost, locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
@@ -478,6 +477,7 @@ test('a panel the search command had to open starts on the search view; one open
 
 test('draws the line in each section’s color until the person turns it off', async () => {
   const notes: Record<string, string> = { 'Docs/TODO.md': '# TODO\n\n## Goal\n\nText\n\n### Detail\n\nMore\n' }
+  drawn.length = 0
   const testHost = host([VAULT], notes)
   const view = await mount(panel, { host: testHost, locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
@@ -491,6 +491,17 @@ test('draws the line in each section’s color until the person turns it off', a
   await view.press({ label: 'Vaults' })
   assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
   assert.equal(lines().length, 0)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('with the lines off from the start, a note is read without asking the worker for them', async () => {
+  const notes: Record<string, string> = { 'Docs/TODO.md': '# TODO\n\n## Goal\n\nText\n\n### Detail\n\nMore\n\n## Next\n\nMore\n' }
+  drawn.length = 0
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md', sectionLines: false } } })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
+  assert.equal(view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('assets/sections/')).length, 0)
   assert.deepEqual(drawn, [], 'with the lines off the worker is not asked for them')
   assert.deepEqual(view.errors, [])
   await view.unmount()

@@ -43,7 +43,7 @@ code.
       `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker).
       They import `state.ts` and each other, never a view.
     - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
-      `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page, with the switch for the section lines). A render reads atoms
+      `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
       and calls actions; it never awaits.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
