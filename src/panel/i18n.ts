@@ -434,7 +434,31 @@ const ja: Record<MessageKey, string> = {
   scheduledOn: '予定 {day}',
   startsOn: '開始 {day}',
   doneOn: '完了 {day}',
-  repeats: '繰り返し：{rule}'
+  repeats: '繰り返し：{rule}',
+  repeatsWords: '繰り返し：{parts}',
+  everyDay: '毎日',
+  everyDays: '{count} 日ごと',
+  everyWeek: '毎週',
+  everyWeeks: '{count} 週間ごと',
+  everyMonth: '毎月',
+  everyMonths: '{count} か月ごと',
+  everyYear: '毎年',
+  everyYears: '{count} 年ごと',
+  onWeekdays: '{days}',
+  onMonthDay: '{days}日',
+  onMonthDays: '{days}日',
+  listAnd: '{list}、{last}',
+  dueTodayAt: '今日 {time} が期限',
+  dayMO: '月曜日',
+  dayTU: '火曜日',
+  dayWE: '水曜日',
+  dayTH: '木曜日',
+  dayFR: '金曜日',
+  daySA: '土曜日',
+  daySU: '日曜日',
+  doneToday: '今日完了',
+  notDoneToday: '今日は未完了',
+  openProject: '{name} を開く'
 }
 
 const TABLES: Record<string, Record<MessageKey, string>> = { en, es, ko, ja }
