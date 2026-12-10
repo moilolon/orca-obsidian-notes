@@ -29,7 +29,10 @@ code.
   the folders, and each section's own color, a hue no other section of the note has),
   `plain.ts`, `paths.ts` and `task-fields.ts` (the fields at the end of a task line as Obsidian's
   Tasks plugin reads them, from the end backwards; it never reads the day: `localDay` and
-  `dueState` take it as an argument).
+  `dueState` take it as an argument), `task-note.ts` (a note whose `tags` hold `task`, as TaskNotes
+  keeps it: its properties read into the status, priority, due and scheduled days, recurrence (an
+  RRULE read here, in words), completed days, contexts and projects, which the note's header draws
+  as chips; also pure and clock-free).
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
       as in a browser, the vault and its actions; a band of segments, as Orca's "Names |

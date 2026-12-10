@@ -12,7 +12,7 @@ test('reads the front matter as properties', () => {
     { label: 'tags', value: 'todo, work', values: ['todo', 'work'] },
     { label: 'status', value: 'open', values: ['open'] },
     { label: 'aliases', value: 'One, Two', values: ['One', 'Two'] },
-    { label: 'up', value: 'Home', values: ['Home'] }
+    { label: 'up', value: 'Home', values: ['Home'], notes: ['Index'] }
   ])
   assert.deepEqual(frontMatterProperties('No front matter'), [])
 })
@@ -36,4 +36,13 @@ test('tells a property that links to files from one that names them', () => {
 test('reads the tags of a note from its property, not the #words of its text', () => {
   const text = '---\ntags: [Task, "#work/guess", task]\n---\nDo it #Today, see [[Note#part]] and https://x.y/#n.'
   assert.deepEqual(noteTags(text), ['task', 'work/guess'])
+})
+
+test('carries the notes a property links to beside its value, which stays as it was', () => {
+  const properties = frontMatterProperties('---\nprojects:\n  - "[[Plans/Roof#Felt|The roof]]"\n  - Fence\n  - [[Shed]]\nfile: "[[plan.docx]]"\nplain: [a, b]\n---\n')
+  assert.deepEqual(properties.map((property) => [property.label, property.value, property.notes]), [
+    ['projects', 'The roof, Fence, Shed', ['Plans/Roof', null, 'Shed']],
+    ['file', 'plan.docx', undefined],
+    ['plain', 'a, b', undefined]
+  ])
 })

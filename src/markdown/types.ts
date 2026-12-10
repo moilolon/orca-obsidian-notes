@@ -92,6 +92,8 @@ export type Property = {
   values: string[]
   /** Set when every value links to a file other than a note (`attachments: "[[plan.docx]]"`): the panel draws them as rows that open them. */
   files?: NoteLink[]
+  /** One per value, set when any value is one `[[link]]` to a note: the note it names (no `#part`, no alias), null for a value that is not. */
+  notes?: (string | null)[]
 }
 
 /** A folder on the way to a note: its name and its vault path. */

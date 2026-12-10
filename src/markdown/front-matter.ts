@@ -56,7 +56,15 @@ export function frontMatterProperties(text: string): Property[] {
       const values = property.raw.map(unquoted)
       const files = property.raw.map(propertyFile)
       const all = files.filter((file): file is NoteLink => file !== null)
-      return { label: property.label, value: values.join(', '), values, ...(all.length === files.length ? { files: all } : {}) }
+      // The note each value links to, when it is one `[[link]]` to a note: the value shown stays the alias or the name.
+      const notes = property.raw.map(propertyNote)
+      return {
+        label: property.label,
+        value: values.join(', '),
+        values,
+        ...(all.length === files.length ? { files: all } : {}),
+        ...(notes.some((target) => target !== null) ? { notes } : {})
+      }
     })
 }
 
@@ -66,6 +74,13 @@ function propertyFile(raw: string): NoteLink | null {
   if (!link) return null
   const target = link[1].trim()
   return isAttachmentName(target) ? { label: (link[2] || '').trim() || target.split('/').pop() || target, target } : null
+}
+
+/** The note a property value links to, `[[Note]]` or `[[Note#part|Alias]]`, quoted or not; null for anything else, a file other than a note too. */
+function propertyNote(raw: string): string | null {
+  const link = /^\s*["']?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]["']?\s*$/.exec(raw)
+  const target = link ? link[1].trim() : ''
+  return target && !isAttachmentName(target) ? target : null
 }
 
 /** The note's tags (Obsidian's `tags` or `tag` property, `#` dropped) and its other properties. */

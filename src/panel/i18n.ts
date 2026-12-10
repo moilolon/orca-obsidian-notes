@@ -90,7 +90,28 @@ const en = {
   scheduledOn: 'Scheduled {day}',
   startsOn: 'Starts {day}',
   doneOn: 'Done {day}',
-  repeats: 'Repeats: {rule}'
+  repeats: 'Repeats: {rule}',
+  repeatsWords: 'Repeats {parts}',
+  everyDay: 'every day',
+  everyDays: 'every {count} days',
+  everyWeek: 'every week',
+  everyWeeks: 'every {count} weeks',
+  everyMonth: 'every month',
+  everyMonths: 'every {count} months',
+  everyYear: 'every year',
+  everyYears: 'every {count} years',
+  onWeekdays: 'on {days}',
+  onMonthDays: 'on day {days}',
+  dayMO: 'Monday',
+  dayTU: 'Tuesday',
+  dayWE: 'Wednesday',
+  dayTH: 'Thursday',
+  dayFR: 'Friday',
+  daySA: 'Saturday',
+  daySU: 'Sunday',
+  doneToday: 'Done today',
+  notDoneToday: 'Not done today',
+  openProject: 'Open {name}'
 }
 
 export type MessageKey = keyof typeof en
@@ -178,7 +199,28 @@ const es: Record<MessageKey, string> = {
   scheduledOn: 'Prevista el {day}',
   startsOn: 'Empieza el {day}',
   doneOn: 'Hecha el {day}',
-  repeats: 'Se repite: {rule}'
+  repeats: 'Se repite: {rule}',
+  repeatsWords: 'Se repite {parts}',
+  everyDay: 'cada día',
+  everyDays: 'cada {count} días',
+  everyWeek: 'cada semana',
+  everyWeeks: 'cada {count} semanas',
+  everyMonth: 'cada mes',
+  everyMonths: 'cada {count} meses',
+  everyYear: 'cada año',
+  everyYears: 'cada {count} años',
+  onWeekdays: 'los {days}',
+  onMonthDays: 'el día {days}',
+  dayMO: 'lunes',
+  dayTU: 'martes',
+  dayWE: 'miércoles',
+  dayTH: 'jueves',
+  dayFR: 'viernes',
+  daySA: 'sábados',
+  daySU: 'domingos',
+  doneToday: 'Hecha hoy',
+  notDoneToday: 'No hecha hoy',
+  openProject: 'Abrir {name}'
 }
 
 const ko: Record<MessageKey, string> = {
@@ -264,7 +306,28 @@ const ko: Record<MessageKey, string> = {
   scheduledOn: '예정 {day}',
   startsOn: '시작 {day}',
   doneOn: '완료 {day}',
-  repeats: '반복: {rule}'
+  repeats: '반복: {rule}',
+  repeatsWords: '반복: {parts}',
+  everyDay: '매일',
+  everyDays: '{count}일마다',
+  everyWeek: '매주',
+  everyWeeks: '{count}주마다',
+  everyMonth: '매월',
+  everyMonths: '{count}개월마다',
+  everyYear: '매년',
+  everyYears: '{count}년마다',
+  onWeekdays: '{days}',
+  onMonthDays: '{days}일',
+  dayMO: '월요일',
+  dayTU: '화요일',
+  dayWE: '수요일',
+  dayTH: '목요일',
+  dayFR: '금요일',
+  daySA: '토요일',
+  daySU: '일요일',
+  doneToday: '오늘 완료',
+  notDoneToday: '오늘 미완료',
+  openProject: '{name} 열기'
 }
 
 const TABLES: Record<string, Record<MessageKey, string>> = { en, es, ko }
