@@ -1286,7 +1286,8 @@ const TARGETS = {
   focused: 'ws-a' as string | null,
   kinds: ['claude', 'codex'],
   running: [{ terminalId: 't1', workspaceId: 'ws-b', workspace: 'greenhouse', agent: 'claude' as string | null, title: 'tidy the notes', state: 'waiting' as const }],
-  shellPath: false
+  shellPath: false,
+  oldHost: false
 }
 
 /** Whether the panel draws a text, a button or a callout holding these words. */
@@ -1414,4 +1415,38 @@ test('the send texts exist in every language', async () => {
     assert.ok(view.find({ label: word }), locale)
     await view.unmount()
   }
+})
+
+test('a send picked for a note of one vault never shows for the note of the same path in another', async () => {
+  const other = 'C:\\other'
+  const asked: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT, other], NOTES, undefined, DOCS, { 'agents.targets': (params) => (asked.push(params), TARGETS) }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } }
+  })
+  await view.press({ label: 'Send to an agent' })
+  await view.press({ type: 'Button', text: 'claude in greenhouse' })
+  assert.ok(shows(view, 'Type one line'))
+  await view.press({ label: 'Vaults' })
+  await view.press({ label: 'Use other' })
+  await view.settled()
+  // The same path in the other vault is another note: its header offers the send afresh.
+  await view.selectItem({ label: 'Notes tree' }, 'Docs/TODO.md')
+  assert.ok(view.find({ type: 'Heading', text: 'TODO' }))
+  assert.ok(!shows(view, 'Type one line'), view.summary().join(' | '))
+  assert.ok(!view.find({ type: 'Button', text: 'Send' }))
+  assert.equal(asked.length, 1)
+  await view.press({ label: 'Send to an agent' })
+  assert.equal(asked.length, 2)
+  assert.deepEqual(asked[1], { vault: other, path: 'Docs/TODO.md' })
+  await view.unmount()
+})
+
+test('an Orca that cannot list the agents of a workspace says why no running agent is offered', async () => {
+  const { view } = await sendView({ ...TARGETS, running: [], oldHost: true })
+  await view.press({ label: 'Send to an agent' })
+  assert.ok(shows(view, 'this version of Orca cannot list the agents of each workspace'))
+  assert.ok(view.find({ type: 'Button', text: 'New claude' }))
+  await view.unmount()
 })

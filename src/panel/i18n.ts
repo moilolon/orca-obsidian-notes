@@ -147,7 +147,7 @@ const en = {
   sendWorkspace: 'Workspace',
   sendNewAgent: 'New {agent}',
   sendNoWorkspace: 'Orca has no workspace on this machine to start an agent in.',
-  sendShellPath: 'No running agent is offered: the path of this note has a character a shell acts on. A new agent can still be given the note.',
+  sendShellPath: 'No running agent is offered: the path of this note has a character a shell acts on, a control character or an invisible one. A new agent can still be given the note.',
   sendConfirmNew: 'Start {agent} in {workspace} with this note as its prompt? The text of the note goes to it (only its path, when it is too long for a prompt).',
   sendConfirmRunning: 'Type one line with the path of this note into the terminal of {agent} in {workspace}? The line goes to that terminal, whatever runs in it by then. It is not submitted: you press Enter.',
   sendConfirm: 'Send',
@@ -162,7 +162,10 @@ const en = {
   workspaceUnknown: 'That workspace is not on this machine any more',
   agentRefused: 'Orca did not take the line',
   agentKindInvalid: 'That kind of agent is not valid',
-  agentTextTooLong: 'The path of this note is too long to send'
+  agentTextTooLong: 'The path of this note is too long to send',
+  sendOldHost: 'No running agent is offered: this version of Orca cannot list the agents of each workspace. A new agent can still be started.',
+  agentListUnsupported: 'This version of Orca cannot list the agents of each workspace: nothing was sent to a running agent',
+  agentTargetInvalid: 'That target is not valid'
 }
 
 export type MessageKey = keyof typeof en
@@ -307,9 +310,9 @@ const es: Record<MessageKey, string> = {
   sendWorkspace: 'Espacio de trabajo',
   sendNewAgent: '{agent} nuevo',
   sendNoWorkspace: 'Orca no tiene ningún espacio de trabajo en este equipo donde iniciar un agente.',
-  sendShellPath: 'No se ofrece ningún agente en marcha: la ruta de esta nota tiene un carácter que una shell interpreta. A un agente nuevo se le puede dar la nota igualmente.',
-  sendConfirmNew: '¿Iniciar {agent} en {workspace} con esta nota como su prompt? El texto de la nota va a él (solo su ruta, si es demasiado largo para un prompt).',
-  sendConfirmRunning: '¿Escribir una línea con la ruta de esta nota en el terminal de {agent} en {workspace}? La línea va a ese terminal, sea lo que sea lo que se ejecute en él entonces. No se envía: pulsas Intro.',
+  sendShellPath: 'No se ofrece ningún agente en marcha: la ruta de esta nota tiene un carácter que una shell interpreta, uno de control o uno invisible. A un agente nuevo se le puede dar la nota igualmente.',
+  sendConfirmNew: '¿Iniciar {agent} en {workspace} con esta nota como su prompt? Recibe el texto de la nota (solo su ruta, si es demasiado largo para un prompt).',
+  sendConfirmRunning: '¿Escribir una línea con la ruta de esta nota en el terminal de {agent} en {workspace}? La línea va a ese terminal, sea lo que sea lo que se ejecute en él entonces. Se queda escrita sin ejecutarse: la confirmas tú pulsando Intro.',
   sendConfirm: 'Enviar',
   sendCancel: 'Cancelar',
   sendSending: 'Enviando…',
@@ -322,7 +325,10 @@ const es: Record<MessageKey, string> = {
   workspaceUnknown: 'Ese espacio de trabajo ya no está en este equipo',
   agentRefused: 'Orca no aceptó la línea',
   agentKindInvalid: 'Ese tipo de agente no es válido',
-  agentTextTooLong: 'La ruta de esta nota es demasiado larga para enviarla'
+  agentTextTooLong: 'La ruta de esta nota es demasiado larga para enviarla',
+  sendOldHost: 'No se ofrece ningún agente en marcha: esta versión de Orca no puede listar los agentes de cada espacio de trabajo. Se puede iniciar un agente nuevo.',
+  agentListUnsupported: 'Esta versión de Orca no puede listar los agentes de cada espacio de trabajo: no se envió nada a un agente en marcha',
+  agentTargetInvalid: 'Ese destino no es válido'
 }
 
 const ko: Record<MessageKey, string> = {
@@ -465,7 +471,7 @@ const ko: Record<MessageKey, string> = {
   sendWorkspace: '워크스페이스',
   sendNewAgent: '새 {agent}',
   sendNoWorkspace: '에이전트를 시작할 수 있는 워크스페이스가 이 컴퓨터의 Orca에 없습니다.',
-  sendShellPath: '실행 중인 에이전트는 표시하지 않습니다. 이 노트의 경로에 셸이 해석하는 문자가 있습니다. 새 에이전트에게는 노트를 줄 수 있습니다.',
+  sendShellPath: '실행 중인 에이전트는 표시하지 않습니다. 이 노트의 경로에 셸이 해석하는 문자, 제어 문자 또는 보이지 않는 문자가 있습니다. 새 에이전트에게는 노트를 줄 수 있습니다.',
   sendConfirmNew: '{workspace}에서 {agent}을(를) 시작하고 이 노트를 프롬프트로 전달할까요? 노트의 텍스트가 전달됩니다(프롬프트로 쓰기에 너무 길면 경로만 전달됩니다).',
   sendConfirmRunning: '{workspace}의 {agent} 터미널에 이 노트의 경로를 한 줄로 입력할까요? 그 줄은 그때 그 터미널에서 무엇이 실행되든 그 터미널로 전달됩니다. 제출되지 않으며 Enter는 직접 누릅니다.',
   sendConfirm: '보내기',
@@ -480,7 +486,10 @@ const ko: Record<MessageKey, string> = {
   workspaceUnknown: '그 워크스페이스는 더 이상 이 컴퓨터에 없습니다',
   agentRefused: 'Orca가 그 줄을 받지 않았습니다',
   agentKindInvalid: '올바르지 않은 에이전트 종류입니다',
-  agentTextTooLong: '이 노트의 경로가 너무 길어 보낼 수 없습니다'
+  agentTextTooLong: '이 노트의 경로가 너무 길어 보낼 수 없습니다',
+  sendOldHost: '실행 중인 에이전트는 표시하지 않습니다. 이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없습니다. 새 에이전트는 시작할 수 있습니다.',
+  agentListUnsupported: '이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없어 실행 중인 에이전트에는 아무것도 보내지 않았습니다',
+  agentTargetInvalid: '올바르지 않은 대상입니다'
 }
 
 const ja: Record<MessageKey, string> = {
@@ -623,7 +632,7 @@ const ja: Record<MessageKey, string> = {
   sendWorkspace: 'ワークスペース',
   sendNewAgent: '新しい {agent}',
   sendNoWorkspace: 'エージェントを起動できるワークスペースが、このコンピューターの Orca にありません。',
-  sendShellPath: '実行中のエージェントは表示されません。このノートのパスにシェルが解釈する文字があります。新しいエージェントにはノートを渡せます。',
+  sendShellPath: '実行中のエージェントは表示されません。このノートのパスにシェルが解釈する文字、制御文字、または見えない文字があります。新しいエージェントにはノートを渡せます。',
   sendConfirmNew: '{workspace} で {agent} を起動し、このノートをプロンプトとして渡しますか？ ノートの本文が渡されます（プロンプトには長すぎる場合はパスのみ）。',
   sendConfirmRunning: '{workspace} の {agent} のターミナルに、このノートのパスを 1 行で入力しますか？ その行は、そのとき何が動いていても、そのターミナルに送られます。送信はされず、Enter はあなたが押します。',
   sendConfirm: '送る',
@@ -638,7 +647,10 @@ const ja: Record<MessageKey, string> = {
   workspaceUnknown: 'そのワークスペースはもうこのコンピューターにありません',
   agentRefused: 'Orca はその行を受け付けませんでした',
   agentKindInvalid: 'そのエージェントの種類は無効です',
-  agentTextTooLong: 'このノートのパスが長すぎて送れません'
+  agentTextTooLong: 'このノートのパスが長すぎて送れません',
+  sendOldHost: '実行中のエージェントは表示されません。この版の Orca はワークスペースごとのエージェント一覧を取得できません。新しいエージェントは起動できます。',
+  agentListUnsupported: 'この版の Orca はワークスペースごとのエージェント一覧を取得できないため、実行中のエージェントには何も送りませんでした',
+  agentTargetInvalid: 'その送信先は無効です'
 }
 
 const TABLES: Record<string, Record<MessageKey, string>> = { en, es, ko, ja }
@@ -681,5 +693,7 @@ export const WORKER_ERRORS: Record<string, MessageKey> = {
   workspace_unknown: 'workspaceUnknown',
   agent_refused: 'agentRefused',
   agent_kind_invalid: 'agentKindInvalid',
-  agent_text_too_long: 'agentTextTooLong'
+  agent_text_too_long: 'agentTextTooLong',
+  agent_list_unsupported: 'agentListUnsupported',
+  agent_target_invalid: 'agentTargetInvalid'
 }

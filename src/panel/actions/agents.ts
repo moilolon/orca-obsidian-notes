@@ -7,12 +7,12 @@
  */
 import { plugin, read, set } from 'orca'
 import type { RunningAgent, SendTarget } from '../../protocol'
-import { agentTargets, note, sendDone, sendFor, sendPick, sendWorkspace, sending, text, vault } from '../state'
+import { agentTargets, note, sendDone, sendFor, sendKey, sendPick, sendWorkspace, sending, text, vault } from '../state'
 
 /** Asks the worker what the open note can be sent to, for the note `path`; ignored if the send moved on meanwhile. */
 async function loadTargets(path: string): Promise<void> {
   const found = await plugin.request('agents.targets', { vault: read(vault), path })
-  if (read(sendFor) !== path) return
+  if (read(sendFor) !== sendKey(path)) return
   set(agentTargets, found)
   if (read(sendWorkspace) === null || !found.workspaces.some((w) => w.id === read(sendWorkspace))) set(sendWorkspace, found.focused)
 }
@@ -29,13 +29,13 @@ export function closeSend(): void {
 export async function toggleSend(): Promise<void> {
   const open = read(note)
   if (!open) return
-  if (read(sendFor) === open.path) return closeSend()
+  if (read(sendFor) === sendKey(open.path)) return closeSend()
   closeSend()
-  set(sendFor, open.path)
+  set(sendFor, sendKey(open.path))
   try {
     await loadTargets(open.path)
   } catch (error) {
-    if (read(sendFor) === open.path) closeSend()
+    if (read(sendFor) === sendKey(open.path)) closeSend()
     throw error
   }
 }
@@ -70,7 +70,7 @@ export function runningAgent(terminalId: string): RunningAgent | undefined {
 export async function confirmSend(): Promise<void> {
   const open = read(note)
   const target = read(sendPick)
-  if (!open || !target || read(sending) || read(sendFor) !== open.path) return
+  if (!open || !target || read(sending) || read(sendFor) !== sendKey(open.path)) return
   const agent = target.kind === 'running' ? runningAgent(target.terminalId)?.agent : target.agent
   const where = workspaceName(target.workspaceId)
   set(sending, true)
@@ -82,7 +82,7 @@ export async function confirmSend(): Promise<void> {
   } catch (error) {
     // What was on offer may have changed: nothing stays picked, and the list is read again.
     set(sendPick, null)
-    if (read(sendFor) === open.path) await loadTargets(open.path).catch(() => undefined)
+    if (read(sendFor) === sendKey(open.path)) await loadTargets(open.path).catch(() => undefined)
     throw error
   } finally {
     set(sending, false)

@@ -45,8 +45,10 @@ export type AgentTargets = {
   /** The kinds of agent a new one can be: `claude`, `codex` and those the list shows running. */
   kinds: string[]
   running: RunningAgent[]
-  /** The note's path holds a character a shell acts on, so no running agent is offered. */
+  /** The note's path holds a character a shell acts on, a control character or an invisible one, so no running agent is offered. */
   shellPath: boolean
+  /** This Orca's host API is older than 1.10: `agents.list` cannot be asked per workspace, so no running agent is offered. */
+  oldHost: boolean
 }
 
 /** One target of the list: a new agent of a kind in a workspace, or a running agent's terminal. */

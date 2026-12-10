@@ -13,7 +13,7 @@ import { followLink } from '../actions/note'
 import { showInTree } from '../actions/navigation'
 import type { MessageKey } from '../i18n'
 import { FilesView } from '../segments/files'
-import { agentTargets, folderName, guarded, imageSources, propertiesOpen, sendDone, sendFor, sendPick, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
+import { agentTargets, folderName, guarded, imageSources, propertiesOpen, sendDone, sendFor, sendKey, sendPick, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
 import { TagChip } from '../ui'
 
 /**
@@ -197,7 +197,8 @@ function SendPanel() {
       <Stack gap="xs">
         <Text muted size="xs">{text('sendRunningHead')}</Text>
         {targets.shellPath ? <Text muted size="xs">{text('sendShellPath')}</Text> : null}
-        {!targets.shellPath && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
+        {targets.oldHost ? <Text muted size="xs">{text('sendOldHost')}</Text> : null}
+        {!targets.shellPath && !targets.oldHost && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
         <Row gap="xs" wrap>
           {targets.running.map((agent) => (
             <Button
@@ -304,7 +305,7 @@ export function NoteHeader(open: OpenNote) {
           </Box>
           {task ? TaskChips(task, read(today), open.links) : null}
         </Stack>
-        {read(sendFor) === open.path ? SendPanel() : null}
+        {read(sendFor) === sendKey(open.path) ? SendPanel() : null}
         {others.length && read(propertiesOpen) ? <Separator /> : null}
       {others.length && read(propertiesOpen) ? (
           <Stack gap="sm">

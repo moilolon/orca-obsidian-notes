@@ -117,8 +117,11 @@ code.
       holds it. A running agent is asked again first, and gets one line, `enter: false`, with the
       path and every control character and line end taken out, and no text of the note. The panel
       shows it in the note's header (`views/note-header.tsx`); the four accesses it needs
-      (`workspace:read`, `agent:read`, `agent:launch`, `terminal:send`, `engines.orca` 1.4.248) are
-      in the manifest. Its tests use a stand-in host and never start an agent or type into a terminal.
+      (`workspace:read`, `agent:read`, `agent:launch`, `terminal:send`) are in the manifest, and
+      `engines.orca` is 1.4.248. Before host API 1.10 (`orca.api`), `agents.list` cannot be asked per
+      workspace: no running agent is offered, and a running target is refused. A new agent is
+      offered only the kinds of the list (`claude`, `codex` and those running). A path with a shell
+      character, a control character or a Unicode format one gets no running agent. Its tests use a stand-in host and never start an agent or type into a terminal.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops. An installed copy (its folder named

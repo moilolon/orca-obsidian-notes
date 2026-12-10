@@ -94,7 +94,7 @@ export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' 
  */
 export const toTop = atom(0)
 /**
- * Sending the open note to an agent (not persisted). `sendFor` is the note the send was opened
+ * Sending the open note to an agent (not persisted). `sendFor` is the note (`sendKey`: vault and path) the send was opened
  * for, '' when closed: the panel shows it only while that note is the one open. `agentTargets`
  * is what the worker listed, null while it looks. `sendPick` is the target the person picked and
  * has not confirmed: picking asks the worker nothing, only the confirming press does.
@@ -102,6 +102,10 @@ export const toTop = atom(0)
  * one is not on this machine. `sendDone` words what was sent, once it was.
  */
 export const sendFor = atom('')
+/** What `sendFor` holds for a note: its vault and its path, so a note of another vault with the same path is another note. */
+export function sendKey(path: string): string {
+  return `${read(vault)}\n${path}`
+}
 export const agentTargets = atom<AgentTargets | null>(null)
 export const sendPick = atom<SendTarget | null>(null)
 export const sendWorkspace = atom<string | null>(null)
