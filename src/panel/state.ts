@@ -40,11 +40,12 @@ export const truncated = atom(false)
 /** How many entries the worker lists at most, as it answered with the tree. */
 export const treeLimit = atom(0)
 /**
- * The folder the person last pressed that found no row left and stayed closed, with the filter
- * and the open folders as they were then. The note above the tree says why only while those are
- * unchanged and the folder would still find no row, so nothing has to clear it (not persisted).
+ * The folders that could not open at the person's last press (one folder, or those Expand all left
+ * closed), with the filter and the open folders as they were then. The note above the tree says
+ * why only while those are unchanged and one of the folders still cannot open, so nothing has to
+ * clear it (not persisted).
  */
-export const treeRefused = atom<{ key: string; filter: string; open: string[] } | null>(null)
+export const treeRefused = atom<{ keys: string[]; filter: string; open: string[] } | null>(null)
 export const expanded = atom('expanded', [] as string[], { persist: 'plugin' })
 export const note = atom<OpenNote | null>(null)
 /**

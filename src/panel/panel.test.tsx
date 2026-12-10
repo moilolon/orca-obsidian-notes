@@ -662,13 +662,15 @@ test('expands every folder of a vault past what Orca draws in one Tree, and says
   const view = await mount(panel, { host: host([VAULT], NOTES, undefined, folders), locale: 'en' })
   const count = (items: { children?: unknown[] }[]): number => items.reduce((sum, item) => sum + 1 + count((item.children ?? []) as { children?: unknown[] }[]), 0)
   assert.ok(!view.find({ type: 'Text', text: /Orca draws at most/ }))
+  // Expand all opens A whole and B with the 497 rows left; C finds none and stays closed.
   await view.press({ label: 'Expand all folders' })
   assert.deepEqual(view.warnings, [])
   assert.equal(count(view.find({ label: 'Notes tree' })!.props.items as { children?: unknown[] }[]), 2000)
+  assert.deepEqual(view.persisted.plugin.expanded, ['A', 'B'])
   assert.ok(view.find({ type: 'Text', text: /Orca draws at most 2000 rows/ }), view.summary().join(' | '))
   // C found no row left: pressing it leaves it closed and changes nothing else.
   await view.expand({ label: 'Notes tree' }, 'C')
-  assert.deepEqual(view.persisted.plugin.expanded, ['A', 'B', 'C'])
+  assert.deepEqual(view.persisted.plugin.expanded, ['A', 'B'])
   assert.deepEqual(view.find({ label: 'Notes tree' })!.props.expanded, ['A', 'B'])
   assert.ok(view.find({ type: 'Text', text: /Orca draws at most 2000 rows/ }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
@@ -740,9 +742,9 @@ test('keeps a folder that finds no row closed, changes nothing else, and drops t
   assert.ok(!note(), view.summary().join(' | '))
   assert.deepEqual(view.persisted.plugin.expanded, [])
   await pressOpen(view, 'A')
-  // Expand all: A/B is asked for and gets no row, so rows are hidden and the note is back.
+  // Expand all: A/B finds no row, so it stays closed and the note is back.
   await view.press({ label: 'Expand all folders' })
-  assert.deepEqual(view.persisted.plugin.expanded, ['A', 'A/B'])
+  assert.deepEqual(view.persisted.plugin.expanded, ['A'])
   assert.deepEqual(tree().props.expanded, ['A'])
   assert.ok(note(), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
@@ -863,10 +865,84 @@ test('while filtering, a folder that finds no row stays closed and the saved ope
   assert.ok(view.find({ type: 'Text', text: TREE_NOTE }), view.summary().join(' | '))
   await pressOpen(view, 'C')
   assert.deepEqual(tree().props.expanded, ['A', 'B'])
-  // Folding A gives its rows to B and C.
+  // Folding A gives its rows to B and C; opening A again would take them back, so it is refused.
   await view.collapse({ label: 'Notes tree' }, 'A')
   assert.deepEqual(tree().props.expanded, ['B', 'C'])
+  await pressOpen(view, 'A')
+  assert.deepEqual(tree().props.expanded, ['B', 'C'])
+  assert.ok(view.find({ type: 'Text', text: TREE_NOTE }), view.summary().join(' | '))
   assert.deepEqual(view.persisted.plugin.expanded, ['B'])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
+})
+
+test('refuses a folder above open ones that would close or shorten them, and keeps the open note drawn', async () => {
+  const items = ['A', 'B', 'C'].map((key) => bigFolder(key, 1500))
+  const view = await mount(panel, { host: host([VAULT], { ...NOTES, 'C/note 3.md': '# Three\n' }, undefined, items), locale: 'en' })
+  const tree = () => view.find({ label: 'Notes tree' })!
+  const drawnRows = (key: string) => (tree().props.items as TreeItem[]).find((item) => item.key === key)?.children?.length
+  await pressOpen(view, 'B')
+  await pressOpen(view, 'C')
+  assert.deepEqual(tree().props.expanded, ['B', 'C'])
+  assert.equal(drawnRows('C'), 497)
+  await view.selectItem({ label: 'Notes tree' }, 'C/note 3.md')
+  assert.ok(view.find({ type: 'Heading', text: 'Three' }), view.summary().join(' | '))
+  await view.press({ type: 'Button', text: '←' })
+  // A would take the rows of B and C: refused, twice, and nothing changes.
+  await pressOpen(view, 'A')
+  await pressOpen(view, 'A')
+  assert.deepEqual(view.persisted.plugin.expanded, ['B', 'C'])
+  assert.deepEqual(tree().props.expanded, ['B', 'C'])
+  assert.equal(drawnRows('B'), 1500)
+  assert.equal(drawnRows('C'), 497)
+  assert.equal(tree().props.selected, 'C/note 3.md')
+  assert.ok(view.find({ type: 'Text', text: TREE_NOTE }), view.summary().join(' | '))
+  // Expand all opens nothing that would take their rows either.
+  await view.press({ label: 'Expand all folders' })
+  assert.deepEqual(view.persisted.plugin.expanded, ['B', 'C'])
+  assert.deepEqual(tree().props.expanded, ['B', 'C'])
+  assert.ok(view.find({ type: 'Text', text: TREE_NOTE }), view.summary().join(' | '))
+  // Once C is closed, A still cannot open: it would take B's rows.
+  await view.collapse({ label: 'Notes tree' }, 'C')
+  await pressOpen(view, 'A')
+  assert.deepEqual(tree().props.expanded, ['B'])
+  // Once B is closed too, A opens whole.
+  await view.collapse({ label: 'Notes tree' }, 'B')
+  await pressOpen(view, 'A')
+  assert.deepEqual(view.persisted.plugin.expanded, ['A'])
+  assert.deepEqual(tree().props.expanded, ['A'])
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('opens a folder that fits exactly with no note, and a folder nested in an open one only with rows to spare', async () => {
+  const items = [bigFolder('A', 1500), bigFolder('B', 497), bigFolder('C', 5)]
+  const view = await mount(panel, { host: host([VAULT], NOTES, undefined, items), locale: 'en' })
+  const tree = () => view.find({ label: 'Notes tree' })!
+  await pressOpen(view, 'A')
+  await pressOpen(view, 'B')
+  assert.deepEqual(tree().props.expanded, ['A', 'B'])
+  assert.equal(treeRows(tree().props.items as TreeItem[]), 2000)
+  assert.ok(!view.find({ type: 'Text', text: TREE_NOTE }), view.summary().join(' | '))
+  await pressOpen(view, 'C')
+  assert.deepEqual(view.persisted.plugin.expanded, ['A', 'B'])
+  assert.ok(view.find({ type: 'Text', text: TREE_NOTE }), view.summary().join(' | '))
+  await view.unmount()
+  // P holds P/X and ten notes; Q below it is open with 1,500 rows. P/X would take Q's rows.
+  const nested = [bigFolder('P', 10, [bigFolder('P/X', 600)]), bigFolder('Q', 1500)]
+  const inner = await mount(panel, { host: host([VAULT], NOTES, undefined, nested), locale: 'en' })
+  const innerTree = () => inner.find({ label: 'Notes tree' })!
+  await pressOpen(inner, 'P')
+  await pressOpen(inner, 'Q')
+  await pressOpen(inner, 'P/X')
+  assert.deepEqual(inner.persisted.plugin.expanded, ['P', 'Q'])
+  assert.deepEqual(innerTree().props.expanded, ['P', 'Q'])
+  assert.ok(inner.find({ type: 'Text', text: TREE_NOTE }), inner.summary().join(' | '))
+  // With Q closed, P/X opens with the rows that are free.
+  await inner.collapse({ label: 'Notes tree' }, 'Q')
+  await pressOpen(inner, 'P/X')
+  assert.deepEqual(innerTree().props.expanded, ['P', 'P/X'])
+  assert.deepEqual(inner.warnings, [])
+  await inner.unmount()
 })

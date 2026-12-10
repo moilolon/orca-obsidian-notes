@@ -88,13 +88,43 @@ export function treeToDraw(items: readonly TreeItem[], open: readonly string[]):
   return visibleTree(items, open)
 }
 
+/** Each folder drawn open, with how many rows of its own (its children) it draws. */
+function rowsOfOpen(items: readonly TreeItem[], open: ReadonlySet<string>, into = new Map<string, number>()): Map<string, number> {
+  for (const item of items) {
+    if (!item.children || !open.has(item.key)) continue
+    into.set(item.key, item.children.length)
+    rowsOfOpen(item.children, open, into)
+  }
+  return into
+}
+
 /**
- * Whether the folder `key`, opened beside the `open` ones, gets at least one row. The rows go to
- * the open folders in tree order, so it gets none when the folders before it took them all; it
- * then stays closed, and no other folder is closed to make room.
+ * Whether the folder `key` can open beside the `open` ones: it gets at least one row, and no
+ * folder drawn open now is drawn closed or loses a row for it. The rows go to the open folders in
+ * tree order, so a folder above open ones would take theirs; it then stays closed instead, as one
+ * that finds no row left does. Rows the limit already cut are no reason to refuse.
  */
-export function findsRows(items: readonly TreeItem[], open: readonly string[], key: string): boolean {
-  return treeToDraw(items, [...open, key]).open.includes(key)
+export function canOpen(items: readonly TreeItem[], open: readonly string[], key: string): boolean {
+  const before = treeToDraw(items, open)
+  const after = treeToDraw(items, [...open, key])
+  if (!after.open.includes(key)) return false
+  const now = rowsOfOpen(after.items, new Set(after.open))
+  return [...rowsOfOpen(before.items, new Set(before.open))].every(([folder, rows]) => (now.get(folder) ?? -1) >= rows)
+}
+
+/**
+ * The open folders after Expand all: the `open` ones, all kept, then every other folder in tree
+ * order that `canOpen` beside them. Those that cannot stay closed and are listed as `refused`.
+ */
+export function expandAll(items: readonly TreeItem[], open: readonly string[]): { open: string[]; refused: string[] } {
+  const next = [...open]
+  const refused: string[] = []
+  for (const key of folderKeys(items)) {
+    if (next.includes(key)) continue
+    if (canOpen(items, next, key)) next.push(key)
+    else refused.push(key)
+  }
+  return { open: next, refused }
 }
 
 /** Whether `key` is a row of the drawn items, as a closed folder. */
@@ -121,16 +151,23 @@ export function NotesView() {
   // While filtering, every folder on the way to a match is open, but for the ones the person folded.
   const openNow = filtering ? folderKeys(shown).filter((key) => !read(filterFolded).includes(key)) : read(expanded)
   const drawn = treeToDraw(counted, openNow)
-  // A folder the person pressed found no row left and stayed closed: the note says why while the
-  // filter and the open folders are as they were at that press and the folder, still drawn
-  // closed, would still find none (a change on disk can make room or take the folder away).
+  // Folders the person pressed, or Expand all reached, that could not open: the note says why
+  // while the filter and the open folders are as they were then and one of them, still drawn
+  // closed, still cannot open (a change on disk can make room or take the folder away).
   const refusal = read(treeRefused)
   const refused =
     refusal !== null &&
     refusal.filter === filter &&
     sameKeys(refusal.open, openNow) &&
-    drawnClosed(drawn.items, refusal.key) &&
-    !findsRows(counted, openNow, refusal.key)
+    refusal.keys.some((key) => drawnClosed(drawn.items, key) && !canOpen(counted, openNow, key))
+  // Expand all, and the funnel while filtering: open every folder that can open without taking a
+  // row from one drawn open; the others stay closed and the note says why.
+  const openAll = () => {
+    const all = expandAll(counted, openNow)
+    if (filtering) set(filterFolded, folderKeys(shown).filter((key) => !all.open.includes(key)))
+    else set(expanded, all.open)
+    set(treeRefused, all.refused.length ? { keys: all.refused, filter, open: all.open } : null)
+  }
   return (
     <Stack gap="sm">
       {/* The filter and, beside it, the tree's two actions: unfold and fold every folder. */}
@@ -149,11 +186,11 @@ export function NotesView() {
           />
         </Box>
         {/* Orca's Input takes no icon inside it: the funnel sits after it, as the magnifier after the search box. Dimmed with nothing typed; with a filter, pressing it shows every match again, the folders folded since unfolded. */}
-        <IconButton icon="filter" label={text('filterNotes')} tooltip={text('filterNotes')} variant="ghost" size="xs" disabled={!filtering} onPress={() => set(filterFolded, [])} />
+        <IconButton icon="filter" label={text('filterNotes')} tooltip={text('filterNotes')} variant="ghost" size="xs" disabled={!filtering} onPress={openAll} />
         {folders.length ? (
           <Toolbar label={text('treeActions')} gap="none">
             {/* Filtering, they fold and unfold what the filter shows, and leave the tree's own folding as it was. */}
-            <IconButton icon="expand" label={text('expandAll')} tooltip={text('expandAll')} variant="ghost" size="xs" onPress={() => (filtering ? set(filterFolded, []) : set(expanded, folders))} />
+            <IconButton icon="expand" label={text('expandAll')} tooltip={text('expandAll')} variant="ghost" size="xs" onPress={openAll} />
             <IconButton icon="collapse" label={text('collapseAll')} tooltip={text('collapseAll')} variant="ghost" size="xs" onPress={() => (filtering ? set(filterFolded, folderKeys(shown)) : set(expanded, []))} />
           </Toolbar>
         ) : null}
@@ -169,13 +206,14 @@ export function NotesView() {
           selected={read(lastNote) || undefined}
           expanded={drawn.open}
           maxHeight="none"
-          // Only the person's own press changes the open folders, each key once. A folder that finds
-          // no row left changes nothing: it stays closed, and the press is remembered for the note.
+          // Only the person's own press changes the open folders, each key once. A folder that cannot
+          // open (no row left, or it would take rows from one drawn open) changes nothing: it stays
+          // closed, and the press is remembered for the note.
           onToggle={({ key, expanded: open }) => {
             if (!open) {
               if (filtering) set(filterFolded, [...new Set([...read(filterFolded), key])])
               else set(expanded, read(expanded).filter((k) => k !== key))
-            } else if (!findsRows(counted, openNow, key)) set(treeRefused, { key, filter, open: openNow })
+            } else if (!canOpen(counted, openNow, key)) set(treeRefused, { keys: [key], filter, open: openNow })
             else if (filtering) set(filterFolded, read(filterFolded).filter((k) => k !== key))
             else if (!read(expanded).includes(key)) set(expanded, [...read(expanded), key])
           }}
