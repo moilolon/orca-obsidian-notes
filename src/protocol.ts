@@ -83,8 +83,16 @@ declare module 'orca' {
     'notes.openFile': { input: { vault: string; path: string }; output: { opened: boolean } }
     /** Opens the note in Obsidian through an `obsidian://` URL. */
     'notes.openInObsidian': { input: { vault: string; path: string }; output: { opened: boolean } }
+    /**
+     * Whether the "Search notes" command arrived while no panel heard it (the command had to open
+     * the panel). The panel asks once it has mounted; the answer clears the flag, so a panel
+     * opened later does not jump to the search.
+     */
+    'notes.searchPending': { output: { pending: boolean } }
   }
   interface PluginPanelEvents {
+    /** The "Search notes" command arrived: an open panel shows its search view. */
+    'notes.searchCommand': Record<string, never>
     /** Something in the vault changed on disk; `vault` is spelled as the vault list stores it. */
     'notes.changed': { vault: string }
   }
