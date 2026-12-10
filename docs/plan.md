@@ -620,17 +620,23 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
 **Contract.**
 - `agents.targets` answers the agents and the workspaces of this machine only (`hostId`
   local). A running agent is a target only if its row has a `terminalId` and its state is
-  `waiting` or `done`: one that works or is blocked on a question reads keys, and one in
-  Orca's chat has no terminal. A note whose path holds a character a shell acts on (any of
+  `waiting`, `done` or `working` (the owner's choice on 2026-12-10): one that works is sent
+  the line while it works, and whether it keeps it for the end of its turn is its CLI's
+  doing, seen for none yet. One blocked on a question is no target: it reads keys, and a line
+  sent with Enter could answer the question. One in Orca's chat has no terminal. A note whose path holds a character a shell acts on (any of
   `` ` $ ; & | < > ( ) { } [ ] ! % ^ * ? ~ # ' " \ ``, apart from the separators of the path)
   has no running agent among its targets: it goes to a new agent only.
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
   reads the note itself, through the guard of `vault-list.ts`.
 - A new agent starts in the workspace focused in Orca, of the kind the person picked, with
   the text as its prompt, which Orca submits. No host call lists the agents installed, so the
-  kinds offered are `claude` and those of the agents the list shows running on this machine;
-  the session history would tell more, but reading it needs an access (`history:read`) the
-  plugin does not ask for. The worker accepts only a kind offered at that moment, and the
+  worker looks for them itself: of the kinds the host API's types name, it offers those whose
+  program it finds in a folder of its `PATH` (the file's name only, with the endings of
+  `PATHEXT` on Windows; it runs nothing), and those of the agents the list shows running on
+  this machine. When it does not find `claude` that way its `PATH` is taken as not the
+  person's, and the kinds are `claude` and those running, as before. The session history
+  would tell more, but reading it needs an access (`history:read`) the plugin does not ask
+  for. The worker accepts only a kind offered at that moment, and the
   host's error for a kind not installed is shown as it is. The focused workspace is the one `workspace.readContext` names, used only if
   `workspace.list` holds that id on this machine; if not, the person picks one of this
   machine from the list instead.
@@ -651,7 +657,11 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   characters, opening lines included, goes as those lines and the path only.
 - The worker sends only on `agents.send`, and the panel asks it only from the confirming
   press (rule 3). The confirmation names the agent and its workspace, and for a running agent
-  says that the line is typed into that terminal and sent, whatever runs in it by then.
+  says that the line is typed into that terminal and sent, whatever runs in it by then; for
+  one that works, that it is working and gets the line as it is.
+- In the panel the running agents are rows that say the agent's title, its kind and its
+  workspace; under them a new agent is one selector of kind, one of workspace (the focused one
+  chosen) and one button. The selectors send nothing: the button leads to the confirmation.
 - The path sent is the note's full path on disk, which the agent reads from its own folder.
   When it holds a character of the list above, the panel says why no running agent is
   offered.
@@ -663,11 +673,14 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   sent anyway, while U+200C and U+200D are kept; the fixed words of the line are letters,
   spaces, a comma and a colon; a kind not offered at that moment is refused; a host API below
   1.10, or one that cannot be read, offers no running agent; an agent gone between the list and
-  the send gets nothing; an agent that works or is blocked is no target; a note whose path
+  the send gets nothing; an agent that is blocked is no target and one that works is; the kinds are those found
+  on a `PATH` the test makes, and `claude` with those running when `claude` is not found; a
+  note whose path
   holds a shell character has no running agent among its targets, and the worker refuses one
   sent anyway; the host refusing; a note over the limit goes as its path; a note outside the
   vault; a focused workspace on another host makes the person pick.
-- A test in `panel.test.tsx`: picking an agent sends nothing, the confirming press does.
+- A test in `panel.test.tsx`: picking an agent, a kind or a workspace sends nothing, the
+  confirming press does; the confirmation of an agent that works says so.
 - A test in `panel.test.tsx` shows the confirmation naming the agent and its workspace and,
   for a running agent, saying where the line goes; another shows why no running agent is
   offered for a path with a shell character; the
