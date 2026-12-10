@@ -174,7 +174,7 @@ latest release (its Linux package). The job is `checks`, the status the `main` r
   Orca's window hidden or minimized: with the window visible it fails, or exits 0 having drawn
   Orca's own sidebar in place of the panel. Never bring the window forward or change what the
   owner sees; report the error. Open the PNG and say what it shows; one that is not the panel
-  is never attached. Who takes it is in `docs/plan.md`, section 4.
+  is never attached. While a plan is built, who takes it is in `docs/plan.md`, section 4.
 - **Loading the plugin** (`orca plugin dev load`) runs its code with its access list, so only
   the owner approves it; never pass `--approve` on their behalf. Every worktree holds a copy
   with the same id, and a folder load is keyed `local.notes`, so Orca treats the copies as one
