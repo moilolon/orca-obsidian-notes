@@ -23,5 +23,6 @@ An invented note for the captures of the panel: every field the Tasks plugin wri
 - [x] Dig the footings ✅ 2026-03-01
 - [x] Pour the base 📅 2026-02-20 ✅ 2026-02-27
 - [ ] Oil the hinges 🔁 every 2 weeks ⏫ 📅 2026-03-12 #upkeep
+- [ ] Meet the club 🔁 every month on the 2nd Tuesday 📅 2026-03-10
 - [ ] Hang the tools ➕ 2026-03-01 🆔 tools-1 📅 2026-03-14
 - [ ] Say "📅 2026-03-04" is a date, not a field

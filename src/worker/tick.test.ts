@@ -3,6 +3,7 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { noteSegments } from '../markdown/segments'
 import { MAX_NOTE_BYTES } from './notes'
 import { seams, tickedLine, tickNote } from './tick'
@@ -118,7 +119,7 @@ test('finds the line through the front matter and comments the reader leaves out
 test('refuses, writing nothing, a line that changed, one that is not there and one that is not a task', async () => {
   await inFolder(async (folder) => {
     const file = join(folder, 'Note.md')
-    const text = '# T\n- [ ] One\n- [/] Doing\n- [x] Done ✅ 2026-01-01\n- [ ] Again 🔁 every week\n- plain\n'
+    const text = '# T\n- [ ] One\n- [/] Doing\n- [x] Done ✅ 2026-01-01\n- [ ] Again 🔁 every month on the 2nd Tuesday\n- plain\n'
     writeFileSync(file, text)
     assert.equal(await refused(tickNote(file, 2, '- [ ] Other', true, DAY)), 'task_line_changed')
     assert.equal(await refused(tickNote(file, 3, '- [ ] One', true, DAY)), 'task_line_changed')
@@ -128,7 +129,7 @@ test('refuses, writing nothing, a line that changed, one that is not there and o
     assert.equal(await refused(tickNote(file, 6, '- plain', true, DAY)), 'task_not_a_task')
     assert.equal(await refused(tickNote(file, 1, '# T', true, DAY)), 'task_not_a_task')
     assert.equal(await refused(tickNote(file, 3, '- [/] Doing', true, DAY)), 'task_other_mark')
-    assert.equal(await refused(tickNote(file, 5, '- [ ] Again 🔁 every week', true, DAY)), 'task_recurs')
+    assert.equal(await refused(tickNote(file, 5, '- [ ] Again 🔁 every month on the 2nd Tuesday', true, DAY)), 'task_recurs')
     assert.equal(await refused(tickNote(file, 2, '- [ ] One', false, DAY)), 'task_already')
     assert.equal(await refused(tickNote(file, 4, '- [x] Done ✅ 2026-01-01', true, DAY)), 'task_already')
     assert.equal(readFileSync(file, 'utf8'), text)
@@ -303,5 +304,266 @@ test('notes.tick writes through the guard, at the real path of a link, and refus
     } finally {
       await worker.deactivate()
     }
+  })
+})
+
+// Phase 5: a task that recurs. The golden lines are what Obsidian's Tasks plugin (8.7.0) wrote to an
+// invented note on 2026-12-10, ticking each task top to bottom. Its numbered lists are not built: a
+// numbered line is no task for the reader, so the worker refuses it.
+
+const GOLDEN_DAY = '2026-12-10'
+const GOLDEN_BEFORE = readFileSync(fileURLToPath(new URL('./fixtures/golden-before.md', import.meta.url)), 'utf8').split('\n')
+const GOLDEN_TICKED = readFileSync(fileURLToPath(new URL('./fixtures/golden-ticked.md', import.meta.url)), 'utf8').split('\n')
+
+/** The three tasks the Tasks plugin wrote again in its own form: each line keeps its own, with the plugin's days. */
+const OWN_FORM: Record<string, string[]> = {
+  B04: ['- [ ] B04 Pick the peas 🔁 every week on Tuesday and Friday 📅 2026-12-22', '- [x] B04 Pick the peas 🔁 every week on Tuesday and Friday 📅 2026-12-18 ✅ 2026-12-10'],
+  E06: ['- [ ] E06 Net the brassicas ⏫ 🔁 every week 📅 2026-12-21 #garden', '- [x] E06 Net the brassicas ⏫ 🔁 every week 📅 2026-12-14 ✅ 2026-12-10 #garden'],
+  E11: ['- [ ] E11 Clean the stove 🔁 Every Week 📅 2026-12-21', '- [x] E11 Clean the stove 🔁 Every Week 📅 2026-12-14 ✅ 2026-12-10']
+}
+/** The rules not read: what the Tasks plugin wrote for them is no expected value. */
+const NOT_READ = ['G01', 'G03']
+
+/** The line (from 1) and text of a golden task by its id, and the note with `lines` in its place. */
+function golden(id: string): { line: number; raw: string; instead: (lines: string[]) => string } {
+  const index = GOLDEN_BEFORE.findIndex((text) => text.includes(` ${id} `))
+  return { line: index + 1, raw: GOLDEN_BEFORE[index], instead: (lines) => [...GOLDEN_BEFORE.slice(0, index), ...lines, ...GOLDEN_BEFORE.slice(index + 1)].join('\n') }
+}
+
+test('golden lines: ticking each task of the note writes what the Tasks plugin wrote, line for line', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Recurring.md')
+    let asserted = 0
+    let refusedNotRead = 0
+    for (const text of GOLDEN_BEFORE) {
+      const id = /^[ \t]*[-*+] \[ \] ([A-G]\d\d) /.exec(text)?.[1]
+      if (!id || id === 'F01') continue
+      const task = golden(id)
+      writeFileSync(file, GOLDEN_BEFORE.join('\n'))
+      if (NOT_READ.includes(id)) {
+        assert.equal(await refused(tickNote(file, task.line, task.raw, true, GOLDEN_DAY)), 'task_recurs', id)
+        assert.equal(readFileSync(file, 'utf8'), GOLDEN_BEFORE.join('\n'), id)
+        refusedNotRead++
+        continue
+      }
+      // The new line is above, open; the ticked line stays where it was.
+      const expected = OWN_FORM[id] ?? GOLDEN_TICKED.filter((other) => other.includes(` ${id} `))
+      assert.equal(expected.length, 2, id)
+      await tickNote(file, task.line, task.raw, true, GOLDEN_DAY)
+      assert.equal(readFileSync(file, 'utf8'), task.instead(expected), id)
+      asserted++
+    }
+    // 41 tasks of the note, but F01 (its own test), G01 and G03 (rules not read) and the numbered E10
+    // (no task for the reader, so the worker refuses it): the rest are expected values.
+    assert.equal(asserted, 37)
+    assert.equal(refusedNotRead, 2)
+    const numbered = golden('E10')
+    writeFileSync(file, GOLDEN_BEFORE.join('\n'))
+    assert.equal(await refused(tickNote(file, numbered.line, numbered.raw, true, GOLDEN_DAY)), 'task_not_a_task')
+    assert.equal(readFileSync(file, 'utf8'), GOLDEN_BEFORE.join('\n'))
+  })
+})
+
+test('golden lines: ticked, unticked and ticked again writes a second occurrence, as the Tasks plugin did (F01)', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Recurring.md')
+    writeFileSync(file, GOLDEN_BEFORE.join('\n'))
+    const task = golden('F01')
+    const expected = GOLDEN_TICKED.filter((other) => other.includes(' F01 '))
+    assert.equal(expected.length, 3)
+    await tickNote(file, task.line, task.raw, true, GOLDEN_DAY)
+    // Unticking removes the ✅ and leaves the occurrence written.
+    await tickNote(file, task.line + 1, expected[2], false, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), task.instead([expected[0], task.raw]))
+    await tickNote(file, task.line + 1, task.raw, true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), task.instead(expected))
+  })
+})
+
+test('a rule that waits for the tick follows the day of the tick, as the golden lines of its source do', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const text = '- [ ] D01 🔁 every week when done 📅 2026-12-01\n- [ ] D02 🔁 every 2 days when done 📅 2026-12-01\n- [ ] D04 🔁 every week on Saturday when done 📅 2026-12-01\n'
+    const cases: [string, string, string, string][] = [
+      // The day of the tick, the line, then its next due day.
+      ['2027-03-03', '- [ ] D01 🔁 every week when done 📅 2026-12-01', '- [ ] D01 🔁 every week when done 📅 2027-03-10', '- [x] D01 🔁 every week when done 📅 2026-12-01 ✅ 2027-03-03'],
+      ['2027-03-03', '- [ ] D02 🔁 every 2 days when done 📅 2026-12-01', '- [ ] D02 🔁 every 2 days when done 📅 2027-03-05', '- [x] D02 🔁 every 2 days when done 📅 2026-12-01 ✅ 2027-03-03'],
+      ['2027-03-03', '- [ ] D04 🔁 every week on Saturday when done 📅 2026-12-01', '- [ ] D04 🔁 every week on Saturday when done 📅 2027-03-06', '- [x] D04 🔁 every week on Saturday when done 📅 2026-12-01 ✅ 2027-03-03']
+    ]
+    for (const [day, line, next, ticked] of cases) {
+      writeFileSync(file, text)
+      await tickNote(file, text.split('\n').indexOf(line) + 1, line, true, day)
+      assert.equal(readFileSync(file, 'utf8'), text.replace(`${line}\n`, `${next}\n${ticked}\n`), line)
+    }
+  })
+})
+
+test('the new line has the indentation, the list marker and the line end of the old one, and no block id', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const task = '    * [ ] Wash 🔁 every week 📅 2026-12-14 ^trays'
+    for (const eol of ['\n', '\r\n']) {
+      for (const bom of ['', '﻿']) {
+        writeFileSync(file, `${bom}# T${eol}- [ ] Before${eol}${task}${eol}After  ${eol}`)
+        await tickNote(file, 3, task, true, GOLDEN_DAY)
+        assert.equal(readFileSync(file, 'utf8'), `${bom}# T${eol}- [ ] Before${eol}    * [ ] Wash 🔁 every week 📅 2026-12-21${eol}    * [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10 ^trays${eol}After  ${eol}`, JSON.stringify([eol, bom]))
+      }
+    }
+    // Spaces that end the line stay on both lines.
+    writeFileSync(file, '- [ ] Wash 🔁 every day 📅 2026-12-14  \nNext')
+    await tickNote(file, 1, '- [ ] Wash 🔁 every day 📅 2026-12-14  ', true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '- [ ] Wash 🔁 every day 📅 2026-12-15  \n- [x] Wash 🔁 every day 📅 2026-12-14 ✅ 2026-12-10  \nNext')
+    // An open task that already had a ✅ day does not copy it.
+    writeFileSync(file, '- [ ] Wash 🔁 every day 📅 2026-12-14 ✅ 2026-01-01\n')
+    await tickNote(file, 1, '- [ ] Wash 🔁 every day 📅 2026-12-14 ✅ 2026-01-01', true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '- [ ] Wash 🔁 every day 📅 2026-12-15\n- [x] Wash 🔁 every day 📅 2026-12-14 ✅ 2026-01-01\n')
+  })
+})
+
+test('a ticked last line with no line end gets the first line end of the note, or a line feed', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const task = '- [ ] Wash 🔁 every week 📅 2026-12-14'
+    writeFileSync(file, `# T\r\n\r\n${task}`)
+    await tickNote(file, 3, task, true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '# T\r\n\r\n- [ ] Wash 🔁 every week 📅 2026-12-21\r\n- [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10')
+    writeFileSync(file, task)
+    await tickNote(file, 1, task, true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '- [ ] Wash 🔁 every week 📅 2026-12-21\n- [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10')
+    // A line feed first, a carriage return last: the first line end counts.
+    writeFileSync(file, `# T\n${task}`)
+    await tickNote(file, 2, task, true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '# T\n- [ ] Wash 🔁 every week 📅 2026-12-21\n- [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10')
+  })
+})
+
+test('refuses, writing nothing, a rule not read, the fields the Tasks plugin acts on, a quote and a numbered line', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const lines = [
+      '- [ ] A 🔁 every month on the 2nd Tuesday 📅 2026-12-14',
+      '- [ ] B 🔁 every month on the last Friday 📅 2026-12-14',
+      '- [ ] C 🔁 every week on Monday, Wednesday and Friday 📅 2026-12-14',
+      '- [ ] D 🔁 every 2 weeks on Monday and Friday 📅 2026-12-14',
+      '- [ ] E 🔁 every day when done 📅 2026-12-14',
+      '- [ ] F 🔁 every month when done 📅 2026-12-14',
+      '- [ ] G 🔁 every 2 months on the last 📅 2026-12-14',
+      '- [ ] H 🔁 every month on the 15st 📅 2026-12-14',
+      '- [ ] J 🔁 every week 🆔 abc 📅 2026-12-14',
+      '- [ ] K 🔁 every week ⛔ abc 📅 2026-12-14',
+      '- [ ] L 🔁 every week ➕ 2026-12-01',
+      '- [ ] M 🔁 every week ❌ 2026-12-01',
+      '- [ ] N 🔁 every week 🏁 delete',
+      // A number counts months and years from the base day: one that lands on a day that is not there is refused.
+      '- [ ] O 🔁 every 2 months 📅 2026-12-31',
+      '- [ ] P 🔁 every 2 years 📅 2028-02-29',
+      '- [ ] Q 🔁 every 2 months on the 31st 📅 2026-12-31',
+      '- [ ] R 🔁 every month on the last when done',
+      '- [ ] S 🔁 every 1 week 📅 2026-12-14'
+    ]
+    const text = `${lines.join('\n')}\n> - [ ] T 🔁 every week 📅 2026-12-14\n1. [ ] U 🔁 every week 📅 2026-12-14\n`
+    writeFileSync(file, text)
+    for (const [index, line] of lines.entries()) assert.equal(await refused(tickNote(file, index + 1, line, true, GOLDEN_DAY)), 'task_recurs', line)
+    assert.equal(await refused(tickNote(file, lines.length + 1, '> - [ ] T 🔁 every week 📅 2026-12-14', true, GOLDEN_DAY)), 'task_not_a_task')
+    assert.equal(await refused(tickNote(file, lines.length + 2, '1. [ ] U 🔁 every week 📅 2026-12-14', true, GOLDEN_DAY)), 'task_not_a_task')
+    assert.equal(readFileSync(file, 'utf8'), text)
+  })
+})
+
+test('a ticked task that recurs is one write: a failed write puts every byte back, and a note too large is refused', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const task = '- [ ] Wash 🔁 every week 📅 2026-12-14'
+    const before = Buffer.from(`# T\r\n${task}\r\nAfter\r\n`)
+    writeFileSync(file, before)
+    const real = seams.write
+    let writes = 0
+    seams.write = async (handle, bytes, position) => {
+      writes++
+      await real(handle, bytes.subarray(0, Math.floor(bytes.length / 2)), position)
+      await handle.truncate(position + 3)
+      throw new Error('disk full')
+    }
+    try {
+      assert.equal(await refused(tickNote(file, 2, task, true, GOLDEN_DAY)), 'note_write_failed')
+    } finally {
+      seams.write = real
+    }
+    assert.equal(writes, 1)
+    assert.deepEqual(bytesOf(file), before)
+    // A change under the worker between the two looks writes nothing.
+    const other = Buffer.from(`# T\r\n${task}\r\nAfter\r\nand a line another program added\r\n`)
+    seams.afterRead = () => writeFileSync(file, other)
+    assert.equal(await refused(tickNote(file, 2, task, true, GOLDEN_DAY)), 'note_changed')
+    assert.deepEqual(bytesOf(file), other)
+    seams.afterRead = undefined
+    // The new line takes the note past the limit: refused, as phase 4 refuses a tick that does.
+    const fill = (size: number): Buffer => {
+      const bytes = Buffer.alloc(size, 0x61)
+      bytes.write(`${task}\n`)
+      bytes[size - 1] = 0x0a
+      return bytes
+    }
+    const big = fill(MAX_NOTE_BYTES - 40)
+    writeFileSync(file, big)
+    assert.equal(await refused(tickNote(file, 1, task, true, GOLDEN_DAY)), 'note_too_large')
+    assert.deepEqual(bytesOf(file), big)
+    const room = fill(MAX_NOTE_BYTES - 120)
+    writeFileSync(file, room)
+    await tickNote(file, 1, task, true, GOLDEN_DAY)
+    assert.ok(bytesOf(file).length <= MAX_NOTE_BYTES)
+    assert.ok(bytesOf(file).toString('utf8').startsWith('- [ ] Wash 🔁 every week 📅 2026-12-21\n- [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10\n'))
+  })
+})
+
+test('two ticks of tasks that recur, one after another, both land and each reads the file the other wrote', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const one = '- [ ] One 🔁 every day 📅 2026-12-14'
+    const two = '- [ ] Two 🔁 every week 📅 2026-12-14'
+    writeFileSync(file, `${one}\n${two}\n`)
+    seams.afterRead = () => new Promise((done) => setTimeout(done, 30))
+    // The second was asked for line 2 of a note that the first makes longer: it is refused, not misplaced.
+    const results = await Promise.allSettled([tickNote(file, 1, one, true, GOLDEN_DAY), tickNote(file, 2, two, true, GOLDEN_DAY)])
+    assert.deepEqual(results.map((result) => result.status), ['fulfilled', 'rejected'])
+    assert.equal(readFileSync(file, 'utf8'), `- [ ] One 🔁 every day 📅 2026-12-15\n- [x] One 🔁 every day 📅 2026-12-14 ✅ ${GOLDEN_DAY}\n${two}\n`)
+    seams.afterRead = undefined
+    await tickNote(file, 3, two, true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), `- [ ] One 🔁 every day 📅 2026-12-15\n- [x] One 🔁 every day 📅 2026-12-14 ✅ ${GOLDEN_DAY}\n- [ ] Two 🔁 every week 📅 2026-12-21\n- [x] Two 🔁 every week 📅 2026-12-14 ✅ ${GOLDEN_DAY}\n`)
+  })
+})
+
+test('refuses, writing nothing, a 🔁 the reader does not take as the rule, several rules, a day twice and a day off the calendar', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const lines = [
+      // A 🔁 left in the text: ticked as a plain task, the series would end without a word.
+      '- [ ] A 🔁 every week until 2027-01-01 📅 2026-12-14',
+      '- [ ] B 🔁 every week until 2027-01-01',
+      '- [ ] C 🔁 every 1.5 weeks 📅 2026-12-14',
+      '- [ ] D 🔁 every -1 weeks 📅 2026-12-14',
+      '- [ ] E 🔁 every week; when done 📅 2026-12-14',
+      '- [ ] F 🔁 every week 📅 2026-12-14 [[Other]]',
+      '- [ ] G 🔁 every week 📅 2026-12-14 %%c%%',
+      '- [ ] H 🔁 every week %%c%% 📅 2026-12-14',
+      // Several rules, a day twice.
+      '- [ ] I 🔁 every week 🔁 every day 📅 2026-12-14',
+      '- [ ] J 🔁 every week 📅 2026-12-01 📅 2026-12-14',
+      '- [ ] K 🔁 every week ⏳ 2026-12-01 ⏳ 2026-12-14 📅 2026-12-14',
+      // A day that is not real, or out of range: not copied.
+      '- [ ] L 🔁 every week 📅 2026-02-30',
+      '- [ ] M 🔁 every year 📅 0099-01-01',
+      '- [ ] N 🔁 every year 📅 0999-01-01',
+      '- [ ] O 🔁 every day 📅 9999-12-31'
+    ]
+    const text = `${lines.join('\n')}\n`
+    writeFileSync(file, text)
+    for (const [index, line] of lines.entries()) assert.equal(await refused(tickNote(file, index + 1, line, true, GOLDEN_DAY)), 'task_recurs', line)
+    assert.equal(readFileSync(file, 'utf8'), text)
+    // Unticking is refused the same way: the answer does not depend on the state wanted, and nothing is written.
+    const ticked = '- [x] A 🔁 every week until 2027-01-01 📅 2026-12-14 ✅ 2026-12-10'
+    writeFileSync(file, `${ticked}\n`)
+    assert.equal(await refused(tickNote(file, 1, ticked, false, GOLDEN_DAY)), 'task_recurs')
+    assert.equal(readFileSync(file, 'utf8'), `${ticked}\n`)
   })
 })

@@ -1157,7 +1157,7 @@ test('stays within a few passes over the vault on each render after Expand all r
   await view.unmount()
 })
 
-const TASKS_NOTE = '# Chores\n\n- [ ] Buy milk\n- [x] Sent the form ✅ 2026-03-01\n- [ ] Water the beds 🔁 every week\n- [/] Paint the door\n- [-] Drop the plan\n\n<div align="center">\n\n- [ ] Inside a block\n\n</div>\n'
+const TASKS_NOTE = '# Chores\n\n- [ ] Buy milk\n- [x] Sent the form ✅ 2026-03-01\n- [ ] Water the beds 🔁 every month on the 2nd Tuesday\n- [/] Paint the door\n- [-] Drop the plan\n\n<div align="center">\n\n- [ ] Inside a block\n\n</div>\n'
 
 test('pressing the box of a task asks the worker to tick it with the raw line, and shows the note it wrote', async () => {
   const notes: Record<string, string> = { 'Docs/Chores.md': TASKS_NOTE }
@@ -1219,6 +1219,67 @@ test('a task with a recurrence the panel shows has no pressable box, even when a
   // Only the plain task has a button.
   assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 1)
   assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 1)
+  await view.unmount()
+})
+
+test('a task that recurs can be pressed when its rule is read, and not when it is not or it has a field the Tasks plugin acts on', async () => {
+  const notes: Record<string, string> = {
+    'Docs/Chores.md': [
+      '# Chores',
+      '',
+      '- [ ] Read 🔁 every 2 weeks on Wednesday 📅 2026-12-16',
+      '- [ ] Skip 🔁 every month on the 2nd Tuesday 📅 2026-12-08',
+      '- [ ] Id 🔁 every week 🆔 abc 📅 2026-12-14',
+      '- [ ] Land 🔁 every 2 months 📅 2026-12-31',
+      '- [ ] Plain',
+      ''
+    ].join('\n')
+  }
+  const ticks: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.tick': (params) => {
+        ticks.push(params)
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  // The one with a rule that is read and the plain one have a button; the other three keep their box as text.
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 2, view.summary().join(' | '))
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 3)
+  // The chip of a rule that is not read says so; the others show it as it is.
+  assert.equal(view.findAll({ text: /rule not read/ }).length, 2, view.summary().join(' | '))
+  assert.ok(view.find({ text: 'Repeats: every 2 weeks on Wednesday' }))
+  await view.press(view.findAll({ type: 'Button', text: '⬜' })[0])
+  assert.deepEqual(ticks, [{ vault: VAULT, path: 'Docs/Chores.md', line: 3, raw: '- [ ] Read 🔁 every 2 weeks on Wednesday 📅 2026-12-16', done: true }])
+  await view.unmount()
+})
+
+test('a task with a 🔁 the reader does not take as its rule, several rules, a day twice or a day off the calendar has no pressable box', async () => {
+  const notes: Record<string, string> = {
+    'Docs/Chores.md': [
+      '# Chores',
+      '',
+      '- [ ] Until 🔁 every week until 2027-01-01 📅 2026-12-14',
+      '- [ ] Half 🔁 every 1.5 weeks 📅 2026-12-14',
+      '- [ ] Negative 🔁 every -1 weeks 📅 2026-12-14',
+      '- [ ] Link 🔁 every week 📅 2026-12-14 [[Release]]',
+      '- [ ] Hidden 🔁 every week %%c%% 📅 2026-12-14',
+      '- [ ] Twice 🔁 every week 🔁 every day 📅 2026-12-14',
+      '- [ ] Days 🔁 every week 📅 2026-12-01 📅 2026-12-14',
+      '- [ ] Off 🔁 every week 📅 2026-02-30',
+      '- [ ] Fine 🔁 every week 📅 2026-12-14',
+      ''
+    ].join('\n')
+  }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } } })
+  // Only the last has a button.
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 1, view.summary().join(' | '))
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 8)
+  // The chip of each of the first five says its rule is not read, where a task is shown with the rule or without one.
+  assert.ok(view.findAll({ text: /rule not read/ }).length >= 5, view.summary().join(' | '))
   await view.unmount()
 })
 
