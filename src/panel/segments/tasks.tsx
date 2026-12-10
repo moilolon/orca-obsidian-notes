@@ -1,33 +1,77 @@
 /**
- * A segment of tasks, each with its box.
+ * A segment of tasks, each with its box and its fields as chips.
  *
  * @module
  */
-import { Box, Markdown, Stack, Text } from 'orca'
-import type { Segment, TaskStatus } from '../../markdown/types'
+import { Badge, Box, Markdown, Row, Stack, Text } from 'orca'
+import { dueState } from '../../markdown/task-fields'
+import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
+import { text } from '../state'
 import { TASK_BOX_WIDTH } from './layout'
 
 /** The box each task status shows. */
 const TASK_BOXES: Record<TaskStatus, string> = { todo: '⬜', done: '✅', cancelled: '❌', doing: '🔄' }
 
+type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
+
+/** A priority's words, and its tone: Orca's four tones cannot tell five levels apart, so the chip names it. */
+const PRIORITIES: Record<TaskPriority, { label: 'priorityHighest' | 'priorityHigh' | 'priorityMedium' | 'priorityLow' | 'priorityLowest'; tone: Tone }> = {
+  highest: { label: 'priorityHighest', tone: 'danger' },
+  high: { label: 'priorityHigh', tone: 'warning' },
+  medium: { label: 'priorityMedium', tone: 'accent' },
+  low: { label: 'priorityLow', tone: 'neutral' },
+  lowest: { label: 'priorityLowest', tone: 'neutral' }
+}
+
+/** The chips of a task's fields, in the order the Tasks plugin writes them; `today` marks the due one. */
+function chips(task: Task, today: string): { label: string; tone: Tone }[] {
+  const out: { label: string; tone: Tone }[] = []
+  if (task.priority) out.push({ label: text(PRIORITIES[task.priority].label), tone: PRIORITIES[task.priority].tone })
+  if (task.recurrence) out.push({ label: text('repeats', { rule: task.recurrence }), tone: 'neutral' })
+  if (task.start) out.push({ label: text('startsOn', { day: task.start }), tone: 'neutral' })
+  if (task.scheduled) out.push({ label: text('scheduledOn', { day: task.scheduled }), tone: 'neutral' })
+  if (task.due) {
+    const state = dueState(task, today)
+    if (state === 'overdue') out.push({ label: text('dueOverdue', { day: task.due }), tone: 'danger' })
+    else if (state === 'today') out.push({ label: text('dueToday'), tone: 'warning' })
+    else out.push({ label: text('dueOn', { day: task.due }), tone: 'neutral' })
+  }
+  // A done task's box is already a ✅: the chip gives the day, once.
+  if (task.done) out.push({ label: text('doneOn', { day: task.done }), tone: 'success' })
+  return out
+}
+
 /**
  * Tasks a line each: the box in a column as wide as a list bullet's, the text beside it, nested
- * tasks one column further in. Done and cancelled tasks are struck through, as Obsidian shows them.
+ * tasks one column further in, and the fields under the text as chips. Done and cancelled tasks
+ * are struck through, as Obsidian shows them. `today` is the panel's local day.
  */
-export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>) {
+export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: string) {
   return (
     <Stack gap="xs">
-      {segment.items.map((task) => (
-        <Box direction="row" align="start">
-          {task.level ? <Box width={task.level * TASK_BOX_WIDTH} shrink={false} /> : null}
-          <Box width={TASK_BOX_WIDTH} shrink={false} align="center">
-            <Text>{TASK_BOXES[task.status]}</Text>
+      {segment.items.map((task) => {
+        const fields = chips(task, today)
+        return (
+          <Box direction="row" align="start">
+            {task.level ? <Box width={task.level * TASK_BOX_WIDTH} shrink={false} /> : null}
+            <Box width={TASK_BOX_WIDTH} shrink={false} align="center">
+              <Text>{TASK_BOXES[task.status]}</Text>
+            </Box>
+            <Box grow>
+              <Stack gap="xs">
+                {task.text ? <Markdown content={task.status === 'done' || task.status === 'cancelled' ? `~~${task.text}~~` : task.text} /> : null}
+                {fields.length ? (
+                  <Row gap="xs" wrap>
+                    {fields.map((field) => (
+                      <Badge tone={field.tone}>{field.label}</Badge>
+                    ))}
+                  </Row>
+                ) : null}
+              </Stack>
+            </Box>
           </Box>
-          <Box grow>
-            <Markdown content={task.status === 'done' || task.status === 'cancelled' ? `~~${task.text}~~` : task.text} />
-          </Box>
-        </Box>
-      ))}
+        )
+      })}
     </Stack>
   )
 }

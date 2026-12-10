@@ -13,6 +13,7 @@ import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } 
 import { hasVaultLinks, inlineRuns, LIST_ITEM, listLine } from './inline'
 import { fileLineLinks, replaceNoteLinks } from './links'
 import { headingText } from './plain'
+import { readTaskFields } from './task-fields'
 import type { CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
@@ -24,14 +25,14 @@ const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 const TASK = /^([ \t]*)[-*+]\s+\[(.)\]\s+(.*)$/
 const TASK_STATUSES: Record<string, TaskStatus> = { x: 'done', X: 'done', '-': 'cancelled', '/': 'doing' }
 
-/** A task line's level (a tab or two spaces each), status and text; null for any other line. */
+/** A task line's level (a tab or two spaces each), status, fields and text; null for any other line. */
 export function taskOnLine(line: string): Task | null {
   const task = TASK.exec(line)
   if (!task) return null
   return {
     level: Math.floor(task[1].replace(/\t/g, '  ').length / 2),
     status: TASK_STATUSES[task[2]] || 'todo',
-    text: task[3].trim()
+    ...readTaskFields(task[3])
   }
 }
 
