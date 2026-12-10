@@ -27,7 +27,9 @@ code.
   below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
   (fences, inline code, comments), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
   the folders, and each section's own color, a hue no other section of the note has),
-  `plain.ts` and `paths.ts`.
+  `plain.ts`, `paths.ts` and `task-fields.ts` (the fields at the end of a task line as Obsidian's
+  Tasks plugin reads them, from the end backwards; it never reads the day: `localDay` and
+  `dueState` take it as an argument).
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
       as in a browser, the vault and its actions; a band of segments, as Orca's "Names |
@@ -46,6 +48,10 @@ code.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
       they share (alignment, image sizes, the bullet column).
+    - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
+      name, path or content), reached from the check file by `import.meta.url`. The check file
+      pins `new Date()` to one day so a task due today looks the same in every run; the panel's
+      `today` (`state.ts`) is that day, worked out again each time a note is read.
     - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip).
     - `panel.check.ts` (the scenarios of `orca plugin check`) and `i18n.ts` (texts per language
       and the worker's error codes; a new language is a table with every key of the English

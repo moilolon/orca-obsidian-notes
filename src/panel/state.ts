@@ -6,7 +6,8 @@
  *
  * @module
  */
-import { atom, env, set, type TreeItem } from 'orca'
+import { atom, derived, env, read, set, type TreeItem } from 'orca'
+import { localDay } from '../markdown/task-fields'
 import type { NoteLink, Property, Segment } from '../markdown/types'
 import type { NoteFile } from '../protocol'
 import { format, messagesFor, WORKER_ERRORS, type MessageKey } from './i18n'
@@ -40,6 +41,14 @@ export const truncated = atom(false)
 export const treeLimit = atom(0)
 export const expanded = atom('expanded', [] as string[], { persist: 'plugin' })
 export const note = atom<OpenNote | null>(null)
+/**
+ * The panel's local day (`YYYY-MM-DD`), worked out again each time a note is read, since the open
+ * note is set then: the drawer of tasks marks the ones due by it. The reader never reads the clock.
+ */
+export const today = derived(() => {
+  read(note)
+  return localDay(new Date())
+})
 export const query = atom('')
 /** What the notes tree is narrowed to, by name. */
 export const treeFilter = atom('')

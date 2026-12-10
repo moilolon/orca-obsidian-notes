@@ -5,8 +5,9 @@
  *
  * @module
  */
-import { Callout, Markdown } from 'orca'
+import { Callout, Markdown, read } from 'orca'
 import type { Segment } from '../../markdown/types'
+import { today } from '../state'
 import { BadgesView } from './badges'
 import { DiagramView } from './diagram'
 import { FilesView } from './files'
@@ -24,7 +25,7 @@ export function SegmentView(segment: Segment, section: number) {
   if (segment.kind === 'files') return FilesView(segment)
   if (segment.kind === 'image') return ImageView(segment)
   if (segment.kind === 'diagram') return DiagramView(segment)
-  if (segment.kind === 'tasks') return TasksView(segment)
+  if (segment.kind === 'tasks') return TasksView(segment, read(today))
   if (segment.kind === 'heading') return HeadingView(segment, section)
   return (
     <Callout tone={segment.tone} title={segment.title}>
