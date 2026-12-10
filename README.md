@@ -59,10 +59,15 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   `src/protocol.ts`.
 - **No build step.** Orca loads the `.ts` and `.tsx` files as they are; `node_modules` only
   brings the development types.
-- **Read-only.** It never writes to a vault. It keeps the list of vaults and, when it runs
-  from a development folder, a copy of the images it shows and the pictures it draws in its
-  `cache/` folder (up to 200 MB). Installed, it writes nothing: images, badges and diagrams
-  show as text until Orca can show pictures a plugin makes.
+- **It reads your vaults and writes to one in a single case.** When you press the box of a task
+  (`[ ]`, `[x]` or `[X]`, one that does not repeat), the worker changes that task's line in the
+  note, in the file itself: the mark, and the `✅` and today's day after its last field (removed when
+  you untick it). It writes only if the line is still what the panel showed and the file did not
+  change meanwhile, keeps every other byte of the note, and puts the note back as it was if the
+  write fails. Nothing else of a vault is ever written. It also keeps the list of vaults and, when
+  it runs from a development folder, a copy of the images it shows and the pictures it draws in
+  its `cache/` folder (up to 200 MB). Installed, it writes nothing there: images, badges and
+  diagrams show as text until Orca can show pictures a plugin makes.
 - **A shortcut to the search.** The command *Obsidian: Search notes* (`Ctrl+Alt+O`, `Cmd+Option+O`
   on macOS; you can change it in Orca's shortcuts) shows the panel on its search. To show it,
   the worker runs one command outside its access list, Orca's own launcher with

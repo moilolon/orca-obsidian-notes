@@ -21,8 +21,8 @@ const QUOTE_LINE = /^>\s?/
 
 const MERMAID_FENCE = /^\s*(`{3,}|~{3,})\s*mermaid\s*$/i
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
-/** `- [ ] task`, any bullet and indent. */
-const TASK = /^([ \t]*)[-*+]\s+\[(.)\]\s+(.*)$/
+/** `- [ ] task`, any bullet and indent: the line up to the mark, the indent, the mark, what follows it up to the text, and the text. */
+const TASK = /^(([ \t]*)[-*+]\s+\[)(.)(\]\s+)(.*)$/
 const TASK_STATUSES: Record<string, TaskStatus> = { x: 'done', X: 'done', '-': 'cancelled', '/': 'doing' }
 
 /** A task line's level (a tab or two spaces each), status, fields and text; null for any other line. */
@@ -30,10 +30,27 @@ export function taskOnLine(line: string): Task | null {
   const task = TASK.exec(line)
   if (!task) return null
   return {
-    level: Math.floor(task[1].replace(/\t/g, '  ').length / 2),
-    status: TASK_STATUSES[task[2]] || 'todo',
-    ...readTaskFields(task[3])
+    level: Math.floor(task[2].replace(/\t/g, '  ').length / 2),
+    status: TASK_STATUSES[task[3]] || 'todo',
+    ...readTaskFields(task[5])
   }
+}
+
+/** A task line cut where the mark is: `head` ends with `[`, `gap` starts with `]`, `content` is the text and its fields. */
+export function taskParts(line: string): { head: string; mark: string; gap: string; content: string } | null {
+  const task = TASK.exec(line)
+  return task ? { head: task[1], mark: task[3], gap: task[4], content: task[5] } : null
+}
+
+/**
+ * Whether the box of a task line can be pressed: its mark is `[ ]`, `[x]` or `[X]`, and the task
+ * does not recur (`🔁`, which is not pressable until the worker writes the next occurrence).
+ * The panel asks it of a task's `raw` line and the worker of the line it reads in the file, so they
+ * give one answer.
+ */
+export function tickable(raw: string): boolean {
+  const parts = taskParts(raw)
+  return parts !== null && ' xX'.includes(parts.mark) && readTaskFields(parts.content).recurrence === undefined
 }
 
 const CALLOUT_TONES: Record<string, CalloutTone> = {
@@ -150,7 +167,13 @@ function isParagraphLine(line: string): boolean {
  * is a segment too, its Markdown path read from `notePath`.
  */
 export function noteSegments(text: string, notePath: string = ''): Segment[] {
-  const body = stripComments(stripFrontMatter(text))
+  // The lines of the note left after the front matter and the comments, and each one's line in
+  // the file: a task says where it is, so a press can find it again.
+  const stripped = stripFrontMatter(text)
+  const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
+  const origins: number[] = []
+  const written = stripped.split('\n')
+  const body = stripComments(stripped, origins)
   const segments: Segment[] = []
   let pending: string[] = []
   let fence: string | null = null
@@ -245,6 +268,11 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       const align = alignOf(block[0])
       flushMarkdown()
       for (const segment of noteSegments(inner, notePath)) {
+        // What is inside is read from a piece of the file: its line numbers are not the file's.
+        if (segment.kind === 'tasks') {
+          segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, ...task }) => task) })
+          continue
+        }
         // A block inside keeps its own alignment; only what can be lined up takes this one.
         const alignable = segment.kind === 'markdown' || segment.kind === 'heading' || segment.kind === 'image' || segment.kind === 'badges'
         segments.push(align && alignable && !('align' in segment) ? { ...segment, align } : segment)
@@ -291,9 +319,12 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         continue
       }
       flushMarkdown()
+      const origin = origins[i]
+      // `raw` is the line of the file, with its comments: the line read above is not.
+      const placed = origin === undefined ? task : { ...task, line: skipped + origin + 1, raw: origin < written.length - 1 ? written[origin].replace(/\r$/, '') : written[origin] }
       const last = segments[segments.length - 1]
-      if (last && last.kind === 'tasks') last.items.push(task)
-      else segments.push({ kind: 'tasks', items: [task] })
+      if (last && last.kind === 'tasks') last.items.push(placed)
+      else segments.push({ kind: 'tasks', items: [placed] })
       continue
     }
     flushMarkdown()

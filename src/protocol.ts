@@ -81,6 +81,13 @@ declare module 'orca' {
     'notes.resolveFiles': { input: { vault: string; targets: string[] }; output: { paths: (string | null)[] } }
     /** Opens a vault file other than a note in the system's app for it; a file that could run code is refused. */
     'notes.openFile': { input: { vault: string; path: string }; output: { opened: boolean } }
+    /**
+     * Ticks (`done`) or unticks the task on line `line` (from 1) of a note: the one write the
+     * worker makes to a vault. `raw` is the line as the panel read it; the worker writes only when
+     * the file still has that line, and answers an error code, writing nothing, when it does not.
+     * It changes the mark and the `✅` day of that line and nothing else of the note.
+     */
+    'notes.tick': { input: { vault: string; path: string; line: number; raw: string; done: boolean }; output: { done: boolean } }
     /** Opens the note in Obsidian through an `obsidian://` URL. */
     'notes.openInObsidian': { input: { vault: string; path: string }; output: { opened: boolean } }
     /**

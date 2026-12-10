@@ -29,7 +29,10 @@ const opened: unknown[] = []
 
 const DOCS: TreeItem[] = [{ key: 'Docs', label: 'Docs', icon: 'folder', children: [{ key: 'Docs/Release.md', label: 'Release' }, { key: 'Docs/TODO.md', label: 'TODO' }] }]
 
-function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES, listVaults?: () => { vaults: string[] }, items: TreeItem[] = DOCS) {
+/** The requests a test adds to the host's, or answers differently. */
+type Requests = NonNullable<NonNullable<Parameters<typeof mockHost>[0]>['requests']>
+
+function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES, listVaults?: () => { vaults: string[] }, items: TreeItem[] = DOCS, more: Requests = {}) {
   return mockHost({
     requests: {
       'vaults.list': listVaults || (() => ({ vaults })),
@@ -61,7 +64,8 @@ function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES,
         return { pending }
       },
       'notes.rules': ({ colors }) => (drawn.push('rules'), { srcs: colors.map((color) => `assets/sections/rule-${color.slice(1)}.png`) }),
-      'notes.swatches': ({ colors }) => (drawn.push('swatches'), { srcs: colors.map((color) => `assets/sections/swatch-${color.slice(1)}.png`) })
+      'notes.swatches': ({ colors }) => (drawn.push('swatches'), { srcs: colors.map((color) => `assets/sections/swatch-${color.slice(1)}.png`) }),
+      ...more
     }
   })
 }
@@ -1150,5 +1154,60 @@ test('stays within a few passes over the vault on each render after Expand all r
   assert.ok(treeWork.steps <= 10 * treeRows(items), String(treeWork.steps))
   assert.ok(view.find({ type: 'Text', text: SEARCH_NOTE }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+const TASKS_NOTE = '# Chores\n\n- [ ] Buy milk\n- [x] Sent the form ✅ 2026-03-01\n- [ ] Water the beds 🔁 every week\n- [/] Paint the door\n- [-] Drop the plan\n\n<div align="center">\n\n- [ ] Inside a block\n\n</div>\n'
+
+test('pressing the box of a task asks the worker to tick it with the raw line, and shows the note it wrote', async () => {
+  const notes: Record<string, string> = { 'Docs/Chores.md': TASKS_NOTE }
+  const ticks: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.tick': (params) => {
+        ticks.push(params)
+        notes[params.path] = notes[params.path].replace(params.raw, params.done ? '- [x] Buy milk ✅ 2026-03-10' : '- [ ] Sent the form')
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  // Only an open task of a mark and a line the reader can give has a button; the others keep their box as text.
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 1)
+  assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 1)
+  for (const box of ['🔄', '❌']) assert.equal(view.findAll({ type: 'Button', text: box }).length, 0, box)
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 2)
+  await view.press(view.find({ type: 'Button', text: '⬜' })!)
+  assert.deepEqual(ticks, [{ vault: VAULT, path: 'Docs/Chores.md', line: 3, raw: '- [ ] Buy milk', done: true }])
+  // The note is read again: the task is done and its box can untick it.
+  assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 2)
+  await view.press(view.findAll({ type: 'Button', text: '✅' })[1])
+  assert.deepEqual(ticks[1], { vault: VAULT, path: 'Docs/Chores.md', line: 4, raw: '- [x] Sent the form ✅ 2026-03-01', done: false })
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('a refused tick shows why, and reads the note again', async () => {
+  const notes: Record<string, string> = { 'Docs/Chores.md': TASKS_NOTE }
+  let reads = 0
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.read': ({ path }) => (reads++, { path, title: 'Chores', text: notes[path] }),
+      'notes.tick': () => {
+        notes['Docs/Chores.md'] = notes['Docs/Chores.md'].replace('Buy milk', 'Buy oat milk')
+        throw hostError('invalid_params', 'task_line_changed')
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  const before = reads
+  await view.press(view.find({ type: 'Button', text: '⬜' })!)
+  await view.settled()
+  assert.ok(view.find({ text: /That task changed in the note/ }), view.summary().join(' | '))
+  assert.ok(reads > before)
+  assert.ok(view.find({ text: /Buy oat milk/ }))
   await view.unmount()
 })

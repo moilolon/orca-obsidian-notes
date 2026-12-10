@@ -3,10 +3,12 @@
  *
  * @module
  */
-import { Badge, Box, Markdown, Row, Stack, Text } from 'orca'
+import { Badge, Box, Button, Markdown, Row, Stack, Text } from 'orca'
+import { tickable } from '../../markdown/segments'
 import { dueState } from '../../markdown/task-fields'
 import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
-import { text } from '../state'
+import { tickTask } from '../actions/note'
+import { guarded, text } from '../state'
 import { TASK_BOX_WIDTH } from './layout'
 
 /** The box each task status shows. */
@@ -55,7 +57,13 @@ export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: s
           <Box direction="row" align="start">
             {task.level ? <Box width={task.level * TASK_BOX_WIDTH} shrink={false} /> : null}
             <Box width={TASK_BOX_WIDTH} shrink={false} align="center">
-              <Text>{TASK_BOXES[task.status]}</Text>
+              {task.line !== undefined && task.raw !== undefined && tickable(task.raw) ? (
+                <Button variant="ghost" size="xs" tooltip={text(task.status === 'done' ? 'untickTask' : 'tickTask')} onPress={() => guarded(() => tickTask(task, task.status !== 'done'))}>
+                  {TASK_BOXES[task.status]}
+                </Button>
+              ) : (
+                <Text>{TASK_BOXES[task.status]}</Text>
+              )}
             </Box>
             <Box grow>
               <Stack gap="xs">

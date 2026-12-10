@@ -1,9 +1,11 @@
 /**
  * The worker answers the panel: each request of src/protocol.ts has its handler here.
  *
- * The handlers use what the modules beside it read. It writes nothing to a vault: the only writes
- * are the vault list, in the plugin's own storage, and the pictures of its `cache/` folder. Every
- * disk read is asynchronous, so a long search never holds up the panel's other requests.
+ * The handlers use what the modules beside it read. It writes to a vault in a single case: the
+ * person ticks or unticks a task (`notes.tick`, `tick.ts`), which changes that task's line of the
+ * note and nothing else of it. Its other writes are the vault list, in the plugin's own storage,
+ * and the pictures of its `cache/` folder. Every disk read is asynchronous, so a long search never
+ * holds up the panel's other requests.
  *
  * @module
  */
@@ -11,6 +13,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { badgeOf, badgesScene } from './badges'
+import { localDay } from '../markdown/task-fields'
 import { cachedImage, cachedScene, predrawn } from './cache'
 import { pickFolder } from './folder-picker'
 import { openPanel } from './launcher'
@@ -18,6 +21,7 @@ import { flowchartScene } from './mermaid'
 import { backlinks, forgetLinks, readNote, searchVault, vaultTags } from './notes'
 import { openFile, openUrl } from './open'
 import { measure, ruleScene, swatchScene } from './scenes'
+import { tickNote } from './tick'
 import { isInside, isRunnable, noteTitle, obsidianUrl, resolveAttachment, resolveWikilink, toKey } from './vault'
 import { forget, forgetAll, MAX_TREE_ENTRIES, vaultIndex } from './vault-index'
 import { invalid, knownVault, noteInVault, sameFolder, storedVaults, VAULTS_KEY } from './vault-list'
@@ -95,6 +99,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { root } = await knownVault(orca, vault)
     const file = await noteInVault(root, path)
     return { path: toKey(root, file), title: noteTitle(file.split(/[\\/]/).pop() || path), text: await readNote(file) }
+  })
+
+  orca.panels.handle('notes.tick', async ({ vault, path, line, raw, done }) => {
+    if (typeof done !== 'boolean') throw invalid('task_already')
+    const { root } = await knownVault(orca, vault)
+    // The note's real path, after following links: the write goes into the file itself.
+    await tickNote(await realpath(await noteInVault(root, path)), line, raw, done, localDay(new Date()))
+    return { done }
   })
 
   orca.panels.handle('notes.search', async ({ vault, query }) => {

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { splitTitle } from './sections'
-import { noteSegments, taskOnLine } from './segments'
+import { noteSegments, taskOnLine, taskParts, tickable } from './segments'
 
 test('turns an Obsidian callout into its own segment', () => {
   const segments = noteSegments('Intro\n\n> [!warning] One client\n> Only one at a time.\n> Really.\n\nAfter')
@@ -150,7 +150,7 @@ test('reads a task line: its level, status and text', () => {
 test('makes tasks in a row one segment, apart from the prose, their links as bold text', () => {
   assert.deepEqual(noteSegments('Intro\n- [ ] One [[A]]\n\n- [/] Two\nAfter'), [
     { kind: 'markdown', text: 'Intro' },
-    { kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'One **A**' }, { level: 0, status: 'doing', text: 'Two' }] },
+    { kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'One **A**', line: 2, raw: '- [ ] One [[A]]' }, { level: 0, status: 'doing', text: 'Two', line: 4, raw: '- [/] Two' }] },
     { kind: 'markdown', text: 'After' }
   ])
 })
@@ -176,4 +176,26 @@ test('makes a mermaid block a diagram segment, keeping the block to show when it
     { kind: 'diagram', code: 'graph TD\nA --> B', markdown: '```mermaid\ngraph TD\nA --> B\n```' },
     { kind: 'markdown', text: 'After' }
   ])
+})
+
+test('gives a task the number of its line in the file and that line as the file has it', () => {
+  const tasks = (text: string) => noteSegments(text).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : [])).map((task) => [task.line, task.raw])
+  // Front matter, and comments over several lines or inside a line, are counted although they are left out.
+  assert.deepEqual(tasks('---\ntags: [a]\n---\n# T\n%%\nhidden\n%%\n- [ ] One %%x%% 🔼\n\n  - [x] Two'), [
+    [8, '- [ ] One %%x%% 🔼'],
+    [10, '  - [x] Two']
+  ])
+  // CRLF ends are not part of the line.
+  assert.deepEqual(tasks('# T\r\n- [ ] One\r\n- [ ] Two'), [[2, '- [ ] One'], [3, '- [ ] Two']])
+  // A task in code is no task; one in an HTML block has no line, for the block is read from a piece of the file.
+  assert.deepEqual(tasks('```\n- [ ] Code\n```\n<div align="center">\n\n- [ ] Inside\n\n</div>\n- [ ] After'), [[undefined, undefined], [9, '- [ ] After']])
+})
+
+test('says which task lines can be pressed: [ ], [x] and [X] that do not recur', () => {
+  assert.equal(taskParts('  - [x] Done 📅 2026-03-04')?.mark, 'x')
+  assert.equal(taskParts('- plain'), null)
+  for (const raw of ['- [ ] A', '* [x] B', '\t+ [X] C 📅 2026-03-04 #t']) assert.equal(tickable(raw), true, raw)
+  for (const raw of ['- [/] A', '- [-] B', '- [>] C', '- [!] D', '- [?] E', '- [ ] Again 🔁 every week', '- [x] Again ✅ 2026-03-01 🔁 every day', '- plain', '']) assert.equal(tickable(raw), false, raw)
+  // A sign followed by something the reader does not take as a rule is text.
+  assert.equal(tickable('- [ ] Say 🔁 is a sign: not a rule'), true)
 })

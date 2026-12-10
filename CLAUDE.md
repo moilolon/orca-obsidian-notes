@@ -79,6 +79,14 @@ code.
       one).
 - `src/worker/`: `worker.ts` holds `activate()`, one handler per request of the protocol, over
   the modules beside it.
+    - `tick.ts`: the only write to a vault (`notes.tick`, a task's box pressed). It works on the
+      file's bytes, in place at the note's real path: size and time, read, compare the line with the
+      panel's `raw`, size and time again, write; it changes the mark and the `✅` day of that line
+      and nothing else, puts the bytes back if a write fails, and refuses with its own error code
+      each thing that does not hold. A task carries `line` and `raw` (`segments.ts`, counting the
+      front matter and the comments it leaves out: `stripComments` says where each kept line was);
+      `tickable` (`segments.ts`) is the one answer, for the panel and the worker, to whether a
+      task's box can be pressed. Its tests write only in a temporary folder they make.
     - `vault-list.ts` (the vaults the person added, in the plugin's storage, and the guard of
       what the panel may reach: a known vault, a note inside it after following links),
       `vault-index.ts` (a vault's tree and files, watched with `fs.watch`; a change tells the
