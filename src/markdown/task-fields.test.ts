@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { noteSegments, taskOnLine } from './segments'
-import { dueState, localDay, readTaskFields } from './task-fields'
+import { dueState, fieldsTickable, localDay, moveTaskDays, readTaskFields, ruleNotRead } from './task-fields'
 
 const VS = '️'
 
@@ -111,4 +111,30 @@ test('the day is the local one, not the UTC one', () => {
   // Only the local getters are read.
   const stub = { getFullYear: () => 2026, getMonth: () => 2, getDate: () => 4 }
   assert.equal(localDay(stub), '2026-03-04')
+})
+
+test('moves the days of a task that recurs and leaves every other character', () => {
+  const day = '2026-12-10'
+  assert.equal(moveTaskDays('Pay 🔁 every week 📅 2026-12-14', day), 'Pay 🔁 every week 📅 2026-12-21')
+  assert.equal(moveTaskDays('Pay 🛫 2026-12-10 ⏳ 2026-12-12 📅 2026-12-14 🔁 every week', day), 'Pay 🛫 2026-12-17 ⏳ 2026-12-19 📅 2026-12-21 🔁 every week')
+  assert.equal(moveTaskDays('  Net ⏫ 🔁 every week 📆️ 2026-12-14 #garden ', day), '  Net ⏫ 🔁 every week 📆️ 2026-12-21 #garden ')
+  assert.equal(moveTaskDays('Pay 🔁 every week ⏳ 2026-12-12', day), 'Pay 🔁 every week ⏳ 2026-12-19')
+  assert.equal(moveTaskDays('Pay 🔁 every week', day), 'Pay 🔁 every week')
+  // The text of a rule that is not read, and a task that does not recur, are not moved.
+  assert.equal(moveTaskDays('Pay 🔁 every month on the 2nd Tuesday 📅 2026-12-14', day), null)
+  assert.equal(moveTaskDays('Pay 📅 2026-12-14', day), null)
+  // A date in the words is text, and stays.
+  assert.equal(moveTaskDays('Pay 📅 2026-12-01 soon 🔁 every day 📅 2026-12-14', day), 'Pay 📅 2026-12-01 soon 🔁 every day 📅 2026-12-15')
+})
+
+test('a task that recurs can be ticked with a rule that is read and none of the fields the Tasks plugin acts on', () => {
+  const fields = (text: string) => readTaskFields(text)
+  assert.equal(fieldsTickable(fields('Pay 📅 2026-12-14')), true)
+  assert.equal(fieldsTickable(fields('Pay ➕ 2026-12-01 🆔 a')), true)
+  assert.equal(fieldsTickable(fields('Pay 🔁 every week 📅 2026-12-14')), true)
+  assert.equal(fieldsTickable(fields('Pay 🔁 every month when done')), true)
+  for (const text of ['Pay 🔁 every month on the 2nd Tuesday', 'Pay 🔁 every week 🆔 a', 'Pay 🔁 every week ⛔ a', 'Pay 🔁 every week ➕ 2026-12-01', 'Pay 🔁 every week ❌ 2026-12-01', 'Pay 🔁 every week 🏁 delete', 'Pay 🔁 every 2 months 📅 2026-12-31']) assert.equal(fieldsTickable(fields(text)), false, text)
+  assert.equal(ruleNotRead(fields('Pay 🔁 every week on Mon')), true)
+  assert.equal(ruleNotRead(fields('Pay 🔁 every week')), false)
+  assert.equal(ruleNotRead(fields('Pay')), false)
 })

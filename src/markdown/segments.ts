@@ -13,7 +13,7 @@ import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } 
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, replaceNoteLinks } from './links'
 import { headingText } from './plain'
-import { readTaskFields } from './task-fields'
+import { fieldsTickable, readTaskFields } from './task-fields'
 import type { CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
@@ -43,14 +43,24 @@ export function taskParts(line: string): { head: string; mark: string; gap: stri
 }
 
 /**
- * Whether the box of a task line can be pressed: its mark is `[ ]`, `[x]` or `[X]`, and the task
- * does not recur (`🔁`, which is not pressable until the worker writes the next occurrence).
- * The panel asks it of a task's `raw` line and the worker of the line it reads in the file, so they
- * give one answer.
+ * Whether the box of a task line can be pressed: its mark is `[ ]`, `[x]` or `[X]`, and, when the
+ * task recurs (`🔁`), its rule is one that is read and it has no field the Tasks plugin acts on
+ * (`fieldsTickable`, which asks `recurrence.ts`). The panel asks it of a task's `raw` line and the
+ * worker of the line it reads in the file, so they give one answer.
  */
 export function tickable(raw: string): boolean {
   const parts = taskParts(raw)
-  return parts !== null && ' xX'.includes(parts.mark) && readTaskFields(parts.content).recurrence === undefined
+  return parts !== null && ' xX'.includes(parts.mark) && fieldsTickable(readTaskFields(parts.content))
+}
+
+/**
+ * Whether the box of a task the panel draws can be pressed: it has its line, `tickable` says so of its
+ * `raw`, and the rule that line gives is the one the panel shows (a comment can hide it from the line).
+ */
+export function taskTickable(task: Task): boolean {
+  if (task.line === undefined || task.raw === undefined || !tickable(task.raw)) return false
+  const parts = taskParts(task.raw)
+  return parts !== null && readTaskFields(parts.content).recurrence === task.recurrence
 }
 
 const CALLOUT_TONES: Record<string, CalloutTone> = {

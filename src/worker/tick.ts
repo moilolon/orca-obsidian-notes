@@ -1,15 +1,16 @@
 /**
  * Ticks or unticks one task of a note, in the file itself: the only write the worker makes to a vault.
  *
- * It changes one line, the mark between the brackets and the `✅` day, and keeps every other byte:
- * line ends, a byte-order mark, the spaces that end a line. It works on the bytes of the file, never
- * on a text decoded and encoded again, and writes only when the line is what the panel read.
+ * It changes the task's line, the mark between the brackets and the `✅` day, and keeps every other
+ * byte: line ends, a byte-order mark, the spaces that end a line. Ticking a task that recurs also
+ * writes the line of its next occurrence above it, in the same write. It works on the bytes of the
+ * file, never on a text decoded and encoded again, and writes only when the line is what the panel read.
  *
  * @module
  */
 import { open, readFile, stat, type FileHandle } from 'node:fs/promises'
 import { taskParts, tickable } from '../markdown/segments'
-import { readTaskFields } from '../markdown/task-fields'
+import { moveTaskDays, readTaskFields } from '../markdown/task-fields'
 import { MAX_NOTE_BYTES } from './notes'
 import { invalid } from './vault-list'
 
@@ -87,11 +88,36 @@ function withoutDone(content: string): string {
   return current
 }
 
+/**
+ * The line of the next occurrence of a task that recurs, written as the task's own: from its
+ * indentation and list marker on, open, with its due, scheduled and start days moved by the rule, no
+ * `✅` and no block id (that stays with the ticked line). Null when the rule is not read.
+ */
+export function nextOccurrence(raw: string, day: string): string | null {
+  const parts = taskParts(raw)
+  const moved = parts && moveTaskDays(parts.content, day)
+  if (!parts || moved === null) return null
+  const open = withoutDone(moved)
+  const body = open.trimEnd()
+  const id = BLOCK_ID.exec(body)
+  return `${parts.head} ${parts.gap}${id ? body.slice(0, id.index) + open.slice(body.length) : open}`
+}
+
 /** The line with its mark and its `✅` as `done` says. */
 export function tickedLine(raw: string, done: boolean, day: string): string {
   const parts = taskParts(raw)
   if (!parts) return raw
   return `${parts.head}${done ? 'x' : ' '}${parts.gap}${done ? withDone(parts.content, day) : withoutDone(parts.content)}`
+}
+
+/**
+ * The line end a new line takes: that of the line before it. The last line of a note has none, so it is
+ * the first line end of the note, or a line feed when it has none.
+ */
+function lineEnd(bytes: Buffer, end: number, newline: number): Buffer {
+  const at = newline < 0 ? bytes.indexOf(10) : newline
+  if (at < 0) return Buffer.from('\n')
+  return Buffer.from(at > 0 && bytes[at - 1] === 13 ? '\r\n' : '\n')
 }
 
 /** An error from the disk as the code the panel words. */
@@ -155,7 +181,15 @@ async function tickOne(file: string, line: number, raw: string, done: boolean, d
   if (!' xX'.includes(parts.mark)) throw invalid('task_other_mark')
   if (!tickable(raw)) throw invalid('task_recurs')
   if ((parts.mark !== ' ') === done) throw invalid('task_already')
-  const rewritten = Buffer.concat([Buffer.from(tickedLine(raw, done, day), 'utf8'), bytes.subarray(end)])
+  // Ticking a task that recurs writes its next occurrence on the line above, with the line end of this one.
+  const lines: Buffer[] = []
+  if (done && readTaskFields(parts.content).recurrence !== undefined) {
+    const next = nextOccurrence(raw, day)
+    if (next === null) throw invalid('task_recurs')
+    lines.push(Buffer.from(next, 'utf8'), lineEnd(bytes, end, newline))
+  }
+  lines.push(Buffer.from(tickedLine(raw, done, day), 'utf8'), bytes.subarray(end))
+  const rewritten = Buffer.concat(lines)
   // A note the tick makes too large to read again is not written.
   if (start + rewritten.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
   let handle: FileHandle
