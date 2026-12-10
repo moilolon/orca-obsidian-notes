@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { read, set } from 'orca'
+import { plugin, read, set } from 'orca'
 import { expanded, note, steps, stepsAt, view, type View } from '../state'
 
 /** The trail keeps this many steps: the oldest go first. */
@@ -36,4 +36,28 @@ export function showInTree(path: string): void {
   const ancestors = parts.map((_part, index) => parts.slice(0, index + 1).join('/'))
   set(expanded, [...new Set([...read(expanded), ...ancestors])])
   showView('notes')
+}
+
+/**
+ * The "Search notes" command arrived (the worker's post, or its flag when the panel opened for
+ * it): shows the search view and clears the worker's flag, so a panel opened later does not jump.
+ */
+export async function searchFromCommand(): Promise<void> {
+  showView('search')
+  try {
+    // The post reached this panel, so the flag is done with.
+    await plugin.request('notes.searchPending')
+  } catch {
+    // The worker is gone: nothing was left to clear.
+  }
+}
+
+/** A panel that mounts asks whether the command opened it: if so, it shows the search view. */
+export async function searchIfCommanded(): Promise<void> {
+  try {
+    const { pending } = await plugin.request('notes.searchPending')
+    if (pending) showView('search')
+  } catch {
+    // No worker answer: the panel starts as it always does.
+  }
 }
