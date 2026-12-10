@@ -12,7 +12,7 @@ import type { NoteLink } from '../../markdown/types'
 import type { NoteFile } from '../../protocol'
 import { backlinks, expanded, lastNote, note, recent, steps, stepsAt, text, vault, view, type ResolvedLink, type View } from '../state'
 import { loadImages } from './drawings'
-import { NOTE_STEP, recordStep } from './navigation'
+import { NOTE_STEP, recordStep, scrollToTop } from './navigation'
 
 const MAX_RECENT = 10
 
@@ -82,6 +82,8 @@ export async function openNote(path: string, show: boolean = true, record: boole
   // The tree is open down to the note read, so it is in sight there.
   const folders = folderCrumbs(answer.path).map((crumb) => crumb.path)
   if (folders.some((folder) => !read(expanded).includes(folder))) set(expanded, [...new Set([...read(expanded), ...folders])])
+  // A note shown from another view, or another note, is read from its start, not where the last one was left.
+  if (show && (changed || read(view) !== 'reading')) scrollToTop()
   if (show) set(view, 'reading')
   if (changed || show) void loadBacklinks(answer.path)
   void loadImages(segments)
@@ -93,7 +95,10 @@ export async function walkTrail(direction: -1 | 1): Promise<void> {
     const step = read(steps)[at]
     try {
       if (step.startsWith(NOTE_STEP)) await openNote(step.slice(NOTE_STEP.length), true, false)
-      else set(view, step as View)
+      else {
+        if (read(view) !== step) scrollToTop()
+        set(view, step as View)
+      }
       set(stepsAt, at)
       return
     } catch {

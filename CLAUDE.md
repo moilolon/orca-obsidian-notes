@@ -34,8 +34,13 @@ code.
   from the text alone: nothing is fetched).
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
-      as in a browser, the vault and its actions; a band of segments, as Orca's "Names |
-      Contents", for the tree, the search and the note; then the open view.
+      as in a browser, "back to top", the vault and its actions; a band of segments, as Orca's
+      "Names | Contents", for the tree, the search and the note; then the open view. The head
+      stays in place and the rest scrolls in a `Box` of its own, keyed by `toTop` (`state.ts`):
+      Orca gives a panel no way to scroll, so a new key draws the box again, at its top. The
+      button raises it, and so does a view switched to or a note opened from another (a
+      followed link, back or forward), so each is read from its start. It costs one line of
+      room for the note, and the pictures load again from the cache on each draw.
     - `state.ts`: every atom, the persisted ones with their keys (a renamed key loses what the
       person had), and the helpers every module uses (`text`, `guarded`, `errorText`). It asks
       the worker nothing.
