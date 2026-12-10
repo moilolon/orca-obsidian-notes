@@ -25,6 +25,7 @@ globalThis.Date = FixedDate as DateConstructor
 
 export default defineCheck({
   noVault: {},
+  japanese: { locale: 'ja-JP', storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Garden shed.md' } } },
   missingVault: { storage: { vaults: ['C:\\does-not-exist'] } },
   taskFields: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Garden shed.md' } } },
   noSectionLines: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Garden shed.md', sectionLines: false } } },
