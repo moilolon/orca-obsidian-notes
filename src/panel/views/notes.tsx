@@ -44,10 +44,11 @@ export const TREE_ROWS = 2000
 
 /**
  * What the Tree is given: the rows of the open folders only, each closed folder one row that
- * loads its own when it opens, so a vault of any size stays under TREE_ROWS. Every row of a level
- * drawn is kept before a folder of it opens; a folder opens with as many of its rows as still fit
- * (none left, it stays closed), so even one of more than TREE_ROWS notes opens. `full` says that
- * some row was left out.
+ * loads its own when it opens, so a vault of any size stays under TREE_ROWS. The open folders
+ * take the rows in tree order: every row of a level drawn is kept before a folder of it opens, and
+ * a folder opens with as many of its rows as still fit, so even one of more than TREE_ROWS notes
+ * opens. An open folder that finds no row left is drawn closed and stays in `open` as it was;
+ * the `open` returned lists only the folders drawn open. `full` says that some row was left out.
  */
 export function visibleTree(items: readonly TreeItem[], open: readonly string[]): { items: TreeItem[]; open: string[]; full: boolean } {
   const wanted = new Set(open)
@@ -88,19 +89,22 @@ export function treeToDraw(items: readonly TreeItem[], open: readonly string[]):
 }
 
 /**
- * The open folders once `key` is opened, never holding a key twice. When its rows would not fit,
- * the folders opened before it are closed, oldest first (its own parents stay), until they do;
- * `null` when they never do, and the folder stays closed.
+ * Whether the folder `key`, opened beside the `open` ones, gets at least one row. The rows go to
+ * the open folders in tree order, so it gets none when the folders before it took them all; it
+ * then stays closed, and no other folder is closed to make room.
  */
-export function openFolder(items: readonly TreeItem[], open: readonly string[], key: string): string[] | null {
-  const next = [...new Set([...open, key])]
-  const isParent = (other: string) => key.startsWith(`${other}/`)
-  for (;;) {
-    if (treeToDraw(items, next).open.includes(key)) return next
-    const drop = next.findIndex((other) => other !== key && !isParent(other))
-    if (drop < 0) return null
-    next.splice(drop, 1)
-  }
+export function findsRows(items: readonly TreeItem[], open: readonly string[], key: string): boolean {
+  return treeToDraw(items, [...open, key]).open.includes(key)
+}
+
+/** Whether `key` is a row of the drawn items, as a closed folder. */
+function drawnClosed(items: readonly TreeItem[], key: string): boolean {
+  return items.some((item) => (item.key === key ? item.hasChildren === true && !item.children : drawnClosed(item.children ?? [], key)))
+}
+
+/** Whether two lists of keys hold the same keys in the same order. */
+function sameKeys(one: readonly string[], other: readonly string[]): boolean {
+  return one.length === other.length && one.every((key, index) => key === other[index])
 }
 
 export function NotesView() {
@@ -113,13 +117,20 @@ export function NotesView() {
   const shown = filterTree(items, filter)
   const folders = folderKeys(items)
   const filtering = Boolean(filter.trim())
-  // While filtering, every folder on the way to a match is open, but for the ones the person folded.
   const counted = withCounts(shown)
-  const shownFolders = folderKeys(shown)
-  const openNow = filtering ? shownFolders.filter((key) => !read(filterFolded).includes(key)) : read(expanded)
+  // While filtering, every folder on the way to a match is open, but for the ones the person folded.
+  const openNow = filtering ? folderKeys(shown).filter((key) => !read(filterFolded).includes(key)) : read(expanded)
   const drawn = treeToDraw(counted, openNow)
-  // The folder the person tried to open when no row was left for it: it stays closed, and the note says why.
-  const refused = read(treeRefused)
+  // A folder the person pressed found no row left and stayed closed: the note says why while the
+  // filter and the open folders are as they were at that press and the folder, still drawn
+  // closed, would still find none (a change on disk can make room or take the folder away).
+  const refusal = read(treeRefused)
+  const refused =
+    refusal !== null &&
+    refusal.filter === filter &&
+    sameKeys(refusal.open, openNow) &&
+    drawnClosed(drawn.items, refusal.key) &&
+    !findsRows(counted, openNow, refusal.key)
   return (
     <Stack gap="sm">
       {/* The filter and, beside it, the tree's two actions: unfold and fold every folder. */}
@@ -147,6 +158,7 @@ export function NotesView() {
           </Toolbar>
         ) : null}
       </Box>
+      {/* Worked out from what is drawn now: some row left out, or the folder just pressed refused. */}
       {shown.length > 0 && (drawn.full || refused) ? <Text muted size="xs">{text('treeFull', { count: TREE_ROWS })}</Text> : null}
       {shown.length === 0 ? (
         <Text muted size="sm">{text('noMatches')}</Text>
@@ -157,17 +169,15 @@ export function NotesView() {
           selected={read(lastNote) || undefined}
           expanded={drawn.open}
           maxHeight="none"
+          // Only the person's own press changes the open folders, each key once. A folder that finds
+          // no row left changes nothing: it stays closed, and the press is remembered for the note.
           onToggle={({ key, expanded: open }) => {
-            set(treeRefused, false)
             if (!open) {
               if (filtering) set(filterFolded, [...new Set([...read(filterFolded), key])])
               else set(expanded, read(expanded).filter((k) => k !== key))
-              return
-            }
-            const next = openFolder(counted, openNow, key)
-            if (!next) set(treeRefused, true)
-            else if (filtering) set(filterFolded, shownFolders.filter((k) => !next.includes(k)))
-            else set(expanded, next)
+            } else if (!findsRows(counted, openNow, key)) set(treeRefused, { key, filter, open: openNow })
+            else if (filtering) set(filterFolded, read(filterFolded).filter((k) => k !== key))
+            else if (!read(expanded).includes(key)) set(expanded, [...read(expanded), key])
           }}
           onSelect={({ key }) => {
             if (key.toLowerCase().endsWith('.md')) void guarded(() => openNote(key))

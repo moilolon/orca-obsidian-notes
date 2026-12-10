@@ -1,6 +1,6 @@
 import type { TreeItem } from 'orca'
 import { assert, test } from 'orca/testing'
-import { openFolder, TREE_ROWS, treeToDraw, visibleTree } from './notes'
+import { findsRows, TREE_ROWS, treeToDraw, visibleTree } from './notes'
 
 const notes = (folder: string, count: number): TreeItem[] => Array.from({ length: count }, (_unused, index) => ({ key: `${folder}/${index}.md`, label: String(index) }))
 const folder = (key: string, children: TreeItem[]): TreeItem => ({ key, label: key, icon: 'folder', children })
@@ -53,13 +53,26 @@ test('hands a tree that fits under the limit whole, as it is, and a bigger one b
   assert.deepEqual(treeToDraw(big, []).items, [{ key: 'A', label: 'A', icon: 'folder', hasChildren: true }])
 })
 
-test('opens a folder once, closing the oldest others when no row is left, and never holds a key twice', () => {
-  assert.deepEqual(openFolder([folder('A', notes('A', 3))], ['A'], 'A'), ['A'])
-  // A takes every row but the two of the top level: B finds none, so A closes.
-  const full = [folder('A', notes('A', TREE_ROWS - 2)), folder('B', notes('B', 5))]
-  assert.deepEqual(openFolder(full, ['A'], 'B'), ['B'])
-  assert.deepEqual(openFolder(full, ['A', 'A'], 'A'), ['A'])
-  // The parents of the folder stay, and a folder with no row to give stays closed.
+test('says whether a folder finds a row once opened, without closing any other to make room', () => {
+  // Under the limit every folder finds its rows.
+  assert.equal(findsRows([folder('A', notes('A', 3))], [], 'A'), true)
+  // 1,998 notes and A on the top level: A opens with its one row, A/B then finds none.
   const nested = [folder('A', [folder('A/B', notes('A/B', 5))]), ...notes('top', TREE_ROWS - 2)]
-  assert.deepEqual(openFolder(nested, ['A'], 'A/B'), null)
+  assert.equal(findsRows(nested, [], 'A'), true)
+  assert.equal(findsRows(nested, ['A'], 'A/B'), false)
+  // A takes every row left before B in tree order: B finds none and nothing else changes.
+  const tree = [folder('A', notes('A', TREE_ROWS - 3)), folder('B', [folder('B/X', notes('B/X', 3))]), folder('Z', notes('Z', 3))]
+  assert.equal(findsRows(tree, ['B/X', 'Z', 'A'], 'B'), false)
+  assert.equal(findsRows(tree, ['B/X', 'Z'], 'B'), true)
+  // Opened again, a folder saved open but drawn closed still finds none.
+  assert.equal(findsRows(tree, ['A', 'Z'], 'Z'), false)
+})
+
+test('draws a saved open folder that finds no row closed, and keeps it in what was asked', () => {
+  const tree = [folder('A', notes('A', TREE_ROWS - 3)), folder('B', [folder('B/X', notes('B/X', 3))]), folder('Z', notes('Z', 3))]
+  const drawn = visibleTree(tree, ['B/X', 'Z', 'A'])
+  assert.deepEqual(drawn.open, ['A'])
+  assert.deepEqual(drawn.items.map((item) => [item.key, item.hasChildren === true]), [['A', false], ['B', true], ['Z', true]])
+  assert.equal(rows(drawn.items), TREE_ROWS)
+  assert.equal(drawn.full, true)
 })
