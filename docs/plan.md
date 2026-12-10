@@ -154,6 +154,15 @@ told again.
   `agents.list` takes a `workspaceId` only from host API 1.10 (the same types); below it, it
   answers for the workspace focused in Orca, which may be on another host. A worker reads the
   version from `orca.api`; which Orca release first carries 1.10 was not looked up.
+- The host types a line only into a terminal of the workspace focused in Orca: `terminal.send`
+  to another answers `terminal is outside the active worktree` (the coordinator's run through
+  the plugin's worker, 2026-12-11). An agent in Orca's chat has no terminal at all.
+- `agent.launch` answers its `terminalId` as soon as the agent starts, and the prompt goes
+  once the agent is ready: twice, both in the focused workspace and once with Orca's window
+  closed, the agent started and Orca's log said the prompt did not reach it, while in another
+  workspace it arrived. The types give a plugin no way to know.
+- `orca plugin dev request` calls a development plugin's worker handler as a panel does: a
+  live check of the worker that needs no window.
 - `orca plugin check` rendered a scenario in English whatever `locale` it asked for (seen in
   the pull request of issue 60).
 
@@ -623,7 +632,10 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   `waiting`, `done` or `working` (the owner's choice on 2026-12-10): one that works is sent
   the line while it works, and whether it keeps it for the end of its turn is its CLI's
   doing, seen for none yet. One blocked on a question is no target: it reads keys, and a line
-  sent with Enter could answer the question. One in Orca's chat has no terminal. A note whose path holds a character a shell acts on (any of
+  sent with Enter could answer the question. One in Orca's chat has no terminal. And only
+  the agents of the workspace focused in Orca are targets, since the host types into no other
+  (section 2): when others run elsewhere the panel says they cannot be written to, and the
+  worker refuses a running target outside the focus before it asks the host. A note whose path holds a character a shell acts on (any of
   `` ` $ ; & | < > ( ) { } [ ] ! % ^ * ? ~ # ' " \ ``, apart from the separators of the path)
   has no running agent among its targets: it goes to a new agent only.
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
@@ -633,7 +645,9 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   worker looks for them itself: of the kinds the host API's types name, it offers those whose
   program it finds in a folder of its `PATH` (the file's name only, with the endings of
   `PATHEXT` on Windows; it runs nothing), and those of the agents the list shows running on
-  this machine. When it does not find `claude` that way its `PATH` is taken as not the
+  this machine. A folder of the network (one that starts with two slashes or backslashes) is
+  not read, a folder that does not answer in about a second is left out, and only files
+  count. When it does not find `claude` that way its `PATH` is taken as not the
   person's, and the kinds are `claude` and those running, as before. The session history
   would tell more, but reading it needs an access (`history:read`) the plugin does not ask
   for. The worker accepts only a kind offered at that moment, and the
@@ -673,7 +687,9 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   sent anyway, while U+200C and U+200D are kept; the fixed words of the line are letters,
   spaces, a comma and a colon; a kind not offered at that moment is refused; a host API below
   1.10, or one that cannot be read, offers no running agent; an agent gone between the list and
-  the send gets nothing; an agent that is blocked is no target and one that works is; the kinds are those found
+  the send gets nothing; an agent that is blocked is no target and one that works is; one outside the focused
+  workspace is no target, and the worker refuses it sent anyway; a network folder of the
+  `PATH` is not read and a folder that never answers does not hold the list; the kinds are those found
   on a `PATH` the test makes, and `claude` with those running when `claude` is not found; a
   note whose path
   holds a shell character has no running agent among its targets, and the worker refuses one
@@ -695,7 +711,9 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
 **Spikes.** S3.
 
 **Risks.** A note can hold text written to steer an agent (a clipped web page): the opening
-lines say what it is, and the agent's own guard is what stands between. The list does not
+lines say what it is, and the agent's own guard is what stands between. A new agent may
+start without its prompt and the plugin cannot know (section 2): the panel says the agent was
+started, not that it read the note. The list does not
 tell an agent that has exited: its terminal, by then on a shell or on any other program, gets
 the line, submitted. On a shell it runs as a command, which fails on its first
 word unless a program of that name is there to run; the line holds nothing a shell acts on, but
