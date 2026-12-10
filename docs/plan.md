@@ -59,11 +59,13 @@ told again.
 - What Orca does with a plugin loaded as a development folder, on a write inside it and past
   its limit of entries, is in `CLAUDE.md`, *Where the plugin runs from*.
 - Loading a plugin that runs code needs the owner's approval (`CLAUDE.md`, *Loading the
-  plugin*), and so does every later change to its access list, and every change of its version (seen on
-  the clean copy on 2026-12-10): each `feature` or `bugfix` merged asks the owner again. Unit tests, `plugin check` and
+  plugin*), and so does every later change to its access list, and every change of the version of a
+  development folder (seen on the clean copy on 2026-12-10; not seen for an installed copy):
+  the branch of a `feature` or `bugfix` pull request, and `main` after its merge, ask the
+  owner again. Unit tests, `plugin check` and
   `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window: what it needs of it is in
-  `CLAUDE.md`, *Captures*.
+  `CLAUDE.md`, *Captures*, and what it did with the window visible is below.
 - No host call shows a plugin's own panel: only the CLI does (`orca plugin open <key>
   --panel <id>`), which opens the right sidebar if it is closed. From a worker on Windows a
   bare `orca` resolves to the app's `Orca.exe`, which runs as Node and fails: the launcher is
@@ -129,13 +131,13 @@ told again.
   `#ff6568`; `--orca-destructive-foreground` `#fff`, `#450a0a`; `--orca-border` and
   `--orca-input` `#eaebeb`, `#3e4148`. A capture taken outside Orca uses these colors; its
   font is Geist only where Geist is installed.
-- Past the 2,000 items of a `Tree` (`CLAUDE.md`, *Structure*), Orca drops items and shows a
-  placeholder (seen in the pull request of issue 59).
+- Past the 2,000 items of a `Tree` (`CLAUDE.md`, *Structure*), Orca draws none of it: a
+  placeholder says the Tree is not available (seen in the pull request of issue 59).
 - `orca plugin check` rendered a scenario in English whatever `locale` it asked for (seen in
   the pull request of issue 60).
 - `orca plugin shot`, run with Orca's window visible, twice exited 0 having drawn Orca's own
   sidebar, the person's sessions in it, in place of the panel (seen by a reviewer and by a
-  worker on 2026-12-10), where `CLAUDE.md`, *Captures*, says it fails.
+  worker on 2026-12-10).
 
 ## 3. Shape of the plugin
 
@@ -186,8 +188,8 @@ In this repo:
    blank panel. Workers do not take it: with Orca's window visible it can draw the owner's
    sidebar (section 2). The coordinator takes it when the owner says the window is minimized,
    and checks it shows the panel; a phase merged without one says so in its report, and then
-   the owner's look at the panel in item 3 stands in for it. No phase merged on 2026-12-10
-   has a capture. `CLAUDE.md`, *Captures*, is corrected in a pull request of its own.
+   the owner's look at the panel in item 3 stands in for it. Phases 2, 4 and 8 were merged
+   with no capture: theirs is owed.
 3. A real run on a vault, where the phase changes what a note shows or how a vault is read:
    the plugin loaded from a clean copy of the branch (`CLAUDE.md`, *Where the plugin runs
    from*), by the owner or with the owner there.
@@ -200,9 +202,10 @@ last phase is merged and its worktrees are removed, the plugin goes back to the 
 why and the steps are in `CLAUDE.md`, *Where the plugin runs from*. Each move is the owner's to
 approve.
 
-**Live checks run one at a time.** Unit tests, `check`, `validate` and scenario captures run in
-any worktree with no approval. A branch is loaded into Orca one at a time, after the review,
-from that clean copy with the branch extracted into it, by the coordinator.
+**Live checks run one at a time.** Unit tests, `check` and `validate` run in any worktree with
+no approval; captures are taken as *Done* item 2 says. A branch is loaded into Orca one at a
+time, after the review, from that clean copy with the branch extracted into it, by the
+coordinator; a branch whose version changed asks the owner again (section 2).
 Why only one is in `CLAUDE.md`, *Loading the plugin*.
 
 **What waits for the owner here**, beyond the common rule.
@@ -228,7 +231,7 @@ thrown away; an answered spike moves to the second table with what follows from 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
 | S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Phase 9 | Phase 9 stops: task notes stay read-only. |
-| S7 | What S6 left open. (a) Can S4's tooling load the unchanged `.ts` reader with no package and no build output, by answering the page's requests itself over the DevTools pipe, with the types stripped by Node's own `module.stripTypeScriptTypes` and the extensionless imports resolved, on Windows and on the Linux job (a draft `chore:` pull request closed unmerged, as S6's)? Does `src/markdown/` use only syntax that can be stripped? (b) Does the frame load modules, and a `.ts` entry, from an installed copy as it did from a development folder? Proven with S6's throwaway panel installed from its folder by the owner, if Orca installs from a folder; if it does not, the answer says so and what would prove it. (c) Does Orca's worker host load `.js` modules of the reader beside its `.ts` ones, as the JSDoc choice needs? Proven on a throwaway plugin the owner loads. | A plan to move the panel to HTML | (a): the reader becomes JavaScript with JSDoc types, if (c) is yes; if both are no, the panel loads `.ts` in Orca and its tests run on the views' text only, and the plan says what that loses. (b): the move stops until an installed copy is proven, since every person but the owner runs one. (c): the reader stays `.ts`. |
+| S7 | What S6 left open. (a) Can S4's tooling load the unchanged `.ts` code of a panel, the reader included, with no package and no build output, on Windows and on the Linux job (a draft `chore:` pull request closed unmerged, as S6's)? For example by answering the page's requests itself, with the types stripped by Node's own `module.stripTypeScriptTypes` and the extensionless imports resolved. Does `src/markdown/` use only syntax that can be stripped? (b) Does the frame load, from an installed copy, what it loaded from a development folder: module scripts, a `.ts` entry, and a `.ts` entry that imports `.js` modules with their extension? Proven with S6's throwaway panel installed from its folder by the owner (`orca plugin install` takes a folder) and uninstalled after; the answer says whether that copy is of the catalog's kind, its folder named by its hash and checked on mount, and if it is not, what would prove it. (c) Does Orca's worker host load `.js` modules of the reader beside its `.ts` ones, as the JSDoc choice needs? Proven on a throwaway plugin the owner loads. | A plan to move the panel to HTML | (a): every module the page loads, the panel's own and the reader, is JavaScript with JSDoc types, if (c) is yes; that costs more than the reader S6 counted. If (c) is no too, the move cannot keep the three checks, and it goes back to the owner. (b): if an installed copy loads no modules, the move stops, since every person but the owner runs one; if it loads `.js` modules and not a `.ts` entry, the panel is JavaScript, as under (a)'s no. (c): the reader stays `.ts`. |
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
 throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -817,8 +820,8 @@ approves, live check, merge, report.
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
 | Done | 0, 1, 2, 3, 4, 8, S1, S2, S3, S4, S6 | |
-| 3 | S5 | the golden lines of phase 5; the golden files of S5 |
-| 4 | 5, 6, S7 | installing and loading S7's throwaway panels; the new access list; merging each; phase 9's contract, with S5's answer |
+| 3 | S5, S7 | the golden lines of phase 5; the golden files of S5; installing and loading S7's throwaway panels |
+| 4 | 5, 6 | the new access list; merging each; phase 9's contract, with S5's answer |
 | 5 | 9 | merging; a completion, live |
 | 6 | The plan for the HTML panel | reading it, with its review |
 | Last | 7 | |
