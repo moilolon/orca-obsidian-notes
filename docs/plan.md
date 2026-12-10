@@ -15,12 +15,14 @@ phases here first, and who reads and approves them before any worker is sent, is
    the plugin's own. What comes from workbench is not the plugin's: the version workflows
    (`.claude/rules/git-workflow.md`, *Versions*) and the base of `assets/draw-images.ps1`
    (`CLAUDE.md`, *Structure*).
-2. The plugin reads the vaults the person added. It writes to one in a single case: the person
-   ticks or unticks a task in the panel. It then changes that task's line and, for a task that
-   recurs, adds the line of its next occurrence (phases 4 and 5), and nothing else of the note.
-   A second case, once spike S5 answers yes: the person completes or reopens a task note in
-   the panel. It then changes the lines of that note's front matter S5 names, and nothing
-   else of the note (phase 9). If S5 answers no, this case is struck.
+2. The plugin reads the vaults the person added. It writes to a note only when the person
+   acts on it in the panel, never by itself, and then what the **Contract** of the phase that
+   built that action names, and nothing else of the note. Today: ticking or unticking a task
+   changes that task's line (phase 4) and, for a task that recurs, adds the line of its next
+   occurrence and renumbers the numbered list it is in (phase 5); and, once spike S5 answers
+   yes, completing or reopening a task note changes the lines of its front matter S5 names
+   (phase 9; if S5 answers no, that one is struck). A later phase may add an action that
+   writes more, with its contract in this plan.
    Its other writes are the vault list and what the panel remembers (the persisted atoms of
    `src/panel/state.ts`), in the plugin's own storage, and, in a development folder only, the
    pictures of its own `cache/` folder: an installed copy writes nothing there.
@@ -500,8 +502,8 @@ those stays not pressable, and its chip says the rule is not read.
 A task that recurs and has a field the Tasks plugin clears or acts on when it writes the next
 one (🆔, ⛔, ➕, ❌, 🏁): not pressable. The Tasks plugin's own settings: the next occurrence
 goes above, its default, whatever the vault has set. Writing the two lines again in the Tasks
-plugin's own form (its order of fields, the rule in lower case): each line keeps the form it
-had. Unticking a task that recurs removes the `✅` and leaves the occurrence written, and
+plugin's own form (its order of fields and tags, the rule in lower case, `and` between the
+days of a week as a comma): each line keeps the form it had. Unticking a task that recurs removes the `✅` and leaves the occurrence written, and
 ticking it again writes another, as in the Tasks plugin.
 
 **Files.** New `src/markdown/recurrence.ts` with its test: pure, a rule and a day give the
@@ -524,7 +526,13 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   skips the months that lack it: `on the 31st` from January gives March.
 - The new line is the old one, from its indentation and list marker on, with `[ ]`, the days
   moved and no `✅`; a block id stays with the ticked line and is not copied.
-- The two lines are written in one write, under every condition of phase 4's contract.
+- In a numbered list (`1.` or `1)`), the new line keeps the number, and the ticked line and
+  every item of that list after it get one more, as Obsidian leaves them: each following line
+  of the same indentation with a numbered marker, tasks or not, passing over the lines
+  indented deeper, up to the first line that is blank, less indented, or of the same
+  indentation with no numbered marker. Only the number changes on those lines.
+- All the lines are written in one write, under every condition of phase 4's contract; the
+  panel still sends one line and its raw text, and the worker reads the others itself.
 - Rule 1 holds: the rules are read by the plugin's own code, with no library.
 
 **Accepted when.**
@@ -533,12 +541,16 @@ phase follows it), in `src/markdown/task-fields.ts`, in `src/panel/segments/task
   that plugin's own form: each rule above, with and without a number; a 31st under `every
   month` and under `on the 31st`; `on the 30th` in January; February the 29th under `every
   year`; a task due on one of its `on` days; a week on several days, written with commas and
-  with `and`; a task with due, scheduled and start days. What the Tasks plugin wrote is the
-  expected value of `tick.ts`'s tests, line for line. `when done` depends on the day of the
+  with `and`; a task with due, scheduled and start days; numbered lists. Done on 2026-12-10
+  with Tasks 8.7.0: 41 tasks and five numbered lists (one with an item that is no task, one
+  that starts at 5, one nested, one with `1)`). What the Tasks plugin wrote is the expected
+  value of `tick.ts`'s tests, line for line, but where it wrote a line again in its own form
+  (**Out**): there the expected line is the task's own with the days the Tasks plugin gave. `when done` depends on the day of the
   tick: its tests fix the day and follow the same source.
 - Tests of `recurrence.ts`: a rule not read answers so; upper and lower case.
 - Tests of the write: the new line is above, with the indentation, the list marker and the
-  line end of the old one; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
+  line end of the old one; a numbered list comes back as the golden lines, the rest of the
+  note byte for byte; a rule not read and a line with 🆔, ⛔, ➕, ❌ or 🏁 are refused.
 - A test in `panel.test.tsx`: a task that recurs with a rule that is read can be pressed; one
   with a rule that is not, or with one of those fields, cannot.
 - A capture shows a task that recurs with its chip, and one whose rule is not read.
