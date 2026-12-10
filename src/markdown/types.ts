@@ -49,10 +49,12 @@ export type InlineImage = { src: string; alt: string; target?: string }
 /** A badge: a web image on a line of badges. */
 export type BadgeImage = { alt: string; url: string }
 
-/** A piece of a line of text: plain, bold or code text, or a link to the web, a note or a file. */
+/** A piece of a line of text: plain, bold or code text, or a link to the web, an issue or pull request, a note or a file. */
 export type Inline =
   | { kind: 'text'; text: string; bold?: boolean; code?: boolean }
   | { kind: 'link'; text: string; href: string }
+  /** An issue or pull request: `label` its short name (`acme/widgets#12`), `href` where it opens. */
+  | { kind: 'ref'; label: string; href: string; bold?: boolean }
   /** `target`: what the worker resolves, a wikilink's target or a vault path. */
   | { kind: 'note'; text: string; target: string }
   | { kind: 'file'; text: string; target: string }
@@ -92,6 +94,8 @@ export type Property = {
   values: string[]
   /** Set when every value links to a file other than a note (`attachments: "[[plan.docx]]"`): the panel draws them as rows that open them. */
   files?: NoteLink[]
+  /** Set when the value is a list in the YAML (`[a]` or `- a` lines), even of one item. */
+  list?: true
   /** One per value, set when any value is one `[[link]]` to a note: the note it names (no `#part`, no alias), null for a value that is not. */
   notes?: (string | null)[]
 }

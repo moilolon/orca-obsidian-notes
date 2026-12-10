@@ -32,7 +32,10 @@ code.
   `dueState` take it as an argument), `task-note.ts` (a note whose `tags` hold `task`, as TaskNotes
   keeps it: its properties read into the status, priority, due and scheduled days, recurrence (an
   RRULE read here, in words), completed days, contexts and projects, which the note's header draws
-  as chips; also pure and clock-free).
+  as chips; also pure and clock-free),
+  `refs.ts` (the issues and pull requests a line refers to, as `owner/repo#123` or a GitHub or
+  GitLab address, each as a short name and an address built from the text alone: nothing is
+  fetched).
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
       as in a browser, the vault and its actions; a band of segments, as Orca's "Names |

@@ -9,9 +9,9 @@ test('drops the YAML front matter and keeps the body', () => {
 test('reads the front matter as properties', () => {
   const text = '---\ntags:\n  - todo\n  - "work"\nstatus: open\naliases: [One, Two]\nempty:\nup: "[[Index|Home]]"\nnested:\n  key: value\n---\nBody'
   assert.deepEqual(frontMatterProperties(text), [
-    { label: 'tags', value: 'todo, work', values: ['todo', 'work'] },
+    { label: 'tags', value: 'todo, work', values: ['todo', 'work'], list: true },
     { label: 'status', value: 'open', values: ['open'] },
-    { label: 'aliases', value: 'One, Two', values: ['One', 'Two'] },
+    { label: 'aliases', value: 'One, Two', values: ['One', 'Two'], list: true },
     { label: 'up', value: 'Home', values: ['Home'], notes: ['Index'] }
   ])
   assert.deepEqual(frontMatterProperties('No front matter'), [])

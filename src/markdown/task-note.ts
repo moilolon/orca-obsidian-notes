@@ -54,6 +54,10 @@ const DAY = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?
 export function parseTaskDay(value: string): TaskDay | null {
   const found = DAY.exec(value.trim())
   if (!found) return null
+  // A day the calendar has: 2026-02-30 is no day, and nor is a month 13 or a time past 23:59.
+  const [year, month, day] = found[1].split('-').map(Number)
+  if (month < 1 || month > 12 || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null
+  if (found[2] !== undefined && (Number(found[2]) > 23 || Number(found[3]) > 59)) return null
   return found[2] === undefined ? { day: found[1] } : { day: found[1], time: `${found[2].padStart(2, '0')}:${found[3]}` }
 }
 
@@ -69,19 +73,25 @@ export function taskDayText(day: TaskDay): string {
  */
 export function parseRecurrence(rule: string): Recurrence {
   const raw = rule.trim()
+  // A DTSTART, with or without a parameter (`DTSTART;TZID=Europe/Madrid:20260301T090000`), is read past.
   const parts = raw
+    .replace(/(^|[;\r\n])\s*DTSTART(?:;[^:\r\n]*)?:[^;\r\n]*/gi, '$1')
     .split(/[;\r\n]+/)
     .map((part) => part.trim().replace(/^RRULE:/i, ''))
-    .filter((part) => part && !/^DTSTART\b/i.test(part))
+    .filter(Boolean)
   let frequency: RecurrenceFrequency | undefined
   let interval = 1
   const weekdays: Weekday[] = []
   const monthDays: number[] = []
+  const seen = new Set<string>()
   for (const part of parts) {
     const pair = /^([A-Za-z]+)=(.+)$/.exec(part)
     if (!pair) return { kind: 'raw', rule: raw }
     const key = pair[1].toUpperCase()
     const value = pair[2].trim().toUpperCase()
+    // A part given twice is a rule this reader does not read.
+    if (seen.has(key)) return { kind: 'raw', rule: raw }
+    seen.add(key)
     if (key === 'FREQ') {
       if (!FREQUENCIES.includes(value)) return { kind: 'raw', rule: raw }
       frequency = value as RecurrenceFrequency
@@ -104,9 +114,14 @@ export function parseRecurrence(rule: string): Recurrence {
   return { kind: 'words', frequency, interval, weekdays, monthDays }
 }
 
-/** The one value of a property that has exactly one; undefined for none or a list. */
+/**
+ * The one value of a property that is one text: undefined for none, a list (of one too) or a
+ * number. `YYYY-MM-DD` is no number; `3` or `2.5` is, and no status, priority or rule.
+ */
 function single(property: Property | undefined): string | undefined {
-  return property && property.values.length === 1 ? property.values[0].trim() || undefined : undefined
+  if (!property || property.list || property.values.length !== 1) return undefined
+  const value = property.values[0].trim()
+  return !value || /^[+-]?\d+(?:\.\d+)?$/.test(value) ? undefined : value
 }
 
 /**

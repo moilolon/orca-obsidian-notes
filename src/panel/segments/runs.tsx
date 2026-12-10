@@ -1,5 +1,5 @@
 /**
- * A segment of runs: text with its links to notes and files as buttons.
+ * A segment of runs: text with its links to notes and files as buttons, and its issue and pull request references as web links.
  *
  * @module
  */
@@ -15,6 +15,7 @@ function TextPiece(runs: readonly Inline[]) {
     <Text>
       {runs.map((run) => {
         if (run.kind === 'link') return <Link href={run.href}>{run.text}</Link>
+        if (run.kind === 'ref') return run.bold ? <Text weight="semibold"><Link href={run.href}>{run.label}</Link></Text> : <Link href={run.href}>{run.label}</Link>
         if (run.kind !== 'text') return run.text
         return run.code ? <Code>{run.text}</Code> : run.bold ? <Text weight="semibold">{run.text}</Text> : run.text
       })}
@@ -23,9 +24,10 @@ function TextPiece(runs: readonly Inline[]) {
 }
 
 /**
- * A line that links to notes or files of the vault, drawn by the panel: in Orca's Markdown
- * such a link is text that does nothing. Each link is a small box with its icon, as the
- * note's links are drawn elsewhere, which opens the note or the file; the text around them
+ * A line that links to notes or files of the vault, or refers to issues and pull requests, drawn
+ * by the panel: in Orca's Markdown such a link is text that does nothing, and a reference is
+ * plain text. Each link to a note or a file is a small box with its icon, as the note's links are
+ * drawn elsewhere, which opens it; a reference is a web link in the text; the text around them
  * flows in the same row. A link to nothing in the vault is drawn, but cannot be pressed.
  */
 export function Runs(runs: readonly Inline[]) {
@@ -40,7 +42,7 @@ export function Runs(runs: readonly Inline[]) {
       const text = index === 0 ? run.text.trimStart() : run.text
       return { ...run, text: index === between.length - 1 ? text.trimEnd() : text }
     })
-    const shown = trimmed.filter((run) => run.text)
+    const shown = trimmed.filter((run) => run.kind === 'ref' || run.text)
     if (shown.length) pieces.push(TextPiece(shown))
     between = []
   }

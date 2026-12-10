@@ -27,5 +27,6 @@ export default defineCheck({
   noVault: {},
   missingVault: { storage: { vaults: ['C:\\does-not-exist'] } },
   taskFields: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Garden shed.md' } } },
-  taskNote: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Water the beds.md' } } }
+  taskNote: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Water the beds.md' } } },
+  references: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Open work.md' } } }
 })

@@ -104,3 +104,19 @@ test('marks the due day with the day given: overdue, today, a time today; never 
   assert.equal(taskDueState(due('status: open\ndue: 2026-03-03\nrecurrence: FREQ=DAILY\ncomplete_instances: [2026-03-02]'), '2026-03-04'), 'overdue')
   assert.equal(taskDueState(due('status: open'), '2026-03-04'), null)
 })
+
+test('a list of one, a number and a day the calendar lacks give no chip, and the property stays in the list', () => {
+  for (const front of ['status: [open]', 'priority:\n  - high', 'status: 3', 'priority: 2', 'recurrence: 7', 'due: 2026-02-30', 'scheduled: 2026-13-01', 'due: 2026-03-04T25:00']) {
+    assert.deepEqual(read(`tags: [task]\n${front}`), { completed: [], contexts: [], projects: [], shown: [] }, front)
+  }
+  assert.deepEqual(parseTaskDay('2028-02-29'), { day: '2028-02-29' })
+  assert.equal(parseTaskDay('2027-02-29'), null)
+  assert.equal(parseTaskDay('2026-04-31'), null)
+})
+
+test('a DTSTART with a parameter is read past like a plain one; a part given twice is not a rule it reads', () => {
+  const words = { kind: 'words', frequency: 'DAILY', interval: 1, weekdays: [], monthDays: [] }
+  assert.deepEqual(parseRecurrence('DTSTART;TZID=Europe/Madrid:20260301T090000\nRRULE:FREQ=DAILY'), words)
+  assert.deepEqual(parseRecurrence('dtstart;tzid=Europe/Madrid:20260301T090000;FREQ=DAILY'), words)
+  assert.deepEqual(parseRecurrence('FREQ=DAILY;FREQ=WEEKLY'), { kind: 'raw', rule: 'FREQ=DAILY;FREQ=WEEKLY' })
+})
