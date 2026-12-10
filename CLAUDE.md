@@ -29,7 +29,9 @@ code.
   the folders, and each section's own color, a hue no other section of the note has),
   `plain.ts`, `paths.ts` and `task-fields.ts` (the fields at the end of a task line as Obsidian's
   Tasks plugin reads them, from the end backwards; it never reads the day: `localDay` and
-  `dueState` take it as an argument).
+  `dueState` take it as an argument), `refs.ts` (the issues and pull requests a line refers to,
+  as `owner/repo#123` or a GitHub or GitLab address, each as a short name and an address built
+  from the text alone: nothing is fetched).
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
       as in a browser, "back to top", the vault and its actions; a band of segments, as Orca's
