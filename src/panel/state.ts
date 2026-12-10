@@ -82,8 +82,16 @@ export const badgeSources = atom<Record<string, Drawing | null>>({})
 export const ruleSources = atom<Record<string, string | null>>({})
 /** One pixel of each section color, as a PNG of the plugin, or null when it cannot be drawn: stretched into the line under a subsection. */
 export const swatchSources = atom<Record<string, string | null>>({})
+/** Whether a section's heading carries the line in its section's color. On unless the person turns it off; remembered. */
+export const sectionLines = atom('sectionLines', true, { persist: 'plugin' })
 /** Whether the open note's properties are unfolded; remembered from one note to the next. */
 export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' })
+/**
+ * Counts the times the box below the head must be drawn again, at its top: "back to top", a view
+ * switched to, a note opened from another view or note, a vault switched to, a tag searched. The
+ * views scroll in a box keyed by it: Orca gives a panel no way to scroll, so a new key does it.
+ */
+export const toTop = atom(0)
 export const newVault = atom('')
 export const problem = atom('')
 

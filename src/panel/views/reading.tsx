@@ -9,7 +9,7 @@ import { loadRules, loadSwatches } from '../actions/drawings'
 import { openNote } from '../actions/note'
 import { FileItem, LinkItem } from '../segments/files'
 import { SegmentView } from '../segments/segment'
-import { backlinks, guarded, note, text } from '../state'
+import { backlinks, guarded, note, sectionLines, text } from '../state'
 import { SectionHeader } from '../ui'
 import { NoteHeader } from './note-header'
 
@@ -25,8 +25,10 @@ export function ReadingView() {
         const tones = sectionIndexes(body)
         // Every section's line, in this theme's colors, asked for at once.
         const scheme = env.theme.colorScheme === 'light' ? 'light' : 'dark'
-        void loadRules([...new Set(tones)].map((section) => sectionColor(section, scheme)))
-        void loadSwatches([...new Set(body.flatMap((segment, index) => (segment.kind === 'heading' && segment.level > 2 ? [sectionColor(tones[index], scheme)] : [])))])
+        if (read(sectionLines)) {
+          void loadRules([...new Set(tones)].map((section) => sectionColor(section, scheme)))
+          void loadSwatches([...new Set(body.flatMap((segment, index) => (segment.kind === 'heading' && segment.level > 2 ? [sectionColor(tones[index], scheme)] : [])))])
+        }
         return body.map((segment, index) => SegmentView(segment, tones[index]))
       })()}
       {open.links.length || open.files.length || linkedFrom.length ? (

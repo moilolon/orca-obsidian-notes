@@ -20,14 +20,14 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 
 | | Feature | What it does |
 |---|---|---|
-| 📖 | **Full-panel reading** | The open note fills the panel; the tree and the search are a segment away, with back and forward like a browser |
+| 📖 | **Full-panel reading** | The open note fills the panel; the tree and the search are a segment away, with back and forward like a browser, and a button that takes you back to the top |
 | 🧾 | **Orca's Markdown** | Nested lists, links, tables and code |
 | 🪨 | **Speaks Obsidian** | Shows the properties, draws callouts and tasks, hides `%% comments %%`, and turns `[[links]]` to notes and files into buttons that open them, where they are in the text |
 | 🖼️ | **Images and READMEs** | Images show in the note, and a README keeps its centered blocks, its sizes and its badges |
 | 🧩 | **Mermaid flowcharts** | Drawn in the note, in Orca's light or dark colors |
 | 📎 | **Files** | A linked or attached file (`[[hours.json]]`, `attachments`) opens in its app; never one that could run code |
 | 🔗 | **Backlinks** | Under each note, the notes linking to it; a link to a note that does not exist shows, but cannot be pressed |
-| 🎨 | **Sections that stand apart** | Each `##` gets a color no other section of the note has, which its subheadings carry too |
+| 🎨 | **Sections that stand apart** | Each `##` gets a color no other section of the note has, which its subheadings carry too; a switch on the vaults page turns the lines off |
 | 🗂️ | **Several vaults** | Added with the folder picker or by pasting the path, and switched from the panel's head |
 | 🔄 | **Up to date** | When a note changes on disk, the tree and the open note follow |
 | 🔎 | **Search** | By name and by content as you type, grouped by folder, or by `#tag` from the vault's tags |

@@ -34,8 +34,13 @@ code.
   from the text alone: nothing is fetched).
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
-      as in a browser, the vault and its actions; a band of segments, as Orca's "Names |
-      Contents", for the tree, the search and the note; then the open view.
+      as in a browser, "back to top", the vault and its actions; a band of segments, as Orca's
+      "Names | Contents", for the tree, the search and the note; then the open view. The head
+      stays in place and the rest scrolls in a `Box` of its own, keyed by `toTop` (`state.ts`):
+      Orca gives a panel no way to scroll, so a new key draws the box again, at its top. The
+      button raises it, and so does a view switched to or a note opened from another (a
+      followed link, back or forward), so each is read from its start. It costs one line of
+      room for the note, and the pictures load again from the cache on each draw.
     - `state.ts`: every atom, the persisted ones with their keys (a renamed key loses what the
       person had), and the helpers every module uses (`text`, `guarded`, `errorText`). It asks
       the worker nothing.
@@ -102,6 +107,9 @@ code.
   `rounded`) of one pixel of the section's color, which fills the width and is clipped to the
   height. The heading stays Orca's own text, so it can be copied and follows Orca's font. A
   `##` heading has its line too, because Orca's tones are only four.
+  The person can turn the lines off with a switch on the vaults page (`sectionLines` in `state.ts`,
+  on by default, persisted under the plugin's own key, no new access): off, the headings keep their
+  room and the neutral band, and the reading view does not ask the worker for the lines.
 - Orca's `Image`, and the images inside its `Markdown`, show only `.png`, `.jpg`/`.jpeg` and
   `.webp` files of the plugin, never SVG, and `Markdown` draws every image the full width,
   whatever its `width`: what needs a size or alignment is a segment the panel draws itself.
