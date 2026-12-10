@@ -168,8 +168,9 @@ All four must exit 0 before a pull request. `.github/workflows/checks.yml` runs 
 tests and `orca plugin check` on every pull request (Dependabot's too) with the Orca CLI of the
 latest release (its Linux package). The job is `checks`, the status the `main` ruleset requires.
 
-- **Captures:** the tests can pass with a blank panel, so each change to a view is looked at
-  in Orca by the owner (`docs/plan.md`, section 4). `orca plugin shot . --scenario <name>` is
+- **Captures:** the tests can pass with a blank panel, so the owner looks at each change
+  to a view in Orca before its pull request is merged; while a plan is built,
+  `docs/plan.md`, section 4, says how. `orca plugin shot . --scenario <name>` is
   not that look: on this panel it has exited 0 having drawn Orca's own sidebar, the owner's
   sessions in it, or another scenario, with the window visible and with it minimized. Do not
   run it; a PNG it made is never attached anywhere. Never bring the window forward or change
