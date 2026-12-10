@@ -27,7 +27,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | 🧩 | **Mermaid flowcharts** | Drawn in the note, in Orca's light or dark colors |
 | 📎 | **Files** | A linked or attached file (`[[hours.json]]`, `attachments`) opens in its app; never one that could run code |
 | 🔗 | **Backlinks** | Under each note, the notes linking to it; a link to a note that does not exist shows, but cannot be pressed |
-| 🎨 | **Sections that stand apart** | Each `##` gets a color no other section of the note has, which its subheadings carry too |
+| 🎨 | **Sections that stand apart** | Each `##` gets a color no other section of the note has, which its subheadings carry too; a switch on the vaults page turns the lines off |
 | 🗂️ | **Several vaults** | Added with the folder picker or by pasting the path, and switched from the panel's head |
 | 🔄 | **Up to date** | When a note changes on disk, the tree and the open note follow |
 | 🔎 | **Search** | By name and by content as you type, grouped by folder, or by `#tag` from the vault's tags |

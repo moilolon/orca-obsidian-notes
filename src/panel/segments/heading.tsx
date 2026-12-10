@@ -6,7 +6,7 @@
 import { Box, env, Heading, Image, Markdown, read, Row, Text } from 'orca'
 import { sectionColor } from '../../markdown/sections'
 import type { Segment } from '../../markdown/types'
-import { ruleSources, swatchSources } from '../state'
+import { ruleSources, sectionLines, swatchSources } from '../state'
 import { alignedMarkdown } from './layout'
 
 /**
@@ -16,13 +16,15 @@ import { alignedMarkdown } from './layout'
 export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, section: number) {
   if (segment.level === 1) return <Markdown content={alignedMarkdown(segment.markdown, segment.align)} />
   const color = sectionColor(section, env.theme.colorScheme === 'light' ? 'light' : 'dark')
+  // With the lines turned off, the headings keep their room and the band, in no color.
+  const lines = read(sectionLines)
   // Subsections carry their section's color as a line under them, as long as their text, so
   // they stand apart from the lists around them and still read as its. The text is Orca's own,
   // in the font Orca is set to, and nothing measures it: a box in a row is as wide as what it
   // holds, the heading, and the line fills that box. The line is one pixel of the color,
   // stretched; its box is 3 pixels tall and Orca's Image clips to it, round at the ends.
   if (segment.level === 3 || segment.level === 4) {
-    const swatch = read(swatchSources)[color]
+    const swatch = lines ? read(swatchSources)[color] : undefined
     return (
       <Box paddingY={segment.level === 3 ? 'sm' : 'xs'}>
         <Row justify={segment.align === 'center' ? 'center' : segment.align === 'right' ? 'end' : 'start'}>
@@ -42,7 +44,7 @@ export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, sect
   // under the title, a line in the section's own color: Orca's tones are four, so they would
   // repeat from the fifth section on. Orca's Heading carries no margins of its own, so the
   // band's padding spaces the title.
-  const rule = read(ruleSources)[color]
+  const rule = lines ? read(ruleSources)[color] : undefined
   return (
     <Box paddingY="lg">
       {/* The line is the band's own bottom edge: no padding around it, and it is drawn with the band's round corners. */}
