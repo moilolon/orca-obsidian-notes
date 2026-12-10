@@ -8,6 +8,7 @@
 import { HTML_TAG } from './html'
 import { markdownFileAddress, markdownNoteAddress } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
+import { refOfAddress, splitRefs } from './refs'
 import type { Inline, ListLine } from './types'
 
 /** Code, a wikilink, a Markdown link or image, bold text, or a web address, in a line of text. */
@@ -30,33 +31,52 @@ function plainInline(text: string): string {
  */
 export function inlineRuns(line: string, notePath: string, bold: boolean = false): Inline[] {
   const runs: Inline[] = []
-  const text = (value: string, code: boolean = false): void => {
-    const shown = code ? value : plainInline(value)
+  const text = (value: string, code: boolean = false, start: boolean = false, refs: boolean = true): void => {
+    // An escaped hash stays out of a reference: it is set aside while the escapes come out, then put back.
+    const shown = code ? value : plainInline(value.replace(/\\#/g, '\u0000'))
     if (!shown) return
+    if (!code && refs) {
+      // `owner/repo#123` in plain text; what a link or code held is never read for one.
+      const parts = splitRefs(shown, start)
+      if (parts.some((part) => typeof part !== 'string')) {
+        const piece = (raw: string): void => {
+          const part = raw.replace(/\u0000/g, '#')
+          const last = runs[runs.length - 1]
+          if (last && last.kind === 'text' && Boolean(last.bold) === bold && !last.code) last.text += part
+          else runs.push({ kind: 'text', text: part, ...(bold ? { bold } : {}) })
+        }
+        for (const part of parts) {
+          if (typeof part === 'string') piece(part)
+          else runs.push({ kind: 'ref', ...part, ...(bold ? { bold } : {}) })
+        }
+        return
+      }
+    }
     const last = runs[runs.length - 1]
-    if (last && last.kind === 'text' && Boolean(last.bold) === bold && Boolean(last.code) === code) last.text += shown
-    else runs.push({ kind: 'text', text: shown, ...(bold ? { bold } : {}), ...(code ? { code } : {}) })
+    const plain = shown.replace(/\u0000/g, '#')
+    if (last && last.kind === 'text' && Boolean(last.bold) === bold && Boolean(last.code) === code) last.text += plain
+    else runs.push({ kind: 'text', text: plain, ...(bold ? { bold } : {}), ...(code ? { code } : {}) })
   }
   let at = 0
   for (const match of line.matchAll(INLINE)) {
-    text(line.slice(at, match.index))
+    text(line.slice(at, match.index), false, at === 0)
     at = (match.index || 0) + match[0].length
     if (match[1] !== undefined) text(match[2].trim(), true)
     else if (match[4] !== undefined) {
       const target = match[4].trim()
       const shown = (match[6] || '').trim() || (isAttachmentName(target) ? target.split('/').pop() || target : target + (match[5] || ''))
-      if (match[3] === '!') text(`(${shown})`)
+      if (match[3] === '!') text(`(${shown})`, false, false, false)
       else runs.push({ kind: isAttachmentName(target) ? 'file' : 'note', text: shown, target })
     } else if (match[8] !== undefined) {
       const address = match[9] || match[10] || ''
       const label = plainInline(match[8]).replace(/`/g, '').trim()
       const note = markdownNoteAddress(address)
       const file = markdownFileAddress(address)
-      if (match[7] === '!') text(label ? `(${label})` : '')
+      if (match[7] === '!') text(label ? `(${label})` : '', false, false, false)
       else if (/^(https?:\/\/|mailto:)/i.test(address)) runs.push({ kind: 'link', text: label || address, href: address })
       else if (note !== null) runs.push({ kind: 'note', text: label || noteTitleOf(note), target: joinNotePath(notePath, note) })
       else if (file !== null) runs.push({ kind: 'file', text: label || file.split('/').pop() || file, target: joinNotePath(notePath, file) })
-      else text(label)
+      else text(label, false, false, false)
     } else if (match[11] !== undefined || match[12] !== undefined) {
       for (const run of inlineRuns(match[11] ?? match[12], notePath, true)) {
         const last = runs[runs.length - 1]
@@ -68,17 +88,22 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const address = match[13] || match[14]
       const tail = match[13] ? '' : (/[.,;:!?]+$/.exec(address) || [''])[0]
       const href = tail ? address.slice(0, -tail.length) : address
-      runs.push({ kind: 'link', text: href, href })
+      const ref = refOfAddress(href)
+      runs.push(ref ? { kind: 'ref', ...ref, ...(bold ? { bold } : {}) } : { kind: 'link', text: href, href })
       text(tail)
     }
   }
-  text(line.slice(at))
+  text(line.slice(at), false, at === 0)
   return runs
 }
 
-/** Whether a line links to a note or a file, outside code: the links Orca's Markdown cannot open. */
-export function hasVaultLinks(line: string, notePath: string): boolean {
-  return inlineRuns(line, notePath).some((run) => run.kind === 'note' || run.kind === 'file')
+/**
+ * Whether a line has what Orca's Markdown cannot draw, outside code: a link to a note or a file,
+ * which it cannot open, or an issue or pull request, which it would show as a whole address or
+ * as plain text. `refs` false leaves the references out: an indented code block shows none.
+ */
+export function needsRuns(line: string, notePath: string, refs: boolean = true): boolean {
+  return inlineRuns(line, notePath).some((run) => run.kind === 'note' || run.kind === 'file' || (refs && run.kind === 'ref'))
 }
 
 /** `- item`, `* item`, `1. item`: the indent, the marker and the text. */
