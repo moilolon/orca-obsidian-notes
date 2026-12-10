@@ -81,7 +81,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | Orca `>=1.4.246` | The version the plugin needs (`engines.orca` in the manifest) |
 | Access | `trusted-worker`, and `storage:own` for the list of vaults; Orca asks for the approval on install |
 | Vaults | Added in the panel's settings with the folder picker or by pasting the path; no environment variables |
-| Limits | Notes up to 1 MiB, 4000 entries in the tree, 50 search results, 50 backlinks, images up to 10 MiB and a 200 MB image cache |
+| Limits | Notes up to 1 MiB, 4000 entries in the tree (2000 of them open at once), 50 search results, 50 backlinks, images up to 10 MiB and a 200 MB image cache |
 
 ---
 

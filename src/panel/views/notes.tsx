@@ -39,6 +39,39 @@ function withCounts(items: readonly TreeItem[]): TreeItem[] {
   return items.map((item) => (item.children ? { ...item, description: String(countNotes(item.children)), children: withCounts(item.children) } : item))
 }
 
+/** The items, every level counted, that Orca draws in one Tree; past them it draws none. */
+export const TREE_ROWS = 2000
+
+/**
+ * What the Tree is given: the rows of the open folders only, each closed folder one row that
+ * loads its own when it opens, so a vault of any size stays under TREE_ROWS. Every row of a level
+ * drawn is kept before a folder of it opens; a folder whose rows no longer fit stays closed, and
+ * `full` says so.
+ */
+export function visibleTree(items: readonly TreeItem[], open: readonly string[]): { items: TreeItem[]; open: string[]; full: boolean } {
+  const wanted = new Set(open)
+  const opened: string[] = []
+  let left = TREE_ROWS
+  let full = false
+  const level = (list: readonly TreeItem[]): TreeItem[] => {
+    const rows = list.slice(0, left)
+    if (rows.length < list.length) full = true
+    left -= rows.length
+    return rows.map((item) => {
+      if (!item.children) return item
+      const { children, ...folder } = item
+      if (!wanted.has(item.key)) return { ...folder, hasChildren: true }
+      if (children.length > left) {
+        full = true
+        return { ...folder, hasChildren: true }
+      }
+      opened.push(item.key)
+      return { ...folder, children: level(children) }
+    })
+  }
+  return { items: level(items), open: opened, full }
+}
+
 export function NotesView() {
   const items = read(tree)
   if (items === null) return <Spinner label={text('readingVault')} />
@@ -49,6 +82,8 @@ export function NotesView() {
   const shown = filterTree(items, filter)
   const folders = folderKeys(items)
   const filtering = Boolean(filter.trim())
+  // While filtering, every folder on the way to a match is open, but for the ones the person folded.
+  const drawn = visibleTree(withCounts(shown), filtering ? folderKeys(shown).filter((key) => !read(filterFolded).includes(key)) : read(expanded))
   return (
     <Stack gap="sm">
       {/* The filter and, beside it, the tree's two actions: unfold and fold every folder. */}
@@ -81,10 +116,9 @@ export function NotesView() {
       ) : (
         <Tree
           label={text('notesTree')}
-          items={withCounts(shown)}
+          items={drawn.items}
           selected={read(lastNote) || undefined}
-          // While filtering, every folder on the way to a match is open, but for the ones the person folded.
-          expanded={filtering ? folderKeys(shown).filter((key) => !read(filterFolded).includes(key)) : read(expanded)}
+          expanded={drawn.open}
           maxHeight="none"
           onToggle={({ key, expanded: open }) => {
             if (filtering) set(filterFolded, open ? read(filterFolded).filter((k) => k !== key) : [...read(filterFolded), key])
@@ -95,6 +129,7 @@ export function NotesView() {
           }}
         />
       )}
+      {shown.length && drawn.full ? <Text muted size="xs">{text('treeFull')}</Text> : null}
       {read(truncated) ? <Text muted size="xs">{text('truncated', { count: read(treeLimit) })}</Text> : null}
     </Stack>
   )
