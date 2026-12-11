@@ -14,6 +14,19 @@ export const LONG_PROPERTY_CHARS = 120
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
 const FRONT_MATTER_BODY = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 
+/** The block at the very start of a note, as the file has it: a byte-order mark and CRLF line ends allowed here so that a caller can refuse them, never read as properties. */
+const LEADING_BLOCK = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
+
+/**
+ * The front matter's lines exactly as the file has them, from the opening `---` through the closing
+ * one and its line end, or null when the note does not start with a closed block. The writer of a
+ * task note's state compares it with the file byte for byte.
+ */
+export function frontMatterBlock(text: string): string | null {
+  const match = LEADING_BLOCK.exec(text)
+  return match ? match[0] : null
+}
+
 /** The note without its YAML front matter. */
 export function stripFrontMatter(text: string): string {
   return text.replace(FRONT_MATTER, '')

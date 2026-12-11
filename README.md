@@ -59,7 +59,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   `src/protocol.ts`.
 - **No build step.** Orca loads the `.ts` and `.tsx` files as they are; `node_modules` only
   brings the development types.
-- **It reads your vaults and writes to one in a single case.** When you press the box of a task
+- **It reads your vaults and writes to one in two cases.** When you press the box of a task
   (`[ ]`, `[x]` or `[X]`), the worker changes that task's line in the note, in the file itself: the
   mark, and the `✅` and today's day after its last field (removed when you untick it). A task that
   repeats (`🔁`) also gets the line of its next occurrence, written above it as the Tasks plugin
@@ -67,8 +67,16 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   weekdays, days of the week, days of the month and `when done` in a few forms); a task with
   another rule, or a `🔁` the plugin does not read as one, says so and cannot be ticked here. It writes only if the line is still what the
   panel showed and the file did not change meanwhile, keeps every other byte of the note, and, if
-  the write fails, tries to put the note back as it was (it tells you when it could not). Nothing
-  else of a vault is ever written.
+  the write fails, tries to put the note back as it was (it tells you when it could not). The other
+  case is a task note (the tag `task`, as the TaskNotes plugin keeps one) that does not repeat: its
+  header has a button that completes it and, once done, one that reopens it. Completing changes up
+  to three lines of its properties, as TaskNotes writes them: `status: done`, `dateModified` when the
+  note has it, and `completedDate` with today's day as the last line; reopening puts `status: open`
+  back and removes `completedDate`. It does this only from `open`, `in-progress`, `on-hold`,
+  `planned`, `deferred`, `blocked`, `someday` or `ready`, never for a note that repeats or one whose
+  properties it does not read with certainty (a quoted or repeated `status`, a comment after it, CRLF
+  line ends, a byte-order mark), and with the same guards as a tick. Nothing else of a vault is ever
+  written.
   It also keeps the list of vaults and, when it runs from a development folder, a copy of the images it shows and the pictures it draws in
   its `cache/` folder (up to 200 MB). Installed, it writes nothing there: images, badges and
   diagrams show as text until Orca can show pictures a plugin makes.

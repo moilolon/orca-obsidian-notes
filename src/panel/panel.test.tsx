@@ -1613,3 +1613,128 @@ test('the error of one note stays through a send for another, and goes with a se
   assert.ok(!shows(same.view, 'started without the note'))
   await same.view.unmount()
 })
+
+// Phase 9: completing a task note.
+
+const TASK_FRONT = '---\ntags:\n  - task\nstatus: open\ndateModified: 2026-12-01T09:00:00.000+01:00\n---\n'
+
+test('pressing the control of a task note asks the worker with the front matter as shown, and the note read again shows the undo', async () => {
+  const notes: Record<string, string> = { 'Docs/Chore.md': `${TASK_FRONT}# Chore\n` }
+  const asked: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.completeTask': (params) => {
+        asked.push(params)
+        notes[params.path] = params.done ? '---\ntags:\n  - task\nstatus: done\ndateModified: 2026-12-10T22:50:49.756+01:00\ncompletedDate: 2026-12-10\n---\n# Chore\n' : `${TASK_FRONT}# Chore\n`
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chore.md' } }
+  })
+  await view.settled()
+  assert.equal(view.find({ type: 'Button', text: 'Reopen: sets the status to open' }), null)
+  await view.press({ type: 'Button', text: 'Mark task as done' })
+  await view.settled()
+  assert.deepEqual(asked, [{ vault: VAULT, path: 'Docs/Chore.md', frontMatter: TASK_FRONT, done: true }])
+  // The note is read again: it is done, and the control undoes that.
+  assert.ok(view.find({ type: 'Badge', text: 'done' }), view.summary().join(' | '))
+  assert.equal(view.find({ type: 'Button', text: 'Mark task as done' }), null)
+  await view.press({ type: 'Button', text: 'Reopen: sets the status to open' })
+  await view.settled()
+  assert.equal((asked[1] as { done: boolean }).done, false)
+  assert.equal((asked[1] as { frontMatter: string }).frontMatter, '---\ntags:\n  - task\nstatus: done\ndateModified: 2026-12-10T22:50:49.756+01:00\ncompletedDate: 2026-12-10\n---\n')
+  assert.ok(view.find({ type: 'Button', text: 'Mark task as done' }), view.summary().join(' | '))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('a task note in a status of the eight can be completed, and one that recurs, is cancelled, is not a task or is in a shape refused shows no control', async () => {
+  const task = (...lines: string[]): string => ['---', 'tags: [task]', ...lines, '---', '# T', ''].join('\n')
+  const notes: Record<string, string> = {
+    'Docs/Doing.md': task('status: in-progress'),
+    'Docs/Recurs.md': task('status: open', 'recurrence: FREQ=WEEKLY;BYDAY=MO'),
+    'Docs/Cancelled.md': task('status: cancelled'),
+    'Docs/Plain.md': '---\ntags: [note]\nstatus: open\n---\n# T\n',
+    'Docs/Quoted.md': task('status: "open"'),
+    'Docs/Twice.md': task('status: open', 'status: done'),
+    'Docs/Comment.md': task('status: open # soon'),
+    'Docs/Crlf.md': task('status: open').replace(/\n/g, '\r\n'),
+    'Docs/Bom.md': `﻿${task('status: open')}`,
+    'Docs/Stamped.md': task('status: open', 'completedDate: 2026-12-01'),
+    'Docs/Nothing.md': task('priority: high')
+  }
+  const shown = async (path: string): Promise<{ complete: boolean; reopen: boolean }> => {
+    const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: path } } })
+    await view.settled()
+    const result = { complete: view.find({ type: 'Button', text: 'Mark task as done' }) !== null, reopen: view.find({ type: 'Button', text: 'Reopen: sets the status to open' }) !== null }
+    await view.unmount()
+    return result
+  }
+  assert.deepEqual(await shown('Docs/Doing.md'), { complete: true, reopen: false })
+  for (const name of ['Recurs', 'Cancelled', 'Plain', 'Quoted', 'Twice', 'Comment', 'Crlf', 'Bom', 'Stamped', 'Nothing']) {
+    assert.deepEqual(await shown(`Docs/${name}.md`), { complete: false, reopen: false }, name)
+  }
+})
+
+test('a done task note shows the undo, and a refused press shows its code’s text and reads the note again', async () => {
+  const notes: Record<string, string> = { 'Docs/Chore.md': '---\ntags: [task]\nstatus: done\ncompletedDate: 2026-12-09\n---\n# Chore\n' }
+  let reads = 0
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.read': ({ path }) => (reads++, { path, title: 'Chore', text: notes[path] }),
+      'notes.completeTask': () => {
+        notes['Docs/Chore.md'] = '---\ntags: [task]\nstatus: cancelled\n---\n# Chore\n'
+        throw hostError('invalid_params', 'tasknote_front_changed')
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chore.md' } }
+  })
+  await view.settled()
+  const before = reads
+  await view.press({ type: 'Button', text: 'Reopen: sets the status to open' })
+  await view.settled()
+  assert.ok(view.find({ text: /properties changed on disk/ }), view.summary().join(' | '))
+  assert.ok(reads > before)
+  // Read again: the note is cancelled now, so no control.
+  assert.equal(view.find({ type: 'Button', text: 'Reopen: sets the status to open' }), null)
+  assert.ok(view.find({ type: 'Badge', text: 'cancelled' }))
+  await view.unmount()
+})
+
+test('the control of a task note speaks Spanish', async () => {
+  const notes: Record<string, string> = { 'Docs/Chore.md': `${TASK_FRONT}# Chore\n` }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'es', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chore.md' } } })
+  await view.settled()
+  assert.ok(view.find({ type: 'Button', text: 'Marcar tarea como hecha' }), view.summary().join(' | '))
+  await view.unmount()
+})
+
+test('a press while a write is in flight is ignored', async () => {
+  const notes: Record<string, string> = { 'Docs/Chore.md': `${TASK_FRONT}# Chore\n` }
+  const asked: unknown[] = []
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((done) => (release = done))
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.completeTask': async (params) => {
+        asked.push(params)
+        await gate
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chore.md' } }
+  })
+  await view.settled()
+  const first = view.press({ type: 'Button', text: 'Mark task as done' })
+  await new Promise((done) => setTimeout(done, 30))
+  const second = view.press({ type: 'Button', text: 'Mark task as done' })
+  await new Promise((done) => setTimeout(done, 30))
+  release()
+  await Promise.all([first, second])
+  assert.equal(asked.length, 1)
+  await view.unmount()
+})

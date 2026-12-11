@@ -6,10 +6,11 @@
 import { Badge, Box, Button, Callout, Heading, IconButton, Image, KeyValue, List, ListItem, read, Row, Select, Separator, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
 import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
 import { folderCrumbs, splitTitle } from '../../markdown/sections'
+import { taskNotePressable } from '../../markdown/task-note-edit'
 import { completedOn, taskDayText, taskDueState, taskNote, type Recurrence, type TaskNote } from '../../markdown/task-note'
 import type { Property } from '../../markdown/types'
 import { chooseKind, chooseWorkspace, closeSend, sendTo, shownKind, toggleSend } from '../actions/agents'
-import { followLink } from '../actions/note'
+import { completeTaskNote, followLink } from '../actions/note'
 import { showInTree } from '../actions/navigation'
 import type { MessageKey } from '../i18n'
 import { FilesView } from '../segments/files'
@@ -140,6 +141,24 @@ function TaskChips(task: TaskNote, day: string, links: readonly ResolvedLink[]) 
       {chips}
     </Row>
   ) : null
+}
+
+/**
+ * The control that completes a task note, or undoes that: only for a note whose front matter the
+ * worker can change (`taskNotePressable`, the same answer it checks). The undo says it sets the
+ * status to open, since the note no longer says what it was before.
+ */
+function TaskControl(open: OpenNote) {
+  const press = taskNotePressable(open.frontMatter)
+  if (!press) return null
+  const label = text(press === 'complete' ? 'completeTaskNote' : 'reopenTaskNote')
+  return (
+    <Row gap="xs">
+      <Button variant="outline" size="xs" icon={press === 'complete' ? 'check' : 'refresh'} tooltip={label} onPress={() => guarded(() => completeTaskNote(press === 'complete'))}>
+        {label}
+      </Button>
+    </Row>
+  )
 }
 
 /**
@@ -341,6 +360,7 @@ export function NoteHeader(open: OpenNote) {
             </Box>
           </Box>
           {task ? TaskChips(task, read(today), open.links) : null}
+          {task ? TaskControl(open) : null}
         </Stack>
         {read(noteNotSent) === sendKey(open.path) ? (
           // A new agent started and never got the note: said here, since the menu closed on the send.

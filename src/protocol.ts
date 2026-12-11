@@ -120,6 +120,14 @@ declare module 'orca' {
      */
     'notes.tick': { input: { vault: string; path: string; line: number; raw: string; done: boolean }; output: { done: boolean } }
     /**
+     * Completes (`done` true) or undoes (`done` false) a task note that does not recur: it changes up
+     * to three lines of the front matter (`status`, `dateModified` when the note has it, `completedDate`)
+     * and nothing else. `frontMatter` is the whole block the panel was shown, as the file has it, or
+     * null when the note has none; the worker writes only when the file still starts with it, and
+     * answers an error code, writing nothing, for each shape it refuses.
+     */
+    'notes.completeTask': { input: { vault: string; path: string; frontMatter: string | null; done: boolean }; output: { done: boolean } }
+    /**
      * The agents of this machine the note can be sent to. It sends nothing and reads no text of
      * the note: it checks the note is one of the vault's and has its full path.
      */

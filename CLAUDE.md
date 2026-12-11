@@ -34,7 +34,11 @@ code.
   `dueState` take it as an argument), `task-note.ts` (a note whose `tags` hold `task`, as TaskNotes
   keeps it: its properties read into the status, priority, due and scheduled days, recurrence (an
   RRULE read here, in words), completed days, contexts and projects, which the note's header draws
-  as chips; also pure and clock-free),
+  as chips; also pure and clock-free), `task-note-edit.ts` (whether a task note's front matter can
+  be completed or undone, and its lines after: `status` in place, `dateModified` moved when there,
+  `completedDate` last; `taskNotePressable` is the one answer for the panel and the worker, as
+  `tickable` is for a task line, and it reads no clock and no zone: the moment and the day are
+  arguments),
   `refs.ts` (the issues and pull requests a line refers to, as `owner/repo#123` or a GitHub or
   GitLab address, each as a short name and an address built from the text alone: nothing is
   fetched).
@@ -84,7 +88,7 @@ code.
       one).
 - `src/worker/`: `worker.ts` holds `activate()`, one handler per request of the protocol, over
   the modules beside it.
-    - `tick.ts`: the only write to a vault (`notes.tick`, a task's box pressed). It works on the
+    - `tick.ts`: the guarded write every change to a note goes through (`guardedWrite`, one at a time) and the tick (`notes.tick`, a task's box pressed). It works on the
       file's bytes, in place at the note's real path: size and time, read, compare the line with the
       panel's `raw`, size and time again, write; it changes the mark and the `✅` day of that line
       and nothing else, but that ticking a task that recurs also writes the line of its next
@@ -94,6 +98,15 @@ code.
       front matter and the comments it leaves out: `stripComments` says where each kept line was);
       `tickable` (`segments.ts`) is the one answer, for the panel and the worker, to whether a
       task's box can be pressed: a task that recurs only with a rule `recurrence.ts` reads. Its tests write only in a temporary folder they make.
+    - `task-note-write.ts`: the other write (`notes.completeTask`, the control in a task note's
+      header), over `guardedWrite`: it reads the clock and the zone, hands `task-note-edit.ts` the
+      moment as `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` and the local day, and writes only from the first
+      changed front matter line on. The request carries the whole front matter block the panel was
+      shown (`frontMatterBlock`, kept in `OpenNote.frontMatter`); the worker refuses, each with its own
+      `tasknote_*` code, when the file no longer starts with it or the note is one the contract does
+      not allow (recurs, not a task note, a status outside the eight or not `done`, a key twice or
+      not a plain one-line value, CRLF or a byte-order mark, a `completedDate` already there). Its
+      golden files are S5's invented notes in `fixtures/task-notes/`.
     - `vault-list.ts` (the vaults the person added, in the plugin's storage, and the guard of
       what the panel may reach: a known vault, a note inside it after following links),
       `vault-index.ts` (a vault's tree and files, watched with `fs.watch`; a change tells the
