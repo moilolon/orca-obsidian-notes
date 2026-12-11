@@ -98,6 +98,10 @@ export type Task = {
    * has, and the panel draws it with its `marker` and no box, so Orca's Markdown numbers none of the list again.
    */
   plain?: true
+  /** On a `plain` item that links to a note or a file: its text as runs the panel draws, so the links can be pressed. */
+  runs?: Inline[]
+  /** On a `plain` item with vault images in its text: the panel points them at their copies. */
+  images?: InlineImage[]
 }
 
 /** A note the text links to: what the button reads and the target the worker resolves. */

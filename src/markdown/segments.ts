@@ -29,6 +29,8 @@ const TASK = /^(([ \t]*)([-*+]|\d{1,9}[.)])\s+\[)(.)(\]\s+)(.*)$/
 /** A numbered item: the indent, its number and its delimiter, and what follows. */
 const NUMBERED = /^([ \t]*)(\d{1,9})([.)])(?=\s|$)/
 const BULLET = /^([ \t]*)[-*+](?=\s|$)/
+/** A thematic break, which ends a list. */
+const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/
 const TASK_STATUSES: Record<string, TaskStatus> = { x: 'done', X: 'done', '-': 'cancelled', '/': 'doing' }
 
 /** A task line's level (a tab or two spaces each), status, fields and text, and its marker when it is numbered; null for any other line. */
@@ -355,14 +357,21 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
     }
     if (i > listEnd && LIST_ITEM.test(lines[i])) {
       listEnd = i
-      while (listEnd + 1 < lines.length && LIST_ITEM.test(lines[listEnd + 1])) listEnd++
+      // The list runs through the lines under its items (wrapped, lazy or deeper) up to a blank line or the line
+      // that starts another block, as the gathering of a list does once wrapped lines are joined.
+      while (listEnd + 1 < lines.length && (LIST_ITEM.test(lines[listEnd + 1]) || (continuesProse(lines[listEnd + 1]) && !RULE.test(lines[listEnd + 1])))) listEnd++
       listHoldsTask = lines.slice(i, listEnd + 1).some((item) => NUMBERED.test(item) && TASK.test(item))
     }
     if (i <= listEnd && listHoldsTask && NUMBERED.test(lines[i]) && !TASK.test(lines[i])) {
       // An item that is no task, drawn with its marker as written and no box.
       const [, indent, marker, text] = LIST_ITEM.exec(lines[i])!
       flushMarkdown()
-      const item: Task = { level: Math.floor(indent.replace(/\t/g, '  ').length / 2), status: 'todo', text: proseLine(text), marker, plain: true }
+      // Its text is what the list item had before: runs when it links to a note or a file, so those can be pressed, else Markdown with its images.
+      const level = Math.floor(indent.replace(/\t/g, '  ').length / 2)
+      const images = inlineImages(text, notePath)
+      const item: Task = needsRuns(lines[i], notePath)
+        ? { level, status: 'todo', text: proseLine(text), marker, plain: true, runs: inlineRuns(text, notePath) }
+        : { level, status: 'todo', text: proseLine(text), marker, plain: true, ...(images.length ? { images } : {}) }
       const last = segments[segments.length - 1]
       if (last && last.kind === 'tasks') last.items.push(item)
       else segments.push({ kind: 'tasks', items: [item] })

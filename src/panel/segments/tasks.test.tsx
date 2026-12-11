@@ -73,3 +73,20 @@ test('draws a numbered task with its marker as written before the box, and an it
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('an item that is no task draws its link to a note as a button, and a numbered task that recurs in a list that cannot be renumbered says why it is not pressable', async () => {
+  // The wrapped line splits the segments, but the list is the panel's throughout: the item after it is the panel's.
+  const [first, second] = noteSegments('1. [ ] Wash 🔁 every week 📅 2026-03-06\nstray\n2. see [[Other]]\n').filter((segment) => segment.kind === 'tasks')
+  assert.equal(first.kind, 'tasks')
+  assert.equal(second.kind, 'tasks')
+  if (first.kind !== 'tasks' || second.kind !== 'tasks') throw new Error('no tasks')
+  for (const [locale, words] of [['en-US', 'Not pressable'], ['es-ES', 'No se puede marcar']] as const) {
+    const view = await mount(() => TasksView(first, '2026-03-04'), { locale })
+    assert.ok(view.find({ text: new RegExp(words) }), view.summary().join(' | '))
+    assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 0)
+    await view.unmount()
+  }
+  const view = await mount(() => TasksView(second, '2026-03-04'), { locale: 'en-US' })
+  assert.ok(view.find({ type: 'Button', text: 'Other' }), view.summary().join(' | '))
+  await view.unmount()
+})

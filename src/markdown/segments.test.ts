@@ -245,7 +245,14 @@ test('draws a numbered list that holds a task from its first line to its last, a
       items: [
         { level: 0, status: 'todo', text: 'Lead in', marker: '1.', plain: true },
         { level: 0, status: 'todo', text: 'One', marker: '2.', line: 4, raw: '2. [ ] One', renumber: false },
-        { level: 0, status: 'todo', text: 'Two **b** **A**', marker: '3.', plain: true },
+        {
+          level: 0,
+          status: 'todo',
+          text: 'Two **b** **A**',
+          marker: '3.',
+          plain: true,
+          runs: [{ kind: 'text', text: 'Two ' }, { kind: 'text', text: 'b', bold: true }, { kind: 'text', text: ' ' }, { kind: 'note', text: 'A', target: 'A' }]
+        },
         { level: 0, status: 'todo', text: 'Odd', marker: '4)', plain: true }
       ]
     },
@@ -335,4 +342,37 @@ test('a note with numbered tasks and everything else a note holds reads as witho
   assert.ok(base.some((segment) => segment.kind === 'list' && segment.items.map((item) => item.marker).join() === '1.,2.'), JSON.stringify(base))
   assert.ok(base.some((segment) => segment.kind === 'markdown' && segment.text.includes('1. [ ] inside a fence')))
   assert.ok(base.some((segment) => segment.kind === 'markdown' && segment.text.includes('    1. Numbered under a bullet')))
+})
+
+test('a numbered list that holds a task runs through the lines under its items: a wrapped, lazy or deeper line does not split it', () => {
+  const items = (text: string): [string | undefined, string, boolean | undefined][] =>
+    noteSegments(text).flatMap((segment) => (segment.kind === 'tasks' ? segment.items.map((task): [string | undefined, string, boolean | undefined] => [task.marker, task.text, task.plain]) : []))
+  const markdown = (text: string): string[] => noteSegments(text).flatMap((segment) => (segment.kind === 'markdown' ? [segment.text] : []))
+  // A wrapped line after the task: the item after it is the panel's, and only the wrapped line is left to Orca.
+  assert.deepEqual(items('1. [ ] task\n   wrapped\n2. plain item\n'), [['1.', 'task', undefined], ['2.', 'plain item', true]])
+  assert.deepEqual(markdown('1. [ ] task\n   wrapped\n2. plain item\n'), ['   wrapped'])
+  assert.deepEqual(items('1. [ ] task\nlazy continuation\n2. b\n'), [['1.', 'task', undefined], ['2.', 'b', true]])
+  // A wrapped line before the task: the item before it is the panel's too.
+  assert.deepEqual(items('1. first\n   wrapped\n2. [ ] task\n'), [['1.', 'first', true], ['2.', 'task', undefined]])
+  assert.deepEqual(markdown('1. first\n   wrapped\n2. [ ] task\n'), ['   wrapped'])
+  // A plain item with a sub-list: the item is the panel's, the sub-list is Orca's, and the next item the panel's again.
+  assert.deepEqual(items('1. [ ] a\n2. plain\n    - sub\n    - sub two\n3. plain two\n'), [['1.', 'a', undefined], ['2.', 'plain', true], ['3.', 'plain two', true]])
+  assert.deepEqual(markdown('1. [ ] a\n2. plain\n    - sub\n    - sub two\n3. plain two\n'), ['    - sub\n    - sub two'])
+  // A blank line, a heading, a rule or a table ends it: what follows is as it was.
+  assert.deepEqual(markdown('1. [ ] a\n\n2. b\n'), ['\n2. b\n'])
+  assert.deepEqual(markdown('1. [ ] a\n---\n2. b\n'), ['---\n2. b\n'])
+})
+
+test('an item of such a list that is no task keeps what a list item had: its links to notes and files as runs, and its images', () => {
+  const [tasks] = noteSegments('1. [ ] a\n2. see [[Other]] and **bold**\n3. [[doc.pdf]]\n4. ![](pic.png)\n5. plain\n', 'Docs/N.md')
+  assert.equal(tasks.kind, 'tasks')
+  if (tasks.kind !== 'tasks') return
+  const [, note, file, image, plain] = tasks.items
+  assert.deepEqual(note.runs, [{ kind: 'text', text: 'see ' }, { kind: 'note', text: 'Other', target: 'Other' }, { kind: 'text', text: ' and ' }, { kind: 'text', text: 'bold', bold: true }])
+  assert.deepEqual(file.runs, [{ kind: 'file', text: 'doc.pdf', target: 'doc.pdf' }])
+  assert.equal(image.runs, undefined)
+  assert.equal(image.images?.length, 1)
+  assert.equal(image.images?.[0].src, 'pic.png')
+  assert.equal(plain.runs, undefined)
+  assert.equal(plain.images, undefined)
 })

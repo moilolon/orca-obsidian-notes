@@ -9,7 +9,9 @@ import { dueState } from '../../markdown/task-fields'
 import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
 import { tickTask } from '../actions/note'
 import { guarded, text } from '../state'
+import { MarkdownView } from './markdown'
 import { TASK_BOX_WIDTH } from './layout'
+import { Runs } from './runs'
 
 /** The box each task status shows. */
 const TASK_BOXES: Record<TaskStatus, string> = { todo: '⬜', done: '✅', cancelled: '❌', doing: '🔄' }
@@ -32,6 +34,8 @@ function chips(task: Task, today: string): { label: string; tone: Tone }[] {
   const unread = repeatNotRead(task)
   if (task.recurrence) out.push({ label: text(unread ? 'repeatsNotRead' : 'repeats', { rule: task.recurrence }), tone: 'neutral' })
   else if (unread) out.push({ label: text('repeatsUnread'), tone: 'neutral' })
+  // A numbered task that recurs, in a list that cannot be renumbered: why its box cannot be pressed.
+  if (task.renumber === false && task.recurrence !== undefined && task.status === 'todo' && !repeatNotRead(task)) out.push({ label: text('renumberHeld'), tone: 'neutral' })
   if (task.start) out.push({ label: text('startsOn', { day: task.start }), tone: 'neutral' })
   if (task.scheduled) out.push({ label: text('scheduledOn', { day: task.scheduled }), tone: 'neutral' })
   if (task.due) {
@@ -76,7 +80,8 @@ export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: s
             </Box>
             <Box grow>
               <Stack gap="xs">
-                {task.text ? <Markdown content={task.status === 'done' || task.status === 'cancelled' ? `~~${task.text}~~` : task.text} /> : null}
+                {task.runs ? Runs(task.runs) : task.images ? MarkdownView({ kind: 'markdown', text: task.text, images: task.images }) : null}
+                {task.runs || task.images ? null : task.text ? <Markdown content={task.status === 'done' || task.status === 'cancelled' ? `~~${task.text}~~` : task.text} /> : null}
                 {fields.length ? (
                   <Row gap="xs" wrap>
                     {fields.map((field) => (
