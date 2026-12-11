@@ -135,8 +135,43 @@ told again.
   each other, an inline module, dynamic `import()`, a `.ts` entry with the reader, and a
   `.ts` entry importing `.js` modules with their extension or without. Not run there: an
   import map, a `.ts` file named in a page's `<script>`, a `.ts` imported with its extension
-  from `.js`. Whether that copy is checked on mount was not seen. The frame's own
-  `Content-Security-Policy` was never read; an inline script and an inline module ran in it.
+  from `.js`. Whether that copy is checked on mount was not seen. An inline script and an
+  inline module ran in it.
+- What Orca's frame sends with an HTML panel's page (S8, read on 2026-12-11, the same from a
+  development folder and from an installed copy): `Content-Security-Policy: default-src
+  'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self'
+  'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data:
+  blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'none';
+  object-src 'none'; base-uri 'none'; form-action 'none'`. So an inline handler put into the
+  page runs, `eval` and `new Function` do not, and the page fetches nothing from the web. A
+  `<meta>` policy the entry adds applies on top of it once the page is loaded again, and the
+  frame works under `default-src 'self'; img-src 'self' data:; style-src 'self'
+  'unsafe-inline'; object-src 'none'; base-uri 'none'` (the one tried): storage, `import()`,
+  requests, shipped pictures and stylesheets, with inline handlers and scripts refused. A
+  policy placed before Orca's own start of the page was not tried.
+- An HTML page (S8): a `.ts` entry loads another `.ts` module by an extensionless `import()`;
+  a top-level `await` works; `orca.storage` (`get`, `set`, `delete`, `keys`) answers in about
+  2 ms and holds the same values for the development and the installed copy of one key; a
+  stylesheet the entry adds as a `<link>` or a `<style>` applies. A refused request rejects
+  with an `Error` whose own properties are `stack`, `message`, `code` and `retryable`
+  (`false`): the worker's `message` and `code` arrive, any other property it set does not; a
+  throw with no code arrives as `action_failed`, a request with no handler as
+  `unknown_method`. `orca.shell.openExternal` of an `https` address asks the person first,
+  as a components `Link` does.
+- A write into the folder of an installed copy turns the whole plugin `errored`
+  (`declarative content changed since it was reviewed`, S8), not only its panel. On a
+  development folder the write loads an HTML page again about 2 s later.
+- With the focus inside an HTML page (S8, seen once each): a shortcut of Orca's own acts and
+  the page does not see the key; the plugin's own shortcut did not arrive on a development
+  folder (the installed copy was not settled), and arrived with the focus in a terminal or
+  in Orca's chat. Not tried: the same with the focus in a components panel, and whether a
+  page that calls `focus()` when a post arrives gets the focus.
+- `orca plugin validate` and `check` test a plugin's host calls against its access list in
+  the first 64 files its entries load, all entries together, each file once, those reached
+  only by `import type` included, and warn of the rest. A plugin over the count still loads
+  (seen with 70 files on 2026-12-11). The worker and the components panel come to exactly 64.
+- The plugin's storage takes a value of at most 256 KiB (read in Orca 1.4.300's source, not
+  run; the testing kit does not hold it).
   What the components runtime keeps for a plugin (`persist: 'plugin'`) is not the plugin's
   storage, and Orca's types give a page only the storage.
 - Orca's worker host (S7, once, Node 24.23 on Windows) loads `.js` modules beside a worker's
@@ -146,7 +181,8 @@ told again.
   loopback server (the lowest Node that has the call was not run).
 - The theme an HTML panel gets (S6, read on 2026-12-10 with the themes the owner had set; the
   app theme the person picks changes the colors): a `light` or `dark` class on `<html>`, no
-  `data-theme`, `color-scheme: light dark`; `<html>` at 16px, which `--orca-radius` `.625rem`
+  `data-theme`, `color-scheme: light dark` (S8 read the computed value on `<html>` as `normal`:
+  one of the two readings is off, and the page sets its own); `<html>` at 16px, which `--orca-radius` `.625rem`
   counts from; body text in `--orca-font-sans` (`"Geist", -apple-system, BlinkMacSystemFont,
   "Segoe UI", sans-serif`) at 13px with a line height of 18.2px; `--orca-font-mono` `"SF
   Mono", SFMono-Regular, ui-monospace, "Cascadia Code", Menlo, Consolas, "Liberation Mono",
@@ -278,7 +314,6 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
-| S8 | What does Orca's frame do with the page's mechanics? On one throwaway plugin with a `.ts` entry, loaded once by the owner from a development folder and, in the same sitting, installed from its folder: (a) does a module that imports nothing, filled by the entry before the state is read, give the unchanged `state.ts` its atoms; (b) does a picture of a plugin file, given by a relative address, show, one written after the page loaded included; (c) do a shortcut of the throwaway plugin's own (another key than `Mod+Alt+O`, which the loaded `local.notes` holds) and Orca's own shortcuts work while the focus is inside the page; (d) does opening an `https` address from a press ask the person first, and does a components `Link` ask the same; (e) does an `<img onerror>` put in on purpose run, and does the frame still work when the page carries its own `Content-Security-Policy`; (f) what shape has the rejection of a request the worker refused; (g) does the page read and write the plugin's storage before its first draw; (h) does a stylesheet the `.ts` entry adds load? | H2 | Each no is written into *The move to an HTML panel* before H2: (a) the entry hands the filling another way; (b) pictures go as bytes, which needs a new request of the worker and meets the 1 MiB limit of an answer: an exception for the owner to accept, with its phase written first; (c) and (d) become exceptions for the owner to accept or the move stops; (e) the page relies on its own rules alone; (f) the stand-in copies what was seen; (g) H1b stands, and the move stops until the page has another way to what the panel remembers; (h) the styles go in the page as text. |
 
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
@@ -299,6 +334,7 @@ answer says so.
 | S6 | What S4 left open: (a) can an HTML panel load the reading of a note (`src/markdown/`) in Orca's own frame with no build step and the types still checked; (b) does S4's tooling find a browser and pass on the Linux job; (c) what are Orca's real theme values, in light and dark? | (a) Yes in the frame, on a development folder on Windows, proven once by the owner on a throwaway panel on 2026-12-10 (Electron 45.6, Chrome 156), with no error or CSP event on the page: module scripts that import each other by relative path inside the plugin's folder, inline module scripts, an import map and dynamic `import()` all loaded, and 12 modules of the reader as JavaScript gave 5 segments, as the TypeScript did. A panel whose entry is a `.ts` file loaded the reader unchanged, extensionless imports and all, which is what Orca's authoring guide says of a `.ts` entry (it is transpiled, an `html` panel "gets a generated page around it", and "`./todos` finds `todos.ts`"). Beyond the guide, and only seen: a `.ts` file named in a page's `<script>`, or imported from a `.js` file with its `.ts` extension, loaded too; an extensionless `import()` from a `.js` file failed. Not proven: an installed copy, macOS or Linux. The types stay checked either way: by `tsc` as today for `.ts`, or by `tsc` with `checkJs` for JavaScript with JSDoc types, which on the 3 modules converted (of 13) caught a wrong argument and a wrong property across modules. That conversion is 196 places that need a type (one module's 14 places took about 100 lines of JSDoc), 37 import lines, `types.ts` as a `.d.ts`, `pure.test.ts` and the `tsc` configuration, counted on the reader before `task-note.ts` and phase 4; the worker reading those `.js` modules was proven under `orca plugin test` only, not in Orca's worker host. The other way, the worker building the segments, was not needed: as JSON they are 2 to 6 times the note's text and pass 1 MiB at a note of about 510 KiB, about 170 KiB when dense with links, so it would need a paged protocol. (b) Yes, once: on the Linux job (`ubuntu-26.04`), in a draft `chore:` pull request closed unmerged and its branch deleted, the tooling found Chrome 158 through `CHROME_BIN`, which the runner sets, ran it with `--no-sandbox`, and its tests passed, the check among them inside `npm test`; a step of its own in `checks.yml` is a workflow change, the owner's. (c) Yes: section 2 holds the values read. | The reader stays in `src/markdown/`, shared by the panel and the worker, and the worker does not build the segments. Whether it stays `.ts` or becomes JavaScript with JSDoc types is the choice of the plan for the move, and S7 answers what that choice still lacks: S4's tooling loads a page from `file:`, where a browser serves no `.ts`; the frame was seen on a development folder only; and the worker host was not tried with `.js` modules. The move is planned after S7 and phases 5, 6 and 9 (*The move to an HTML panel*). |
 | S7 | What S6 left open: (a) can S4's tooling load the unchanged `.ts` code of a panel with no package and no build output, on Windows and on the Linux job; (b) does the frame load, from an installed copy, module scripts, a `.ts` entry and a `.ts` entry that imports `.js` modules; (c) does Orca's worker host load `.js` modules of the reader beside its `.ts` ones? | Yes to the three, on 2026-12-10. (a) S4's tooling with a loopback server of 44 lines of Node, which answers a `.ts` file with its types stripped by Node's own `module.stripTypeScriptTypes` and resolves extensionless addresses, loaded the unchanged reader and the panel's `state.ts`, `i18n.ts` and three of its actions (`note.ts`, `navigation.ts`, `drawings.ts`; the `orca` import met by a stand-in of 10 lines), mounted and pressed, on Windows (Node 26, Edge; captured there, and the captures looked at) and once on the Linux job (Node 24, Chrome; a draft `chore:` pull request closed unmerged, its branch deleted). `tsc --erasableSyntaxOnly` finds nothing to keep in `src/markdown/`, `src/worker/` or the panel's files without JSX; Node's stripper cannot take the 17 `.tsx` files, for their JSX. The tooling now opens a loopback port, which S4's did not (a way with no port was not tried), and its server resolves what the frame refused (an extensionless `import()` from a `.js` file), so a test can pass there where Orca fails. Not settled: the Node call is marked experimental, its lowest Node was not run, and the repo declares no Node version. (b) By the owner, with a throwaway panel installed from its folder (the coordinator removed it after): module scripts that import each other, an inline module, dynamic `import()`, a `.ts` entry with the unchanged reader, a `.ts` entry importing `.js` modules, and extensionless imports of `.js` from a `.ts` entry all loaded; the page's address carried the first digits of the content hash `orca plugin inspect` gave. Not seen: the inside of the installed folder, so whether the copy is checked on mount as the catalog's is. (c) By the owner, on a throwaway plugin: a `.ts` worker (Node 24.23 in Orca's host) loaded the reader as 12 `.js` modules, two `.js` modules that import each other, and `.ts` modules beside them, statically and by `import()`. | Nothing in the host forces the choice between `.ts` and JavaScript with JSDoc types for the HTML panel: the plan for the move makes it (*The move to an HTML panel*), and says which Node the tooling needs. If the panel stays `.ts`, its views can hold no JSX, or the tooling needs a transform, which is a build step; and the tooling's server has to refuse what the frame refuses. |
 | S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Yes for a task that does not recur; for one that recurs, yes for completing an occurrence only with an RRULE worked out and a form per tool, and nothing proven for undoing one (2026-12-10; TaskNotes 5.2.0 in a throwaway Obsidian vault of the owner's, TaskForge's CLI 1.0.0, not its app, with `TASKFORGE_VAULT` set to a throwaway folder on every command, which its answer named each time; six invented notes). Both change only front matter lines: `status` in place and `completedDate` appended as the last line; undoing puts `status` back and deletes that line. They differ in `dateModified` (TaskNotes writes it on a completion and on an undo, the CLI only on an undo), in an `id` line the CLI adds with one of the owner's settings, and in the shape of an occurrence. A prototype of line edits gave the 17 golden files byte for byte, given the clock, the `id` and the next day of the three notes that recur. The CLI re-indents, unquotes and converts shapes it meets; TaskNotes writes through Obsidian and was not tried on other shapes. The golden files are of one evening at +01:00, the same day in UTC: they do not tell a local day from a UTC one. | Phase 9 follows TaskNotes' form for a task that does not recur; one that recurs is not pressable. |
+| S8 | What does Orca's frame do with the page's mechanics? On one throwaway plugin with a `.ts` entry, loaded once by the owner from a development folder and, in the same sitting, installed from its folder: (a) does a module that imports nothing, filled by the entry before the state is read, give the unchanged `state.ts` its atoms; (b) does a picture of a plugin file, given by a relative address, show, one written after the page loaded included; (c) do a shortcut of the throwaway plugin's own (another key than `Mod+Alt+O`, which the loaded `local.notes` holds) and Orca's own shortcuts work while the focus is inside the page; (d) does opening an `https` address from a press ask the person first, and does a components `Link` ask the same; (e) does an `<img onerror>` put in on purpose run, and does the frame still work when the page carries its own `Content-Security-Policy`; (f) what shape has the rejection of a request the worker refused; (g) does the page read and write the plugin's storage before its first draw; (h) does a stylesheet the `.ts` entry adds load? | Run by the owner on 2026-12-11, once from a development folder and once installed from the same folder (Windows, host API 1.10; nothing on macOS or Linux). (a) Yes: the entry fills the module, then loads the state with `import()`; a static import of the state cannot work, since it makes its atoms when imported. (b) A shipped file shows by a relative address in both. One written after the page loaded shows on a development folder, whose page is loaded again 2 s after the write; on an installed copy the write turns the whole plugin `errored` (`declarative content changed since it was reviewed`). (c) Orca's own shortcut acts and the page never sees the key. The throwaway plugin's own did not arrive with the focus in the page (development folder; not settled on the installed copy) and arrived with the focus in a terminal and in Orca's chat. Not tried with the focus in a components panel. (d) Yes, Orca asks, from the page and from a components `Link` alike. (e) Yes, it runs: the frame's own policy allows inline scripts and handlers and refuses `eval`. Under a policy of the page's own the frame still works (storage, the state, requests, shipped pictures, stylesheets) and inline handlers and scripts no longer run. (f) An `Error` with `message`, `code`, `retryable: false` and a `stack` of the page's; a property the worker added does not arrive; a throw with no code is `action_failed`, a request with no handler `unknown_method`. (g) Yes: a read in about 2 ms, the first draw about 20 ms after the entry starts, the values kept across reloads and shared by the development and the installed copy of one key. (h) Yes, a `<link>` and a `<style>`, in both and under the page's policy. | Section 2 holds the facts. In *The move to an HTML panel*: the page's entry fills `host.ts` and then loads the state with `import()` (H2); the page carries its own policy (H2); the stand-in rejects in the shape seen (H2); pictures reach an installed copy as bytes, H7c's contract; the shortcut with the focus in the page is the move's second exception, which the owner accepted with this change; a web link asks as it did, so no exception. Left for H8's live look: the shortcut and the box's focus on the installed page. |
 
 ## 6. Phases
 
@@ -1020,12 +1056,16 @@ after.
 
 - The move takes nothing away: when it ends the panel does what it did on components,
   view by view. The one thing given up is what the page's Markdown reads less than Orca's
-  (H4), a list the owner agrees before that phase is built. If S8 finds another (the
-  shortcut with the focus in the page, a question before a web link opens), it is written
-  here before H2.
+  (H4), a list the owner agrees before that phase is built. S8 found one more, which the
+  owner accepted on 2026-12-11: with the focus inside the page the command's shortcut may
+  not arrive (it did not on a development folder), while Orca's own shortcuts act and the
+  shortcut works from anywhere else in Orca. Whether components lose the same was not
+  tried. A web link asks first on the page as it does on components (S8), so nothing is
+  given up there.
 - The move adds what a page gives (the owner's choice on 2026-12-11), each in the phase of
   its view and with its test: the tree with no limit of entries (H5); the search box taking
-  the focus when the command shows the search (H6); the lines and colors of the sections
+  the focus when the command shows the search, if Orca gives the page the focus then, which
+  only H8's live look says (H6); the lines and colors of the sections
   drawn by the page's styles, with no picture asked of the worker (H7a); and pictures,
   badges and diagrams in an installed copy, which on components shows them as text (H7c).
   None of these has a components form: H9 proves the way back to what components did.
@@ -1057,9 +1097,16 @@ after.
   color by its pattern, an alignment of its list). The page has no inline handler, and a
   press reaches an action through one listener. A source test holds each of these, and a
   test with a note made to break out finds no element with an `on…` attribute, no `script`,
-  `iframe`, `object` or `base`, and no `javascript:` in any attribute. Orca's own guard on the frame
-  was never read (section 2): the page carries its own `Content-Security-Policy` if S8 shows
-  Orca's frame works under one.
+  `iframe`, `object` or `base`, and no `javascript:` in any attribute. Orca's own policy on
+  the frame lets an inline handler run (S8, section 2), so the page carries its own: the
+  entry adds the `<meta>` S8 tried (`default-src 'self'; img-src 'self' data:; style-src
+  'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'`) before it draws anything of a
+  note, and loads the page again once if it is not yet in force. A test holds that the
+  entry draws nothing before it.
+- The files the manifest's entries load stay within the 64 that `validate` checks (section
+  2): the worker's and the page's together when H8 names the page. H2's brief counts the
+  modules the page will have and shares files to fit; a phase that cannot fit says so
+  before it is built, and the owner chooses between a merge and the warning.
 - Until H8 the manifest names the components panel, which is what the person runs: the
   page grows in `src/page/` and is seen through the tooling only. A phase's proof is the
   tooling's tests and its captures, which the coordinator opens (section 4); the owner
@@ -1075,7 +1122,7 @@ after.
 
 #### Spike S8, before H2
 
-S8 is in section 5. It is one throwaway plugin the owner loads once; H1 does not wait for it.
+S8 is answered (section 5): what it found is in section 2 and in the phases below.
 
 #### Phase H1. The panel ready to be drawn by either kind
 
@@ -1159,7 +1206,8 @@ the stripper was run on). `tsconfig.json` (the two flags). `CLAUDE.md`.
   request (a folder dialog, opening an app, the launcher, the agents, a write to a note) is
   a stand-in that records what it was asked and touches nothing. It posts the worker's
   three events when a scenario says so, refuses a request over 64 KiB and an answer over
-  1 MiB, and rejects as Orca's frame does, in the shape S8 recorded.
+  1 MiB, and rejects as Orca's frame does (S8): an `Error` with the worker's `message`
+  and `code`, `retryable: false`, and no other property of the worker's.
 - A scenario names the text it must show; the day is pinned in the page before its code
   runs, as `panel.check.ts` does; what was remembered is given as the storage.
 - The server answers only files of the repository's folder, on the loopback address, on a
@@ -1183,7 +1231,9 @@ the placeholder in light and in dark is opened by the coordinator; the four chec
 and `npm run check:page` exits 0.
 
 **Risks.** The tooling shows the page's logic, not Orca's loader: S8 says what the frame
-does, and the whole page meets it only at H8.
+does, and the whole page meets it only at H8. The entry fills `host.ts`, reads what the
+panel remembers from the storage, and only then loads the state and the actions with
+`import()` (S8, a): nothing of the page imports the state statically, and a test holds it.
 
 #### Phase H3. What draws
 
@@ -1281,11 +1331,15 @@ groups, the note that the list was cut, the tags, the recent notes and their cle
 **Files.** New `src/page/views/search.ts` with its tests and scenarios.
 
 **Contract.** When the command shows the search, on the post or on the question at the
-start, the box takes the focus, if the page itself has it (S8 says whether the command can
-give the page the focus); showing the search any other way moves no focus.
+start, the page calls `focus()` on the box; showing the search any other way moves no
+focus. S8 did not settle whether Orca gives the page the focus then: the shortcut arrives
+when the focus is elsewhere in Orca, and what `focus()` does from there is seen at H8's
+live look. If the box does not get it, H8's report says so and the gain leaves the list of
+what the move adds.
 
 **Accepted when.** As H5, for this view; the command "Obsidian: Search notes" shows it, on
-the post and on the question at the start, and a test finds the focus in the box.
+the post and on the question at the start, and a test, in the tooling's browser, finds the
+focus in the box.
 
 #### Phase H7. The reading view
 
@@ -1308,15 +1362,28 @@ chips and its control, the menu that sends the note to an agent and its error.
 **H7b. Files.** New `src/page/views/note-header.ts` with its tests and scenarios.
 
 **H7c. Scope.** Pictures, badges and diagrams in an installed copy, which cannot write its
-`cache/`. How they reach the page is S8's answer (b): if a page shows a plugin file written
-after it loaded and an installed copy could write one, nothing is needed; otherwise a
-request of the worker answers a drawing's bytes, the page makes a `data:` picture of them,
-and a picture over the limit of an answer (1 MiB) shows as text, as today. The contract is
-written here from S8 before the phase is built, with the owner's yes, as phase 9's was
-from S5.
+`cache/`: a write there turns the whole plugin `errored` (S8, b). They reach the page as
+bytes.
+
+**H7c. Contract** (from S8, with the owner's yes on 2026-12-11).
+- One new request of the worker answers a drawing as bytes. It takes what the requests
+  for a drawing take today (a note's image, by the vault and the path the reader gave,
+  through the guard of `vault-list.ts`; or a badge or a diagram, by what the worker draws
+  it from) and answers the kind (`image/png`, `image/jpeg` or `image/webp`, never SVG, as
+  today) and the bytes in base64. The worker writes no file for it, in any copy.
+- An installed copy uses only this request. A development folder keeps the files of
+  `cache/` as today: there each write loads the page again, which the files' "only when it
+  must" already keeps rare.
+- The page makes a `data:` picture of the bytes, which the page's own policy and Orca's
+  both allow in `img-src`; it holds them only for the note shown.
+- A drawing whose answer would pass 1 MiB (bytes over 700 KiB) is refused with a code of
+  its own and shows as text, as every picture does today in an installed copy. So does
+  one the worker cannot read or draw.
+- The components panel is not changed: until H8 an installed copy runs it and shows these
+  as text.
 
 **H7c. Files.** A request in `src/protocol.ts` and its handler in `src/worker/worker.ts`,
-lines in `src/worker/cache.ts`, `src/panel/actions/drawings.ts` and the page's picture
+lines in `src/worker/cache.ts`, `src/panel/actions/note.ts` and the page's picture
 block, with their tests. `README.md`, `CLAUDE.md`.
 
 **Accepted when,** each for its part. The tests the brief lists as carried over pass on
