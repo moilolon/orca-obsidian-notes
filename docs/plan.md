@@ -266,7 +266,7 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
-| S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Phase 9 | Phase 9 stops: task notes stay read-only. |
+| S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Yes for a task that does not recur, no for one that does (2026-12-10, golden files of both tools on six invented notes). Both tools change only front matter lines: `status` in place and `completedDate` appended as its last line; undoing puts `status` back and deletes that line. They differ in `dateModified` (TaskNotes writes it on a completion and on an undo, TaskForge's CLI only on an undo), in an `id` line TaskForge adds with one of its settings, and in the shape of an occurrence of a task that recurs, whose undo has no golden file and whose next day needs an RRULE worked out. A prototype of line edits gave the 17 golden files byte for byte, the clock given. TaskForge re-indents, unquotes and converts shapes it meets; TaskNotes writes through Obsidian, not tried on other shapes. | Phase 9 follows TaskNotes' form for a task that does not recur; one that recurs is not pressable. |
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
 throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -842,19 +842,19 @@ is what proves it.
 
 ### Phase 9. Completing a task note
 
-The owner allowed this write (rule 2). What exactly is written is S5's answer: before the
-phase is built, its contract and its acceptance are completed here from S5, read by a plan
-reviewer, and the owner says yes to that text.
+The owner allowed this write (rule 2). What is written is S5's answer (section 5).
 
-**Scope.** The header of a task note has a control that completes it, and one that undoes
-that: the worker changes the front matter as S5's golden files show. What a completion writes
-(the status, the day completed, the day modified, the completed days of a task that recurs),
-and which tool's form it follows, is S5's answer and is written here before the phase is
-built.
+**Scope.** The header of a task note that does not recur has a control that completes it,
+and one that undoes that: the worker changes three lines of the front matter, in the form
+the TaskNotes plugin writes with its default settings.
 
 **Out.** Any other change to a task note: its other fields, its text, its name. Moving a
 completed task to an archive folder. Running what a task asks for on completion. A task note
-whose front matter the worker cannot change line by line (S5 says which): not pressable.
+that recurs (one with a `recurrence` key): not pressable, since its next day needs an RRULE
+worked out, the two tools write its occurrence differently and its undo has no golden file.
+A task note the contract refuses: not pressable. The `id` line TaskForge adds, and any
+setting of either tool that is not its default (other field names, other words for a
+status).
 
 **Files.** New `src/worker/task-note-write.ts` with its test, over the guarded write of phase
 4's `tick.ts`, which gets the lines that share it. A request `notes.completeTask` in
@@ -868,18 +868,44 @@ matter's lines as the file has them: lines in `src/markdown/front-matter.ts`,
 limit, the order of checks, the real path, the bytes restored on a failed write, every byte
 outside the changed lines kept. The request names the vault, the note and the state wanted,
 and carries the front matter lines the panel was shown, so the worker refuses when the file no
-longer has them. The rest is written here from S5.
+longer has them.
+- Completing, when `status` is `open`: the `status` line becomes `status: done`; the
+  `dateModified` line gets the moment of the write, as `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` in
+  the machine's zone; `completedDate: YYYY-MM-DD`, the local day, is added as the last line
+  of the front matter.
+- Undoing, when `status` is `done`: the `status` line becomes `status: open`; the
+  `completedDate` line, if there is one, is deleted; `dateModified` gets the moment of the
+  write.
+- Nothing else is written: no `id`, no other field, no line of the text, no name, no folder.
+  The clock is read by the worker and reaches the pure code as an argument.
+- The worker refuses, each with its own error code, and the panel shows no control for, a
+  note: with a `recurrence` key; that is not a task note as phase 8 reads it; whose front
+  matter is not a closed block that starts on the first line; with a byte-order mark or a
+  line end that is not a line feed; where `status`, `dateModified` or `completedDate` is
+  there twice, or is anything but one line with a plain value (quoted, a list, a block, a
+  comment after it, a line that continues it); with no `dateModified`; whose `status` is not
+  `open` when completing or not `done` when undoing; with a `completedDate` already there
+  when completing. One answer, in `src/markdown/`, says whether a note is pressable, for the
+  panel and the worker, as `tickable` does for a task line.
 
 **Accepted when.** The worker's output for each golden file is that file, byte for byte, with
 the clock and the time zone fixed to those of the golden file; each
 refusal of phase 4 has its test here; a test in `panel.test.tsx` proves the press; live, by the
-owner, on a copy of a task note first; the four checks pass. The list is completed from S5.
+owner, on a copy of a task note first; the four checks pass. The golden files are S5's
+invented notes A, F and B as TaskNotes left them, and their undo; a test for each refusal
+of the contract; a test that a note that recurs (S5's C, D and E) is refused and unchanged;
+a test that the pure code reads no clock.
 
 **Spikes.** S5.
 
 **Risks.** The two tools may write different things for the same completion: the phase then
 follows one, named here, and the other may read the result otherwise. A front matter is YAML,
 which the plugin reads only in part: a shape it does not know is refused, not guessed.
+TaskForge's own completion does not write `dateModified` and adds an `id`: a note completed
+here has the first and not the second, and that TaskForge's app reads it the same was not
+tried. The golden files are of one evening in one zone: a completion near midnight or
+across a change of hour is covered by tests with a given clock, not by a golden file.
+TaskNotes' completed state of note B was not kept: its form is taken from A and F.
 
 ### Phase 10. Numbered tasks
 
