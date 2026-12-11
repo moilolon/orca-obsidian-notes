@@ -19,9 +19,9 @@ phases here first, and who reads and approves them before any worker is sent, is
    acts on it in the panel, never by itself, and then what the **Contract** of the phase that
    built that action names, and nothing else of the note. As planned: ticking or unticking a task
    changes that task's line (phase 4) and, for a task that recurs, adds the line of its next
-   occurrence (phase 5) and, in a numbered list, renumbers it (phase 10); and, once spike S5 answers
-   yes, completing or reopening a task note changes the lines of its front matter S5 names
-   (phase 9; if S5 answers no, that one is struck). A later phase may add an action that
+   occurrence (phase 5) and, in a numbered list, renumbers it (phase 10); and completing or
+   reopening a task note that does not recur changes the three lines of its front matter
+   phase 9 names. A later phase may add an action that
    writes more, with its contract in this plan and the owner's yes to it.
    Its other writes are the vault list and what the panel remembers (the persisted atoms of
    `src/panel/state.ts`), in the plugin's own storage, and, in a development folder only, the
@@ -105,6 +105,11 @@ told again.
   as `YYYY-MM-DD`. Its statuses are `open`, `in-progress`, `done`, `cancelled`, `on-hold`,
   `planned`, `deferred`, `blocked`, `someday` and `ready`; its priorities `highest`, `high`,
   `medium`, `low`, `lowest` and `none`. The TaskNotes plugin's own defaults name fewer of each.
+  Two differences S5 saw: TaskForge's CLI 1.0.0 does not write `dateModified` when it
+  completes a note and adds an `id` line with the owner's setting, and it re-indents,
+  unquotes and converts shapes it meets; TaskNotes writes `dateModified` with milliseconds
+  and the zone's offset. The owner says TaskForge does not act on `dateModified`
+  (2026-12-11).
 - Two plugins that ask for the same keybinding cannot both load: the second shows `errored`
   ("keybinding conflicts with another plugin") and has no panel.
 - An HTML panel (S1) asks the worker and the storage as a components panel does, shows
@@ -264,9 +269,8 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 ### Open
 
-| Id | Question | Before | If no |
-| --- | --- | --- | --- |
-| S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Yes for a task that does not recur, no for one that does (2026-12-10, golden files of both tools on six invented notes). Both tools change only front matter lines: `status` in place and `completedDate` appended as its last line; undoing puts `status` back and deletes that line. They differ in `dateModified` (TaskNotes writes it on a completion and on an undo, TaskForge's CLI only on an undo), in an `id` line TaskForge adds with one of its settings, and in the shape of an occurrence of a task that recurs, whose undo has no golden file and whose next day needs an RRULE worked out. A prototype of line edits gave the 17 golden files byte for byte, the clock given. TaskForge re-indents, unquotes and converts shapes it meets; TaskNotes writes through Obsidian, not tried on other shapes. | Phase 9 follows TaskNotes' form for a task that does not recur; one that recurs is not pressable. |
+None.
+
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
 throwaway plugin with its own id, in a folder of its own outside the repository, loaded by
@@ -285,6 +289,7 @@ answer says so.
 | S4 | Can an HTML panel keep what the checks rest on today, with tooling of the repo's own and no new dependency: (a) tests that mount a view, press and assert; (b) every scenario rendered once on the Linux job; (c) a capture of a scenario in light and dark, taken in the background with a browser the machine already has? | Yes to the three, on a throwaway view and on Windows only, with about 260 lines of Node and no package: 15 tests pass under `node --test` and `orca plugin test`; the check passes each scenario in both themes and fails a broken one; PNGs at 380 px were taken with no window and looked at. Not run on Linux; the captures use invented theme values; loading `src/markdown/` from an HTML page was not tried; one run hung once, unexplained, and has a time limit since. | The move to an HTML panel is open again, and the owner wants it with these three kept. S6 answered part of what S4 left open and S7 asks the rest; the move is written as phases when *After S1* says. |
 | S6 | What S4 left open: (a) can an HTML panel load the reading of a note (`src/markdown/`) in Orca's own frame with no build step and the types still checked; (b) does S4's tooling find a browser and pass on the Linux job; (c) what are Orca's real theme values, in light and dark? | (a) Yes in the frame, on a development folder on Windows, proven once by the owner on a throwaway panel on 2026-12-10 (Electron 45.6, Chrome 156), with no error or CSP event on the page: module scripts that import each other by relative path inside the plugin's folder, inline module scripts, an import map and dynamic `import()` all loaded, and 12 modules of the reader as JavaScript gave 5 segments, as the TypeScript did. A panel whose entry is a `.ts` file loaded the reader unchanged, extensionless imports and all, which is what Orca's authoring guide says of a `.ts` entry (it is transpiled, an `html` panel "gets a generated page around it", and "`./todos` finds `todos.ts`"). Beyond the guide, and only seen: a `.ts` file named in a page's `<script>`, or imported from a `.js` file with its `.ts` extension, loaded too; an extensionless `import()` from a `.js` file failed. Not proven: an installed copy, macOS or Linux. The types stay checked either way: by `tsc` as today for `.ts`, or by `tsc` with `checkJs` for JavaScript with JSDoc types, which on the 3 modules converted (of 13) caught a wrong argument and a wrong property across modules. That conversion is 196 places that need a type (one module's 14 places took about 100 lines of JSDoc), 37 import lines, `types.ts` as a `.d.ts`, `pure.test.ts` and the `tsc` configuration, counted on the reader before `task-note.ts` and phase 4; the worker reading those `.js` modules was proven under `orca plugin test` only, not in Orca's worker host. The other way, the worker building the segments, was not needed: as JSON they are 2 to 6 times the note's text and pass 1 MiB at a note of about 510 KiB, about 170 KiB when dense with links, so it would need a paged protocol. (b) Yes, once: on the Linux job (`ubuntu-26.04`), in a draft `chore:` pull request closed unmerged and its branch deleted, the tooling found Chrome 158 through `CHROME_BIN`, which the runner sets, ran it with `--no-sandbox`, and its tests passed, the check among them inside `npm test`; a step of its own in `checks.yml` is a workflow change, the owner's. (c) Yes: section 2 holds the values read. | The reader stays in `src/markdown/`, shared by the panel and the worker, and the worker does not build the segments. Whether it stays `.ts` or becomes JavaScript with JSDoc types is the choice of the plan for the move, and S7 answers what that choice still lacks: S4's tooling loads a page from `file:`, where a browser serves no `.ts`; the frame was seen on a development folder only; and the worker host was not tried with `.js` modules. The move is planned after S7 and phases 5, 6 and 9 (*After S1*). |
 | S7 | What S6 left open: (a) can S4's tooling load the unchanged `.ts` code of a panel with no package and no build output, on Windows and on the Linux job; (b) does the frame load, from an installed copy, module scripts, a `.ts` entry and a `.ts` entry that imports `.js` modules; (c) does Orca's worker host load `.js` modules of the reader beside its `.ts` ones? | Yes to the three, on 2026-12-10. (a) S4's tooling with a loopback server of 44 lines of Node, which answers a `.ts` file with its types stripped by Node's own `module.stripTypeScriptTypes` and resolves extensionless addresses, loaded the unchanged reader and the panel's `state.ts`, `i18n.ts` and three of its actions (`note.ts`, `navigation.ts`, `drawings.ts`; the `orca` import met by a stand-in of 10 lines), mounted and pressed, on Windows (Node 26, Edge; captured there, and the captures looked at) and once on the Linux job (Node 24, Chrome; a draft `chore:` pull request closed unmerged, its branch deleted). `tsc --erasableSyntaxOnly` finds nothing to keep in `src/markdown/`, `src/worker/` or the panel's files without JSX; Node's stripper cannot take the 17 `.tsx` files, for their JSX. The tooling now opens a loopback port, which S4's did not (a way with no port was not tried), and its server resolves what the frame refused (an extensionless `import()` from a `.js` file), so a test can pass there where Orca fails. Not settled: the Node call is marked experimental, its lowest Node was not run, and the repo declares no Node version. (b) By the owner, with a throwaway panel installed from its folder (the coordinator removed it after): module scripts that import each other, an inline module, dynamic `import()`, a `.ts` entry with the unchanged reader, a `.ts` entry importing `.js` modules, and extensionless imports of `.js` from a `.ts` entry all loaded; the page's address carried the first digits of the content hash `orca plugin inspect` gave. Not seen: the inside of the installed folder, so whether the copy is checked on mount as the catalog's is. (c) By the owner, on a throwaway plugin: a `.ts` worker (Node 24.23 in Orca's host) loaded the reader as 12 `.js` modules, two `.js` modules that import each other, and `.ts` modules beside them, statically and by `import()`. | Nothing in the host forces the choice between `.ts` and JavaScript with JSDoc types for the HTML panel: the plan for the move makes it (*After S1*), and says which Node the tooling needs. If the panel stays `.ts`, its views can hold no JSX, or the tooling needs a transform, which is a build step; and the tooling's server has to refuse what the frame refuses. |
+| S5 | What changes in the file of a task note when it is completed and when that is undone, for one that does not recur and one that does, as the TaskNotes plugin writes it with its default settings and as TaskForge writes it? Can the plugin write the same by changing only lines of the front matter, every other byte kept? The answer comes with golden files: invented task notes the owner completes in a throwaway vault with each tool. | Yes for a task that does not recur; for one that recurs, yes for completing an occurrence only with an RRULE worked out and a form per tool, and nothing proven for undoing one (2026-12-10; TaskNotes 5.2.0 in a throwaway Obsidian vault of the owner's, TaskForge's CLI 1.0.0, not its app, with `TASKFORGE_VAULT` set to a throwaway folder on every command, which its answer named each time; six invented notes). Both change only front matter lines: `status` in place and `completedDate` appended as the last line; undoing puts `status` back and deletes that line. They differ in `dateModified` (TaskNotes writes it on a completion and on an undo, the CLI only on an undo), in an `id` line the CLI adds with one of the owner's settings, and in the shape of an occurrence. A prototype of line edits gave the 17 golden files byte for byte, given the clock, the `id` and the next day of the three notes that recur. The CLI re-indents, unquotes and converts shapes it meets; TaskNotes writes through Obsidian and was not tried on other shapes. The golden files are of one evening at +01:00, the same day in UTC: they do not tell a local day from a UTC one. | Phase 9 follows TaskNotes' form for a task that does not recur; one that recurs is not pressable. |
 
 ## 6. Phases
 
@@ -858,52 +863,73 @@ status).
 
 **Files.** New `src/worker/task-note-write.ts` with its test, over the guarded write of phase
 4's `tick.ts`, which gets the lines that share it. A request `notes.completeTask` in
-`src/protocol.ts` and its handler in `src/worker/worker.ts`. The reader hands over the front
+`src/protocol.ts` and its handler in `src/worker/worker.ts`. New
+`src/markdown/task-note-edit.ts` with its test (pure, under `pure.test.ts`): whether a task
+note is pressable, and the lines after a completion or an undo. The reader hands over the front
 matter's lines as the file has them: lines in `src/markdown/front-matter.ts`,
 `src/markdown/types.ts`, `src/panel/state.ts` and `src/panel/actions/note.ts`. Lines in
-`src/panel/views/note-header.tsx`, `src/panel/i18n.ts` and `src/panel/panel.test.tsx`. Golden files in a fixture beside the test. `README.md`,
+`src/panel/views/note-header.tsx`, `src/panel/i18n.ts` and `src/panel/panel.test.tsx`. Golden files in a fixture beside the test: S5's notes only, none of TaskNotes' own files (its views, its settings). `README.md`,
 `CLAUDE.md`.
 
 **Contract.** Every condition of phase 4's contract holds for this write: the guard, the
 limit, the order of checks, the real path, the bytes restored on a failed write, every byte
 outside the changed lines kept. The request names the vault, the note and the state wanted,
-and carries the front matter lines the panel was shown, so the worker refuses when the file no
-longer has them.
+and carries the whole front matter block the panel was shown, byte for byte, so the worker
+refuses when the file no longer has it.
 - Completing, when `status` is `open`: the `status` line becomes `status: done`; the
-  `dateModified` line gets the moment of the write, as `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` in
-  the machine's zone; `completedDate: YYYY-MM-DD`, the local day, is added as the last line
+  `dateModified` line, if the note has one, gets the moment of the write, as
+  `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` in the machine's zone (`+00:00` in UTC, not seen in a
+  golden file); a note without that line gets none, as TaskForge's CLI leaves it (the
+  owner's choice on 2026-12-11: TaskForge does not act on it); `completedDate: YYYY-MM-DD`, the local day, is added as the last line
   of the front matter.
 - Undoing, when `status` is `done`: the `status` line becomes `status: open`; the
-  `completedDate` line, if there is one, is deleted; `dateModified` gets the moment of the
-  write.
+  `completedDate` line, if there is one, is deleted; `dateModified`, if there, gets the
+  moment of the write.
 - Nothing else is written: no `id`, no other field, no line of the text, no name, no folder.
-  The clock is read by the worker and reaches the pure code as an argument.
+  The worker reads the clock and the zone and hands the pure code the two texts they give,
+  the moment as written and the local day: the pure code reads neither.
+- The three keys are read at the start of a line only: one nested under another key is
+  neither counted nor written. The block's closing line is what the reader of
+  `front-matter.ts` takes as one.
 - The worker refuses, each with its own error code, and the panel shows no control for, a
   note: with a `recurrence` key; that is not a task note as phase 8 reads it; whose front
   matter is not a closed block that starts on the first line; with a byte-order mark or a
   line end that is not a line feed; where `status`, `dateModified` or `completedDate` is
   there twice, or is anything but one line with a plain value (quoted, a list, a block, a
-  comment after it, a line that continues it); with no `dateModified`; whose `status` is not
+  comment after it, a line that continues it, or no value at all); whose `status` is not
   `open` when completing or not `done` when undoing; with a `completedDate` already there
   when completing. One answer, in `src/markdown/`, says whether a note is pressable, for the
-  panel and the worker, as `tickable` does for a task line.
+  panel and the worker, as `tickable` does for a task line. A refusal at the press shows
+  its code's text and the note is read again, as in phase 4.
+- Of phase 4's refusals these apply, each with its test: the front matter changed on disk,
+  the file changed between the read and the write, not UTF-8, over the limit, outside the
+  vault, cannot be opened to write, a write that failed halfway (the bytes put back), and a
+  note reached through a link, written at its real path.
 
 **Accepted when.** The worker's output for each golden file is that file, byte for byte, with
-the clock and the time zone fixed to those of the golden file; each
-refusal of phase 4 has its test here; a test in `panel.test.tsx` proves the press; live, by the
-owner, on a copy of a task note first; the four checks pass. The golden files are S5's
-invented notes A, F and B as TaskNotes left them, and their undo; a test for each refusal
-of the contract; a test that a note that recurs (S5's C, D and E) is refused and unchanged;
-a test that the pure code reads no clock.
+the clock and the time zone fixed to those of the golden file; a
+test in `panel.test.tsx` proves the press, that a `done` note shows the undo, and that a note
+that recurs, one with another status and one in a shape refused show no control; a capture
+shows the header of the invented vault's task note with its control; live, by the
+owner, on a copy of a task note first: completed here it shows done in TaskForge (and in
+TaskNotes, if the owner runs it), undone it shows open, and a note TaskForge completed
+shows done here and can be undone; the four checks pass. The golden tests are: S5's A and
+F completed, as TaskNotes left them; and B completed and then undone, as TaskNotes left it.
+The undo of A and F, and a note with no `dateModified`, have no golden file: their tests
+expect what the contract says. A test for each refusal of the contract; a test that a note that recurs (S5's C, D and E) is refused and unchanged;
+a test that the pure code reads no clock and no zone.
 
 **Spikes.** S5.
 
-**Risks.** The two tools may write different things for the same completion: the phase then
-follows one, named here, and the other may read the result otherwise. A front matter is YAML,
+**Risks.** The two tools write different things for the same completion, and the phase
+follows TaskNotes. A front matter is YAML,
 which the plugin reads only in part: a shape it does not know is refused, not guessed.
-TaskForge's own completion does not write `dateModified` and adds an `id`: a note completed
-here has the first and not the second, and that TaskForge's app reads it the same was not
-tried. The golden files are of one evening in one zone: a completion near midnight or
+TaskForge's CLI 1.0.0 does not write `dateModified` on a completion and adds an `id`: a
+note completed here has the first and not the second, and that TaskForge's app reads it the
+same is what the live check tries. Whether TaskNotes writes the local day or the UTC one in
+`completedDate` was not seen (its code reads local time): the plugin writes the local day.
+Only `open` and `done` are pressable: a task in another status shows no control, and an
+undo writes `open` whatever the status was before. The golden files are of one evening in one zone: a completion near midnight or
 across a change of hour is covered by tests with a given clock, not by a golden file.
 TaskNotes' completed state of note B was not kept: its form is taken from A and F.
 
@@ -1038,8 +1064,7 @@ Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites t
 Phase 5 adds to phase 4's `tick.ts`. Phase 6 waits for 3 because both add to the manifest and
 to the worker's start. Phase 8 touches neither `segments.ts` nor `inline.ts`, so it runs beside
 2 and 3. Phase 9 builds on the write of `tick.ts`, which 5 adds to, and adds to the header
-lines 6 adds to, so it follows both. The plan for the HTML panel waits for phases 5, 6, 9 and 10 (or S5's no, which ends
-9); S6 and S7 are answered and issues 59 to 62 are closed. Phase 7 draws the panel in its final form, so it is last: after
+lines 6 adds to, so it follows both. The plan for the HTML panel waits for phases 5, 6, 9 and 10; S5, S6 and S7 are answered and issues 59 to 62 are closed. Phase 7 draws the panel in its final form, so it is last: after
 the move, or after the owner's no to it.
 
 Every phase node stands for the same chain: implementer, reviewer, fixer until the reviewer
@@ -1047,13 +1072,11 @@ approves, live check, merge, report.
 
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
-| Done | 0, 1, 2, 3, 4, 8, S1, S2, S3, S4, S6, S7 | |
-| 3 | S5 | the golden files of S5 |
-| 4 | 5, 6 | the new access list; merging each; phase 9's contract, with S5's answer |
+| Done | 0, 1, 2, 3, 4, 5, 6, 8, S1, S2, S3, S4, S5, S6, S7 | |
 | 5 | 9, then 10 | merging each; a completion and a numbered tick, live |
 | 6 | The plan for the HTML panel | reading it, with its review |
 | Last | 7 | |
-| Any | The captures owed by phases 1, 2, 3, 4 and 8, by the coordinator | a look, where no capture counts |
+| Any | The captures owed by phases 1, 2, 3, 4, 5, 6 and 8, by the coordinator | a look, where no capture counts |
 
 At the end of each phase the owner gets: what went in, the proof (check output and the capture, or the owner's look where none counted),
 what was not verified, the problems found and what comes next.
