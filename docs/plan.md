@@ -876,7 +876,9 @@ limit, the order of checks, the real path, the bytes restored on a failed write,
 outside the changed lines kept. The request names the vault, the note and the state wanted,
 and carries the whole front matter block the panel was shown, byte for byte, so the worker
 refuses when the file no longer has it.
-- Completing, when `status` is `open`: the `status` line becomes `status: done`; the
+- Completing, when `status` is `open`, `in-progress`, `on-hold`, `planned`, `deferred`,
+  `blocked`, `someday` or `ready` (the owner's choice on 2026-12-11; the golden files hold
+  only `open`, and `cancelled` is left as it is): the `status` line becomes `status: done`; the
   `dateModified` line, if the note has one, gets the moment of the write, as
   `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` in the machine's zone (`+00:00` in UTC, not seen in a
   golden file); a note without that line gets none, as TaskForge's CLI leaves it (the
@@ -897,7 +899,7 @@ refuses when the file no longer has it.
   line end that is not a line feed; where `status`, `dateModified` or `completedDate` is
   there twice, or is anything but one line with a plain value (quoted, a list, a block, a
   comment after it, a line that continues it, or no value at all); whose `status` is not
-  `open` when completing or not `done` when undoing; with a `completedDate` already there
+  one of those eight when completing or not `done` when undoing; with a `completedDate` already there
   when completing. One answer, in `src/markdown/`, says whether a note is pressable, for the
   panel and the worker, as `tickable` does for a task line. A refusal at the press shows
   its code's text and the note is read again, as in phase 4.
@@ -909,7 +911,8 @@ refuses when the file no longer has it.
 **Accepted when.** The worker's output for each golden file is that file, byte for byte, with
 the clock and the time zone fixed to those of the golden file; a
 test in `panel.test.tsx` proves the press, that a `done` note shows the undo, and that a note
-that recurs, one with another status and one in a shape refused show no control; a capture
+that recurs, a `cancelled` one and one in a shape refused show no control, and that one
+`in-progress` can be completed; a capture
 shows the header of the invented vault's task note with its control; live, by the
 owner, on a copy of a task note first: completed here it shows done in TaskForge (and in
 TaskNotes, if the owner runs it), undone it shows open, and a note TaskForge completed
@@ -928,8 +931,9 @@ TaskForge's CLI 1.0.0 does not write `dateModified` on a completion and adds an 
 note completed here has the first and not the second, and that TaskForge's app reads it the
 same is what the live check tries. Whether TaskNotes writes the local day or the UTC one in
 `completedDate` was not seen (its code reads local time): the plugin writes the local day.
-Only `open` and `done` are pressable: a task in another status shows no control, and an
-undo writes `open` whatever the status was before. The golden files are of one evening in one zone: a completion near midnight or
+A task completed from another status than `open` has no golden file: TaskForge's `done`
+was run only on `open` notes. An undo writes `open` whatever the status was before, which
+the note no longer says: the header's control says so. A `cancelled` task shows no control. The golden files are of one evening in one zone: a completion near midnight or
 across a change of hour is covered by tests with a given clock, not by a golden file.
 TaskNotes' completed state of note B was not kept: its form is taken from A and F.
 
