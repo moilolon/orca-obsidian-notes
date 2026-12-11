@@ -33,18 +33,18 @@ export type OpenNote = {
 export const vaults = atom<string[]>([])
 /** False until the worker has answered with the vault list: until then, no "add a vault". */
 export const vaultsLoaded = atom(false)
-export const vault = atom('vault', '', { persist: 'plugin' })
-export const lastNote = atom('lastNote', '', { persist: 'plugin' })
+export const vault = atom('vault', '', { persist: 'storage' })
+export const lastNote = atom('lastNote', '', { persist: 'storage' })
 /**
  * Where the person has been in the panel, oldest first, and which step is shown: back and
  * forward walk it, as in a browser. A step is a view (`notes`, `search`, `vaults`) or a note
  * (`note:` and its path).
  */
-export const steps = atom('steps', [] as string[], { persist: 'plugin' })
-export const stepsAt = atom('stepsAt', -1, { persist: 'plugin' })
+export const steps = atom('steps', [] as string[], { persist: 'storage' })
+export const stepsAt = atom('stepsAt', -1, { persist: 'storage' })
 
 /** The notes read last, newest first and each once: the search view lists them, and the person can clear them. Apart from the trail, so clearing them leaves back and forward as they were. */
-export const recent = atom('recent', [] as string[], { persist: 'plugin' })
+export const recent = atom('recent', [] as string[], { persist: 'storage' })
 
 export const view = atom<View>('notes')
 export const tree = atom<TreeItem[] | null>(null)
@@ -58,7 +58,7 @@ export const treeLimit = atom(0)
  * clear it (not persisted).
  */
 export const treeRefused = atom<{ keys: string[]; filter: string; open: string[] } | null>(null)
-export const expanded = atom('expanded', [] as string[], { persist: 'plugin' })
+export const expanded = atom('expanded', [] as string[], { persist: 'storage' })
 export const note = atom<OpenNote | null>(null)
 /**
  * The panel's local day (`YYYY-MM-DD`), worked out again each time a note is read, since the open
@@ -78,7 +78,7 @@ export const filterFolded = atom<string[]>([])
 /** The folders of the search results the person folded. Emptied by a new search. */
 export const foldedGroups = atom<string[]>([])
 /** How the search view orders the tags: the most used first, or from A to Z. Remembered. */
-export const tagOrder = atom('tagOrder', 'used' as 'used' | 'az', { persist: 'plugin' })
+export const tagOrder = atom('tagOrder', 'used' as 'used' | 'az', { persist: 'storage' })
 /** The vault's tags and how many notes have each; null until asked for, and again when the vault changes. */
 export const vaultTags = atom<{ tag: string; count: number }[] | null>(null)
 /** The notes linking to the open one; null while they are being looked for. */
@@ -96,9 +96,9 @@ export const ruleSources = atom<Record<string, string | null>>({})
 /** One pixel of each section color, as a PNG of the plugin, or null when it cannot be drawn: stretched into the line under a subsection. */
 export const swatchSources = atom<Record<string, string | null>>({})
 /** Whether a section's heading carries the line in its section's color. On unless the person turns it off; remembered. */
-export const sectionLines = atom('sectionLines', true, { persist: 'plugin' })
+export const sectionLines = atom('sectionLines', true, { persist: 'storage' })
 /** Whether the open note's properties are unfolded; remembered from one note to the next. */
-export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' })
+export const propertiesOpen = atom('propertiesOpen', false, { persist: 'storage' })
 /**
  * Counts the times the box below the head must be drawn again, at its top: "back to top", a view
  * switched to, a note opened from another view or note, a vault switched to, a tag searched. The
@@ -122,7 +122,7 @@ export function sendKey(path: string): string {
 export const agentTargets = atom<AgentTargets | null>(null)
 export const sendWorkspace = atom<string | null>(null)
 /** The kind of agent last picked for a new one, remembered; used when the list still offers it. */
-export const sendKind = atom('sendKind', '', { persist: 'plugin' })
+export const sendKind = atom('sendKind', '', { persist: 'storage' })
 export const sending = atom(false)
 export const sendError = atom('')
 /** The note (`vault` and path, as `sendKey` spells it) a new agent started without: its header says so until dismissed or a send is pressed again. */

@@ -24,8 +24,9 @@ phases here first, and who reads and approves them before any worker is sent, is
    phase 9 names. A later phase may add an action that
    writes more, with its contract in this plan and the owner's yes to it.
    Its other writes are the vault list, in the plugin's own storage, what the panel
-   remembers (the persisted atoms of `src/panel/state.ts`), which the components runtime
-   keeps for the plugin until phase H1b moves it to that storage, and, in a development folder only, the
+   remembers (the persisted atoms of `src/panel/state.ts`), which the panel keeps in that
+   same storage under keys starting `panel.` (the components runtime's own keeping of it
+   before phase H1b is read once and never erased), and, in a development folder only, the
    pictures of its own `cache/` folder: an installed copy writes nothing there.
 3. Nothing is downloaded: a README badge is drawn from its address, never fetched. A note's
    text reaches an agent in a single case: the person sends it to one of their Orca (phase 6),

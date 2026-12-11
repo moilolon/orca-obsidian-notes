@@ -13,8 +13,8 @@
 export type ReadonlyAtom<T> = { readonly __orcaAtom: T }
 export type Atom<T> = ReadonlyAtom<T> & { readonly __orcaWritable: true }
 export type Disposable = { dispose(): void }
-/** An atom kept from one session to the next lives under its key, in the plugin's own place. */
-export type AtomOptions = { persist?: 'plugin' }
+/** An atom kept from one session to the next lives under its key, in the plugin's own storage (`storage:own`). */
+export type AtomOptions = { persist?: 'storage' }
 export type RequestOptions = { timeoutMs?: number }
 
 /** What a kind of panel gives. */
@@ -28,6 +28,11 @@ export type Host = {
   set: <T>(atom: Atom<T>, value: T) => void
   /** The language and the theme; reading `theme` while drawing follows a switch of it. */
   env: { readonly locale: string; readonly theme: { colorScheme: 'light' | 'dark' } }
+  /**
+   * Resolves once what the panel remembers is settled: each kept value is read from the storage, or,
+   * when the storage has none, copied once from where an earlier version kept it. Never rejects.
+   */
+  settled: () => Promise<void>
   /** A request to the worker: its name, what it takes and, optionally, how long it may take. Typed in `plugin.ts`. */
   request: (name: string, ...rest: [input?: unknown, options?: RequestOptions]) => Promise<unknown>
   /** What the worker posts to an open panel. */
@@ -76,6 +81,11 @@ export const env: Host['env'] = {
   get theme() {
     return runtime().env.theme
   }
+}
+
+/** Waits for what the panel remembers to be settled; the panel's start does it before it reads any of it. */
+export function whenStored(): Promise<void> {
+  return runtime().settled()
 }
 
 export function request(name: string, ...rest: [input?: unknown, options?: RequestOptions]): Promise<unknown> {
