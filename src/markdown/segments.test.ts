@@ -1,4 +1,6 @@
 import { assert, test } from 'orca/testing'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { splitTitle } from './sections'
 import { noteSegments, renumberable, taskOnLine, taskParts, taskTickable, tickable } from './segments'
 import type { Segment, Task } from './types'
@@ -391,4 +393,12 @@ test('an item of such a list that is no task keeps what a list item had: its lin
   assert.equal(image.images?.[0].src, 'pic.png')
   assert.equal(plain.runs, undefined)
   assert.equal(plain.images, undefined)
+})
+
+test('reads the invented note that holds every kind of Markdown without throwing', () => {
+  const text = readFileSync(fileURLToPath(new URL('../panel/fixtures/vault/Markdown/Everything.md', import.meta.url)), 'utf8')
+  const segments = noteSegments(text, 'Markdown/Everything.md')
+  assert.ok(segments.some((segment) => segment.kind === 'heading'))
+  assert.ok(segments.some((segment) => segment.kind === 'callout'))
+  assert.ok(segments.some((segment) => segment.kind === 'tasks'))
 })
