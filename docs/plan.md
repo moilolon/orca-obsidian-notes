@@ -642,6 +642,17 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   owner chose on 2026-12-11, the way the plugin this one looked at does. A note whose path holds a character a shell acts on (any of
   `` ` $ ; & | < > ( ) { } [ ] ! % ^ * ? ~ # ' " \ ``, apart from the separators of the path)
   has no running agent among its targets: it goes to a new agent only.
+- A new agent is not trusted to the prompt of `agent.launch`, which may never reach it
+  (section 2; four runs of five with Orca's window closed). The worker starts it with no
+  prompt, asks the list until that terminal shows an agent that is `waiting` or `done` (about
+  a minute at most), and then sends it the same one line a running agent gets, once, by the
+  host or the launcher as its workspace asks. The request answers when the agent has
+  started, so the menu closes; if the agent never shows as ready, or the line fails, the
+  worker tells the panel and the note's header says the agent started without the note. An
+  agent that is blocked (a question about trusting its folder) gets nothing. Only a note
+  whose path cannot go on that line (a shell, control or format character) still goes as the
+  prompt of `agent.launch`, as written below, with that risk; so does every note on a host
+  API below 1.10, where no line is sent. The owner's choice on 2026-12-11.
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
   reads the note itself, through the guard of `vault-list.ts`.
 - A new agent starts in the workspace focused in Orca, of the kind the person picked, with
@@ -697,7 +708,9 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   1.10, or one that cannot be read, offers no running agent; an agent gone between the list and
   the send gets nothing; an agent that is blocked is no target and one that works is; one in the focused
   workspace is sent by the host and one outside it by the launcher, the line as one argument,
-  and the launcher failing is shown; a network folder of the
+  and the launcher failing is shown; a new agent is started with no prompt and gets the line once
+  when it shows as ready, none while it is blocked, and the panel is told when it never
+  does; a note whose path holds a shell character goes as the prompt; a network folder of the
   `PATH` is not read and a folder that never answers does not hold the list; the kinds are those found
   on a `PATH` the test makes, and `claude` with those running when `claude` is not found; a
   note whose path
@@ -721,8 +734,9 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
 
 **Risks.** A note can hold text written to steer an agent (a clipped web page): the opening
 lines say what it is, and the agent's own guard is what stands between. A new agent may
-start without its prompt and the plugin cannot know (section 2): the panel says nothing after a
-send, and the person looks at the terminal. The list does not
+start without its prompt and the plugin cannot know (section 2): so the note goes as a line
+once the agent is ready, and only a path that cannot go on a line is left to the prompt. The
+first sight of a new agent as ready was enough for the line to arrive in the one run tried. The list does not
 tell an agent that has exited: its terminal, by then on a shell or on any other program, gets
 the line, submitted. On a shell it runs as a command, which fails on its first
 word unless a program of that name is there to run; the line holds nothing a shell acts on, but
