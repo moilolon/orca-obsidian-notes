@@ -187,7 +187,9 @@ test('a top-level key that could pass for one of the four names without being it
     // Compatibility forms and accents.
     'ｓｔａｔｕｓ', '\u{1d42c}\u{1d42d}\u{1d41a}\u{1d42d}\u{1d42e}\u{1d42c}', 'ſtatus', 'completedDaté', 'státus', 'dateMödified',
     // Letters of another script in place of ASCII ones.
-    'stаtus', 'ѕtatus', 'сompletedDate', 'dateΜodified', 'recurrеnce', 'statuꜱ'
+    'stаtus', 'ѕtatus', 'сompletedDate', 'dateΜodified', 'recurrеnce', 'statuꜱ',
+    // The fourth review: a letter of another script with compatibility letters for the rest.
+    '\u0455\u{1d5cd}\u{1d5ba}\u{1d5cd}\u{1d5ce}\u{1d5cc}', '\u0441\u{1d5c8}\u{1d5c6}\u{1d5c9}\u{1d5c5}\u{1d5be}\u{1d5cd}\u{1d5be}\u{1d5bd}\u{1d5a3}\u{1d5ba}\u{1d5cd}\u{1d5be}', '\u0455\uff54\uff41\uff54\uff55\uff53'
   ]
   for (const name of names) assert.equal(after(`${name}: x`), 'tasknote_key_shape', JSON.stringify(name))
   // `recurrence` in another case is taken for one, and the note for one that recurs.

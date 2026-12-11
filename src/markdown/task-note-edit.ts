@@ -69,8 +69,9 @@ const NAMES = ['status', 'dateModified', 'completedDate', 'recurrence'] as const
 /**
  * Whether a key that is not one of the four names could pass for one: the same once its compatibility
  * forms (full-width, mathematical letters) and accents are taken off and the case is folded, or the
- * same length, some of its letters in place and every one that differs written outside ASCII
- * (`сompletedDate` with a Cyrillic `с`). To YAML it is another key, so a write would leave the person two that read as one.
+ * same length once so taken apart, some of its letters in place and every one that differs written
+ * outside ASCII (`сompletedDate` with a Cyrillic `с`, `ѕ` and a full-width `tatus`). To YAML it is
+ * another key, so a write would leave the person two that read as one.
  */
 function lookAlike(name: string): boolean {
   if ((NAMES as readonly string[]).includes(name)) return false
@@ -78,10 +79,10 @@ function lookAlike(name: string): boolean {
   return NAMES.some((known) => {
     const target = Array.from(known.toLowerCase())
     if (skeleton.join('') === target.join('')) return true
-    // A name of another script (`статус`) keeps none of the ASCII letters in place, and is its own.
-    const chars = Array.from(name)
-    const kept = chars.filter((char, at) => char.toLowerCase() === target[at]).length
-    return chars.length === target.length && kept > 0 && chars.every((char, at) => char.toLowerCase() === target[at] || char > '\u007f')
+    // On the skeleton too, so compatibility letters count as the ASCII ones they stand for (`ѕ` and a
+    // mathematical `tatus`). A name of another script (`статус`) keeps none of them in place, and is its own.
+    const kept = skeleton.filter((char, at) => char === target[at]).length
+    return skeleton.length === target.length && kept > 0 && skeleton.every((char, at) => char === target[at] || char > '\u007f')
   })
 }
 /** A tab, or a control or format character no front matter of TaskNotes holds: refused anywhere in the block. */
