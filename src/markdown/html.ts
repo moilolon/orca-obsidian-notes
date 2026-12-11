@@ -80,3 +80,15 @@ export function tableMarkdown(block: string): string | null {
 function tagsAllowed(content: string): boolean {
   return [...content.matchAll(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi)].every((tag) => CELL_TAGS.has(tag[1].toLowerCase()))
 }
+
+/**
+ * Inline marks Orca's Markdown shows as written, made what they mean: a highlight (`==text==` or
+ * `<mark>`) as bold text, and `<www.example.com>` without its angle brackets, which it would keep.
+ * Meant for the prose between code spans.
+ */
+export function readInlineMarks(prose: string): string {
+  return prose
+    .replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, '**$1**')
+    .replace(/==(?=\S)([^=\n]+?)(?<=\S)==/g, '**$1**')
+    .replace(/<(www\.[^\s<>]+)>/gi, '$1')
+}

@@ -147,6 +147,43 @@ export function stripBlockIds(text: string): string {
   )
 }
 
+/** `$math$` in a line of prose: the `$` that opens is followed by no space, the one that closes follows no space and no backslash and is followed by no digit or letter (a price is not math). */
+const INLINE_MATH = /(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
+
+/** Inline math as inline code: Orca's Markdown cannot typeset it and would eat its backslashes, so it reaches the person as written. */
+export function inlineMathAsCode(prose: string): string {
+  return prose.replace(INLINE_MATH, (whole, math: string) => (math.includes('`') ? whole : `\`${math}\``))
+}
+
+/**
+ * Display math as code, line for line: a line of `$$` alone, to the next one, becomes a fence, and
+ * `$$ math $$` alone on a line inline code. Code fences are left as they are, and so is math
+ * whose `$$` share a line with other text, which cannot change the number of lines.
+ */
+export function mathBlocksAsCode(lines: readonly string[]): string[] {
+  const out = [...lines]
+  let fence: string | null = null
+  for (let at = 0; at < out.length; at++) {
+    const next = fenceAfter(out[at].replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      fence = next
+      continue
+    }
+    const text = out[at].trim()
+    if (text === '$$') {
+      const close = out.findIndex((line, index) => index > at && line.trim() === '$$')
+      if (close < 0) continue
+      out[at] = '```latex'
+      out[close] = '```'
+      at = close
+    } else {
+      const one = /^\$\$\s*([^$]+?)\s*\$\$$/.exec(text)
+      if (one && !one[1].includes('`')) out[at] = `\`${one[1]}\``
+    }
+  }
+  return out
+}
+
 /** Every line's prose, code fences and inline code left out: where links and marks count. */
 export function eachProse(text: string, visit: (prose: string) => void): void {
   let fence: string | null = null

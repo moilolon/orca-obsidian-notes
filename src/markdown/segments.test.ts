@@ -86,7 +86,7 @@ test('makes an image on a line of its own a segment, by name or by its path from
     { kind: 'markdown', text: 'Before' },
     { kind: 'image', target: 'pic.png', alt: 'pic.png', width: 300 },
     { kind: 'image', target: 'img/plan 1.jpg', alt: 'The plan' },
-    { kind: 'markdown', text: 'Inline *(pic.png)* stays *(Other note)*' },
+    { kind: 'markdown', text: 'Inline ![pic.png](<pic.png>) stays *(Other note)*', images: [{ src: 'pic.png', alt: 'pic.png', target: 'Docs/pic.png' }] },
     { kind: 'badges', items: [{ alt: 'web', url: 'https://x.y/a.png' }] }
   ])
 })

@@ -13,12 +13,24 @@ export type HeadingLevel = 1 | 2 | 3 | 4
 /** How an HTML block (`<div align="center">`) lines up what it holds; left when unset. */
 export type Align = 'center' | 'right'
 
+/**
+ * An Obsidian callout. `nested` holds the callouts inside it, each with the text that follows it in
+ * the body (the text before the first is `text`): a callout with none is as it ever was.
+ */
+export type CalloutSegment = {
+  kind: 'callout'
+  tone: CalloutTone
+  title: string
+  text: string
+  nested?: { callout: CalloutSegment; text: string }[]
+}
+
 export type Segment =
   /** `images`: the vault images it shows, which the panel points at their copies in the plugin. */
   | { kind: 'markdown'; text: string; images?: InlineImage[]; align?: Align }
   /** `icon`: a vault image before the text, as READMEs open (`# <img src="icon.png"> Name`). */
   | { kind: 'heading'; level: HeadingLevel; text: string; markdown: string; icon?: string; align?: Align }
-  | { kind: 'callout'; tone: CalloutTone; title: string; text: string }
+  | CalloutSegment
   /** An image on a line of its own: `target` is a file name or a vault path, for the worker. */
   | { kind: 'image'; target: string; alt: string; width?: number; align?: Align }
   /** Links to files on lines of their own, which the panel draws as rows that open them. */

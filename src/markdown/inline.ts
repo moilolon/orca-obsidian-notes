@@ -13,16 +13,17 @@ import type { Inline, ListLine } from './types'
 
 /**
  * Code, a wikilink, a Markdown link or image, bold text, a web address, or an image that is a link
- * (`[![alt](picture)](address)`, which is one link, last so that the plain link does not read it), in a line of text.
+ * (`[![alt](picture)](address)`, which is one link, after the plain link, which does not read it), or inline math, in a line of text.
  */
 const INLINE =
-  /(`+)([\s\S]*?)\1|(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]|(!?)\[(?!!\[[^\]]*\]\([^)]*\)\]\()([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)\]]+)|\[!\[([^\]]*)\]\((?:<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
+  /(`+)([\s\S]*?)\1|(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]|(!?)\[(?!!\[[^\]]*\]\([^)]*\)\]\()([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)\]]+)|\[!\[([^\]]*)\]\((?:<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
 
 /** Text with the marks the panel cannot draw taken out: HTML tags, emphasis, strikethrough, escapes. */
 function plainInline(text: string): string {
   return text
     .replace(HTML_TAG, '')
     .replace(/~~/g, '')
+    .replace(/==(?=\S)([^=\n]+?)(?<=\S)==/g, '$1')
     .replace(/(^|[^*\\])\*(?=\S)([^*]+?)\*/g, '$1$2')
     .replace(/\\([\\`*_{}[\]()#+\-.!|~])/g, '$1')
 }
@@ -70,6 +71,8 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const shown = shownAlias(match[3], match[6]) || (isAttachmentName(target) ? target.split('/').pop() || target : target + (match[5] || ''))
       if (match[3] === '!') text(`(${shown})`, false, false, false)
       else runs.push({ kind: isAttachmentName(target) ? 'file' : 'note', text: shown, target })
+    } else if (match[18] !== undefined) {
+      text(match[18], true)
     } else if (match[8] !== undefined || match[15] !== undefined) {
       const linkedImage = match[15] !== undefined
       const address = linkedImage ? match[16] || match[17] || '' : match[9] || match[10] || ''

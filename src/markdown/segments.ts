@@ -6,15 +6,15 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { fenceAfter, mapOutsideCode, stripBlockIds, stripComments } from './code'
+import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, summaryAsBold, tableMarkdown } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, readInlineMarks, summaryAsBold, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
-import { fileLineLinks, replaceNoteLinks } from './links'
+import { fileLineLinks, imageEmbedsAsMarkdown, replaceNoteLinks, resolveReferenceLinks } from './links'
 import { headingText } from './plain'
 import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
-import type { CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
+import type { CalloutSegment, CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
 const QUOTE_LINE = /^>\s?/
@@ -161,9 +161,46 @@ function headingLevel(hashes: string): HeadingLevel {
   return Math.min(hashes.length, 4) as HeadingLevel
 }
 
-/** A prose line with its note links as bold text; inline code and HTML stay as written. */
+/**
+ * A prose line as Orca's Markdown shows it rightly: its note links as bold text, embedded images as
+ * images, math as code, highlights as bold text; inline code and HTML stay as written.
+ */
 function proseLine(line: string): string {
-  return mapOutsideCode(line, replaceNoteLinks)
+  return mapOutsideCode(line, (prose) => replaceNoteLinks(readInlineMarks(inlineMathAsCode(imageEmbedsAsMarkdown(prose)))))
+}
+
+/** The lines without the blank ones at either end. */
+function trimmedLines(lines: readonly string[]): string[] {
+  let from = 0
+  let to = lines.length
+  while (from < to && !lines[from].trim()) from++
+  while (to > from && !lines[to - 1].trim()) to--
+  return lines.slice(from, to)
+}
+
+/**
+ * A callout from the lines of its body, the quote mark of its own level taken off: a callout in
+ * it (a line of `> [!type]` and the quoted lines after it) is one of `nested`, with the text that
+ * follows it. With none, the body is its text, as it always was.
+ */
+function calloutOf(type: string, title: string, body: readonly string[]): CalloutSegment {
+  // A callout's title is plain text: the bold of a link would show as asterisks.
+  const head = { kind: 'callout' as const, tone: calloutTone(type), title: headingText(title) || capitalized(type) }
+  const first = body.findIndex((line) => CALLOUT_START.test(line))
+  if (first < 0) return { ...head, text: joinWrappedLines(body).join('\n') }
+  const nested: NonNullable<CalloutSegment['nested']> = []
+  const text = (lines: readonly string[]): string => joinWrappedLines(trimmedLines(lines)).join('\n')
+  let at = first
+  while (at < body.length) {
+    const start = CALLOUT_START.exec(body[at])!
+    let end = at + 1
+    while (end < body.length && QUOTE_LINE.test(body[end])) end++
+    let next = end
+    while (next < body.length && !CALLOUT_START.test(body[next])) next++
+    nested.push({ callout: calloutOf(start[1], start[2], body.slice(at + 1, end).map((line) => line.replace(QUOTE_LINE, ''))), text: text(body.slice(end, next)) })
+    at = next
+  }
+  return { ...head, text: text(body.slice(0, first)), nested }
 }
 
 /** The vault image a heading line shows before its text, in HTML; undefined when it has none. */
@@ -277,6 +314,28 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
   const written = stripped.split('\n')
   const body = stripBlockIds(stripComments(stripped, origins))
   const segments: Segment[] = []
+  // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
+  let inlineNotes = 0
+  /** The lines as one text with each inline footnote, `^[text]`, a reference footnote whose text ends the piece. */
+  const withInlineFootnotes = (lines: readonly string[]): string => {
+    const notes: string[] = []
+    let code: string | null = null
+    const text = lines
+      .map((line) => {
+        const next = fenceAfter(line, code)
+        const inCode = code !== null || next !== null
+        code = next
+        if (inCode || !line.includes('^[')) return line
+        return mapOutsideCode(line, (prose) =>
+          prose.replace(/\^\[([^\]\n]+)\]/g, (_whole, note: string) => {
+            notes.push(`[^inline${++inlineNotes}]: ${note.trim()}`)
+            return `[^inline${inlineNotes}]`
+          })
+        )
+      })
+      .join('\n')
+    return notes.length ? `${text}\n\n${notes.join('\n')}` : text
+  }
   let pending: string[] = []
   let fence: string | null = null
   // The lines gathered, as written: Markdown for Orca to draw, but for the paragraphs and
@@ -284,7 +343,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
   const flushMarkdown = (): void => {
     let plain: string[] = []
     const flushPlain = (): void => {
-      for (const chunk of chunkMarkdown(plain.join('\n'))) {
+      for (const chunk of chunkMarkdown(withInlineFootnotes(plain))) {
         const images = inlineImages(chunk, notePath)
         segments.push(images.length ? { kind: 'markdown', text: chunk, images } : { kind: 'markdown', text: chunk })
       }
@@ -325,7 +384,8 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
     flushPlain()
     pending = []
   }
-  const lines = body.split(/\r?\n/)
+  // Reference links written out, and display math as code, each line for line: a task finds its line again.
+  const lines = resolveReferenceLinks(mathBlocksAsCode(body.split(/\r?\n/)))
   // The last line of the list the loop is in, and whether that list holds a numbered task: a numbered
   // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
   let listEnd = -1
@@ -479,13 +539,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       i++
       inner.push(proseLine(lines[i].replace(QUOTE_LINE, '')))
     }
-    segments.push({
-      kind: 'callout',
-      tone: calloutTone(start[1]),
-      // A callout's title is plain text: the bold of a link would show as asterisks.
-      title: headingText(start[2]) || capitalized(start[1]),
-      text: joinWrappedLines(inner).join('\n')
-    })
+    segments.push(calloutOf(start[1], start[2], inner))
   }
   flushMarkdown()
   return segments

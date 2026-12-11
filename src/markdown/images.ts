@@ -6,9 +6,9 @@
  * @module
  */
 import { fenceAfter, mapOutsideCode } from './code'
-import { HTML_IMAGE, INLINE_WRAPPER, htmlAttribute } from './html'
+import { HTML_IMAGE, INLINE_WRAPPER, alignOf, htmlAttribute } from './html'
 import { isImageName, joinNotePath, safeDecode } from './paths'
-import type { BadgeImage, InlineImage } from './types'
+import type { Align, BadgeImage, InlineImage } from './types'
 
 /** The width an image asks for, in pixels: `300`, `300px` or `300x200`; undefined otherwise. */
 function widthOf(text: string | undefined): number | undefined {
@@ -53,16 +53,17 @@ export function vaultImage(address: string, notePath: string): string | undefine
 
 /**
  * A line that is an HTML `<img>` of the vault alone, `<p>` or `<a>` around it aside: the image
- * it shows. Undefined for any other line.
+ * it shows, on the side its `align` asks for. Undefined for any other line.
  */
-export function htmlImageOnLine(line: string, notePath: string): { target: string; alt: string; width?: number } | undefined {
+export function htmlImageOnLine(line: string, notePath: string): { target: string; alt: string; width?: number; align?: Align } | undefined {
   const images = line.match(HTML_IMAGE)
   if (!images || images.length !== 1 || line.replace(HTML_IMAGE, '').replace(INLINE_WRAPPER, '').trim()) return undefined
   const src = htmlAttribute(images[0], 'src') || ''
   const target = vaultImage(src, notePath)
   if (!target) return undefined
   const alt = (htmlAttribute(images[0], 'alt') || '').trim() || target.split('/').pop() || target
-  return withWidth({ target, alt }, widthOf(htmlAttribute(images[0], 'width')))
+  const align = alignOf(images[0])
+  return withWidth({ target, alt, ...(align ? { align } : {}) }, widthOf(htmlAttribute(images[0], 'width')))
 }
 
 /** `![alt](address "title")`: the address in group 2 or 3. */
@@ -71,9 +72,10 @@ const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?
 /**
  * The text with each image's address changed by `change`, given the image as written: Markdown
  * images and HTML `<img>`, outside code. `change` answers the new address, or null to drop the
- * image. Web images are passed too; images of no kind it knows keep their address.
+ * image, which `dropped` then stands for (nothing, unless it says: the alt text, say). Web images
+ * are passed too; images of no kind it knows keep their address.
  */
-export function mapImages(text: string, notePath: string, change: (image: InlineImage) => string | null): string {
+export function mapImages(text: string, notePath: string, change: (image: InlineImage) => string | null, dropped: (image: InlineImage) => string = () => ''): string {
   let fence: string | null = null
   return text
     .split('\n')
@@ -89,14 +91,14 @@ export function mapImages(text: string, notePath: string, change: (image: Inline
             const image = imageOf(src, (htmlAttribute(tag, 'alt') || '').trim(), notePath)
             if (!image) return tag
             const to = change(image)
-            if (to === null) return ''
+            if (to === null) return dropped(image)
             return tag.replace(/(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `$1"${to}"`)
           })
           .replace(MARKDOWN_IMAGE, (whole, alt: string, angled?: string, bare?: string) => {
             const image = imageOf(angled || bare || '', alt.trim(), notePath)
             if (!image) return whole
             const to = change(image)
-            return to === null ? '' : `![${alt}](${to})`
+            return to === null ? dropped(image) : `![${alt}](${to})`
           })
       )
     })

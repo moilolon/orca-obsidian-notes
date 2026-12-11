@@ -26,7 +26,13 @@ code.
   indented code outside a list, display math, a setext underline, a link reference definition or a
   line of a definition list), README HTML blocks read like the rest of the note with their `align`
   kept: a `<details>` block's `<summary>` becomes a bold line, and a `<table>` a Markdown table when
-  it is one, else the whole block goes on as written, its tags with it), `front-matter.ts` (properties
+  it is one, else the whole block goes on as written, its tags with it; what Orca's `Markdown` would
+  show as written or mangle is made what it means before it gets it: reference links written out and
+  their definitions blanked, an embedded image in a line a Markdown image, math as code (display
+  math a fence, inline `$x$` inline code: it cannot be typeset), a highlight bold, an inline
+  footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden; a
+  callout inside a callout is one of `nested` and drawn as a `Callout` inside the outer one),
+  `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
   below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
   (fences, inline code, comments of Obsidian and of HTML, block ids), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,

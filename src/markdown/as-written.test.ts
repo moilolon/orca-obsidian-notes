@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { stripComments } from './code'
-import { replaceWikilinks } from './links'
+import { fileLinks, noteLinks, replaceWikilinks } from './links'
 import { joinWrappedLines, noteSegments } from './segments'
 import type { Segment } from './types'
 
@@ -40,8 +40,8 @@ test('keeps a setext heading underline on a line of its own', () => {
 })
 
 test('keeps each link reference definition on a line of its own', () => {
-  const text = 'See [a] and [b].\n\n[a]: https://example.com/a "Title"\n[b]: https://example.com/b\n[c]: <https://example.com/c>\n'
-  assert.equal(only(text), text)
+  const lines = ['[a]: https://example.com/a "Title"', '[b]: https://example.com/b', '[c]: <https://example.com/c>', 'Text,', 'wrapped.']
+  assert.deepEqual(joinWrappedLines(lines), ['[a]: https://example.com/a "Title"', '[b]: https://example.com/b', '[c]: <https://example.com/c>', 'Text, wrapped.'])
   // A footnote definition keeps its wrapped lines joined, as before.
   assert.equal(only('Text.[^1]\n\n[^1]: A footnote\n    on two lines.\n'), 'Text.[^1]\n\n[^1]: A footnote on two lines.\n')
 })
@@ -52,7 +52,7 @@ test('keeps the lines of a definition list as written', () => {
 })
 
 test('joins a wrapped line that starts with inline HTML or an autolink, not one that starts a block', () => {
-  assert.equal(only('Press <kbd>Ctrl</kbd> and\n<mark>marked</mark> and\n<https://example.com/a> end'), 'Press <kbd>Ctrl</kbd> and <mark>marked</mark> and <https://example.com/a> end')
+  assert.equal(only('Press <kbd>Ctrl</kbd> and\n<span>marked</span> and\n<https://example.com/a> end'), 'Press <kbd>Ctrl</kbd> and <span>marked</span> and <https://example.com/a> end')
   assert.equal(only('Text\n<br>\nmore'), 'Text\n<br>\nmore')
   // A picture on a line of its own stays its own segment.
   assert.deepEqual(read('Text\n<img src="a.png">\nmore').map((segment) => segment.kind), ['markdown', 'image', 'markdown'])
@@ -128,7 +128,7 @@ test('reads a table inside a div, and the text after a table, as before', () => 
 
 test('an embed with a size is the note or the file, not its size', () => {
   assert.equal(replaceWikilinks('![[Garden target|200]] ![[pic.png|120x80]] ![[Note|the alias]] ![[Note]] [[Note|200]]'), '*(Garden target)* *(pic.png)* *(the alias)* *(Note)* **200**')
-  assert.equal(only('A sized embed: ![[Garden target|200]] and an image ![[Pictures/swatch.png|120]]'), 'A sized embed: *(Garden target)* and an image *(Pictures/swatch.png)*')
+  assert.equal(only('A sized embed: ![[Garden target|200]] and an image ![[Pictures/swatch.png|120]]'), 'A sized embed: *(Garden target)* and an image ![Pictures/swatch.png](<Pictures/swatch.png>)')
   const [rich] = read('![[Garden target#Tools|200]] and [[Other]]')
   assert.deepEqual(rich, {
     kind: 'rich',
@@ -156,9 +156,9 @@ test('a linked image in a line is one link, not a link to its picture', () => {
 })
 
 test('keeps the lines of display math as written, not joined into one', () => {
-  const math = 'Before.\n\n$$\n\\begin{aligned}\na &= 1 \\\\\nb &= 2\n\\end{aligned}\n$$\n\nAfter it,\nwrapped.'
-  assert.equal(only(math), math.replace('After it,\nwrapped.', 'After it, wrapped.'))
-  assert.equal(only('$$ x = 1 $$\nand on\n'), '$$ x = 1 $$ and on\n')
+  const math = ['Before.', '', '$$', '\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}', '$$', '', 'After it,', 'wrapped.']
+  assert.deepEqual(joinWrappedLines(math), [...math.slice(0, 9), 'After it, wrapped.'])
+  assert.equal(only('$$ x = 1 $$\nand on\n'), '`x = 1` and on\n')
   assert.equal(only('Math $$\nx\ny\n$$'), 'Math $$\nx\ny\n$$')
 })
 
@@ -173,9 +173,108 @@ test('hides the id of a block, which Obsidian shows nowhere, and nothing else th
   assert.equal(only('| a |\n| - |\n\n^table-id\n\nEnd'), '| a |\n| - |\n\n\n\nEnd')
   const callout = read('> [!note] Title\n> Body ^call-id')[0]
   assert.deepEqual(callout, { kind: 'callout', tone: 'accent', title: 'Title', text: 'Body' })
-  // Not at the end of the line, not after text with no space, not in code, not an inline footnote.
-  const kept = 'x^2 and ^not-last here\n\nA footnote.^[text] and `code ^id`\n\n```\nfenced ^id\n```\n\n    indented ^id'
+  // Not at the end of the line, not after text with no space, not in code.
+  const kept = 'x^2 and ^not-last here\n\nA caret ^ [text] and `code ^id`\n\n```\nfenced ^id\n```\n\n    indented ^id'
   assert.equal(only(kept), kept)
   const [tasks] = read('- [ ] A task ^task-id\n')
   assert.deepEqual(tasks.kind === 'tasks' && [tasks.items[0].text, tasks.items[0].raw], ['A task', '- [ ] A task ^task-id'])
+})
+
+test('an embedded image in a line of text is drawn as an image, by its name or its path', () => {
+  const [segment] = read('An embed: ![[Pictures/swatch.png|120]] and ![[My pic.png|A caption]] and ![[A note]].')
+  assert.deepEqual(segment, {
+    kind: 'markdown',
+    text: 'An embed: ![Pictures/swatch.png](<Pictures/swatch.png>) and ![A caption](<My pic.png>) and *(A note)*.',
+    images: [
+      { src: 'Pictures/swatch.png', alt: 'Pictures/swatch.png', target: 'Pictures/swatch.png' },
+      { src: 'My pic.png', alt: 'A caption', target: 'My pic.png' }
+    ]
+  })
+  // Code keeps it as written.
+  assert.equal(only('Code `![[a.png]]` stays.'), 'Code `![[a.png]]` stays.')
+})
+
+test('a linked image is no link to a file, in the list of the files a note links to either', () => {
+  assert.deepEqual(fileLinks('A linked image: [![A swatch](Pictures/swatch.png)](https://example.com/x)\n', 'Note.md'), [])
+  assert.deepEqual(noteLinks('[![A swatch](Pictures/swatch.png)](Other.md)', 'Note.md'), [{ label: 'A swatch', target: 'Other.md' }])
+})
+
+test('lists a note once, whether it is linked by its name, with an alias or by its file', () => {
+  const text = 'A [[Garden target]], an alias [[Garden target|the target]] and [the target](Garden%20target.md).'
+  assert.deepEqual(noteLinks(text, 'Everything.md'), [{ label: 'Garden target', target: 'Garden target' }])
+  assert.deepEqual(noteLinks('[a](Garden.md) then [[Garden]]', 'N.md'), [{ label: 'Garden', target: 'Garden' }])
+})
+
+test('resolves reference links and takes out their definitions, as Obsidian shows them', () => {
+  const text = 'See [the ref][ref], [another][], [Shortcut] and ![a pic][pic], not [undefined] or [x] or `[ref]`.\n\n[ref]: https://example.com/r "A title"\n[another]: https://example.com/a\n[shortcut]: <https://example.com/s>\n[pic]: https://example.com/p.png\n[x]: https://example.com/x\n```\n[ref]: https://in-code.example\n```\n'
+  const text2 = only(text)
+  assert.ok(text2.startsWith('See [the ref](https://example.com/r "A title"), [another](https://example.com/a), [Shortcut](https://example.com/s) and ![a pic](https://example.com/p.png), not [undefined] or [x] or `[ref]`.'), text2)
+  assert.ok(!text2.includes('[ref]: https://example.com'), text2)
+  assert.ok(text2.includes('```\n[ref]: https://in-code.example\n```'), text2)
+  // A task keeps its box whatever is defined.
+  const [tasks] = read('- [x] Done\n\n[x]: https://example.com/x\n')
+  assert.deepEqual(tasks.kind === 'tasks' && tasks.items[0].status, 'done')
+  // A note without definitions is read as it was.
+  assert.equal(only('A [link][nowhere] and [text].'), 'A [link][nowhere] and [text].')
+})
+
+test('shows math as it is written, in code, since it cannot be typeset', () => {
+  assert.equal(only('Inline $e^{i\\pi} + 1 = 0$ here, and $x$.'), 'Inline `e^{i\\pi} + 1 = 0` here, and `x`.')
+  assert.equal(only('It costs $5 and $6, or $5-$10, or $ 7 $.'), 'It costs $5 and $6, or $5-$10, or $ 7 $.')
+  assert.equal(only('Code `$a$` stays.'), 'Code `$a$` stays.')
+  assert.equal(only('Before.\n\n$$\n\\int_0^1 x^2 \\, dx\n$$\n\nAfter.'), 'Before.\n\n```latex\n\\int_0^1 x^2 \\, dx\n```\n\nAfter.')
+  assert.equal(only('$$ x = \\frac{1}{2} $$'), '`x = \\frac{1}{2}`')
+  const [rich] = read('Math $a*b*c$ and [[Other]].')
+  assert.deepEqual(rich, {
+    kind: 'rich',
+    runs: [
+      { kind: 'text', text: 'Math ' },
+      { kind: 'text', text: 'a*b*c', code: true },
+      { kind: 'text', text: ' and ' },
+      { kind: 'note', text: 'Other', target: 'Other' },
+      { kind: 'text', text: '.' }
+    ]
+  })
+})
+
+test('shows a highlight as bold text, and an autolink of a www address without its brackets', () => {
+  assert.equal(only('A <mark>marked</mark> and ==highlighted== text, a == b == c, `==code==`.'), 'A **marked** and **highlighted** text, a == b == c, `==code==`.')
+  assert.equal(only('An angle one <www.example.com> too, and <https://example.com/a>.'), 'An angle one www.example.com too, and <https://example.com/a>.')
+})
+
+test('an <img> alone on a line keeps the side it asks for', () => {
+  assert.deepEqual(read('<img src="a.png" width="60" align="right" alt="Small">'), [{ kind: 'image', target: 'a.png', alt: 'Small', width: 60, align: 'right' }])
+  assert.deepEqual(read('<img src="a.png" align="center">'), [{ kind: 'image', target: 'a.png', alt: 'a.png', align: 'center' }])
+  assert.deepEqual(read('<img src="a.png" width="60">'), [{ kind: 'image', target: 'a.png', alt: 'a.png', width: 60 }])
+})
+
+test('draws a callout inside a callout as a callout inside it, the text around it kept in order', () => {
+  const [segment] = read('> [!note] Outer\n> The outer body.\n>\n> > [!tip] Inner\n> > The inner body,\n> > wrapped.\n>\n> Outer again.\n\nAfter.')
+  assert.deepEqual(segment, {
+    kind: 'callout',
+    tone: 'accent',
+    title: 'Outer',
+    text: 'The outer body.',
+    nested: [{ callout: { kind: 'callout', tone: 'success', title: 'Inner', text: 'The inner body, wrapped.' }, text: 'Outer again.' }]
+  })
+  const [alone] = read('> [!note] A callout with a callout inside\n> The outer body.\n>\n> > [!tip] The inner callout\n> > The inner body.')
+  assert.deepEqual(alone, {
+    kind: 'callout',
+    tone: 'accent',
+    title: 'A callout with a callout inside',
+    text: 'The outer body.',
+    nested: [{ callout: { kind: 'callout', tone: 'success', title: 'The inner callout', text: 'The inner body.' }, text: '' }]
+  })
+  const deeper = read('> [!note] One\n> > [!tip] Two\n> > > [!bug] Three\n> > > Deep.')[0]
+  assert.equal(deeper.kind === 'callout' && deeper.nested?.[0].callout.nested?.[0].callout.title, 'Three')
+  // A quote that is no callout, inside one, stays Markdown.
+  assert.deepEqual(read('> [!note] N\n> > a quote\n> > goes on')[0], { kind: 'callout', tone: 'accent', title: 'N', text: '> a quote\n> goes on' })
+})
+
+test('an inline footnote becomes a reference footnote, its text at the end of the piece, each with a name of its own', () => {
+  assert.equal(only('A sentence.^[The text.] And more.^[A second one.] `^[code]`'), 'A sentence.[^inline1] And more.[^inline2] `^[code]`\n\n[^inline1]: The text.\n[^inline2]: A second one.')
+  const segments = read('One.^[First.]\n\n# Head\n\nTwo.^[Second.]')
+  assert.deepEqual(segments.map((segment) => (segment.kind === 'markdown' ? segment.text : segment.kind)), ['One.[^inline1]\n\n\n[^inline1]: First.', 'heading', '\nTwo.[^inline2]\n\n[^inline2]: Second.'])
+  const fenced = '```\nx^[not a note]\n```'
+  assert.equal(only(fenced), fenced)
 })

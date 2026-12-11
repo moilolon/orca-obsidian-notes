@@ -5,15 +5,15 @@
  *
  * @module
  */
-import { eachProse, stripComments } from './code'
+import { eachProse, fenceAfter, mapOutsideCode, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
 /** A target may hold a lone `]`, as in `[[[V] Hours.json]]`: only `]]` ends it. */
 const WIKILINK = /(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g
-/** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address. */
-const MARKDOWN_LINK = /(!?)\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
+/** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
+const MARKDOWN_LINK = /(!?)\[((?:!\[[^\]]*\]\([^)]*\)|[^\]])*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
 
 /** An embed's `|200` or `|200x100`: a size, not a name to show. */
 export const EMBED_SIZE = /^\d+(?:x\d+)?$/
@@ -22,6 +22,11 @@ export const EMBED_SIZE = /^\d+(?:x\d+)?$/
 export function shownAlias(embed: string, alias: string | undefined): string {
   const name = (alias || '').trim()
   return embed === '!' && EMBED_SIZE.test(name) ? '' : name
+}
+
+/** A link's text with the images in it as their alt text: `![alt](pic.png)` is `alt`. */
+function plainLabel(label: string): string {
+  return label.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
 }
 
 /** The note path a Markdown link's address names, or null for a web address or another file. */
@@ -44,7 +49,7 @@ export function replaceNoteLinks(text: string): string {
   return replaceWikilinks(text).replace(MARKDOWN_LINK, (whole, embed: string, label: string, angled?: string, bare?: string) => {
     const path = markdownNoteAddress(angled || bare || '')
     if (path === null) return whole
-    const shown = label.trim() || noteTitleOf(path)
+    const shown = plainLabel(label) || noteTitleOf(path)
     return embed === '!' ? `*(${shown})*` : `**${shown}**`
   })
 }
@@ -57,7 +62,8 @@ export function noteLinks(text: string, notePath: string): NoteLink[] {
   const links: NoteLink[] = []
   const seen = new Set<string>()
   const add = (label: string, target: string): void => {
-    const key = target.toLowerCase()
+    // `Note` and `Note.md` are the one note, as a name and as a file.
+    const key = target.toLowerCase().replace(/\.md$/, '')
     if (!target || seen.has(key)) return
     seen.add(key)
     links.push({ label, target })
@@ -68,7 +74,7 @@ export function noteLinks(text: string, notePath: string): NoteLink[] {
     }
     for (const match of prose.matchAll(MARKDOWN_LINK)) {
       const path = markdownNoteAddress(match[3] || match[4] || '')
-      if (match[1] !== '!' && path !== null) add(match[2].trim() || noteTitleOf(path), joinNotePath(notePath, path))
+      if (match[1] !== '!' && path !== null) add(plainLabel(match[2]) || noteTitleOf(path), joinNotePath(notePath, path))
     }
   })
   return links
@@ -115,7 +121,7 @@ function fileLinksIn(prose: string, notePath: string): { links: NoteLink[]; rest
   rest = rest.replace(MARKDOWN_LINK, (whole, embed: string, label: string, angled: string | undefined, bare: string | undefined) => {
     const path = markdownFileAddress(angled || bare || '')
     if (path === null || (embed === '!' && isImageName(path))) return whole
-    found.push({ at: Infinity, link: { label: label.trim() || path.split('/').pop() || path, target: joinNotePath(notePath, path) } })
+    found.push({ at: Infinity, link: { label: plainLabel(label) || path.split('/').pop() || path, target: joinNotePath(notePath, path) } })
     return ''
   })
   return { links: found.sort((a, b) => a.at - b.at).map((item) => item.link), rest }
@@ -129,4 +135,80 @@ function fileLinksIn(prose: string, notePath: string): { links: NoteLink[]; rest
 export function fileLineLinks(line: string, notePath: string): NoteLink[] | null {
   const { links, rest } = fileLinksIn(line, notePath)
   return links.length && !rest.replace(/^\s*(?:[-*+]|\d+[.)])\s/, '').replace(/[\s,;·|]/g, '') ? links : null
+}
+
+/** `![[pic.png|120]]`: the target, and what follows the bar. */
+const EMBED = /!\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]/g
+
+/**
+ * Embedded images in a line of text as Markdown images, which the panel draws (Obsidian finds the
+ * file by its name in the whole vault, and so does the worker): `![[pic.png|120]]` is the image
+ * `pic.png` and `![[pic.png|A caption]]` the same with a caption. Other embeds are left to `replaceWikilinks`.
+ */
+export function imageEmbedsAsMarkdown(text: string): string {
+  return text.replace(EMBED, (whole, rawTarget: string, alias: string | undefined) => {
+    const target = rawTarget.trim()
+    return isImageName(target) ? `![${shownAlias('!', alias) || target}](<${target}>)` : whole
+  })
+}
+
+/** A link reference definition, `[label]: address "title"`: the label, the address and the title. */
+const DEFINITION = /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+/** `[text][ref]` and `[text][]`, with the `!` of an image if there is one. */
+const REFERENCE_LINK = /(!?)\[([^\]]+)\]\[([^\]]*)\]/g
+/** `[shortcut]`, alone: not after `!`, `]` or `\`, not before `[`, `(` or `:`, not `[[`, a footnote or a task box. */
+const SHORTCUT_LINK = /(?<![!\]\[\\])\[([^\]^[][^\][]+)\](?![\][(:])/g
+
+function referenceKey(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/**
+ * The lines with their reference links written out (`[text][ref]`, `[text][]` and `[ref]` become
+ * `[text](address "title")`) and the definitions blanked, line for line, as Obsidian shows them;
+ * code stays as written. Lines of a note with no definition come back as they were.
+ */
+export function resolveReferenceLinks(lines: readonly string[]): string[] {
+  const defined = new Map<string, { address: string; title?: string }>()
+  const where = new Set<number>()
+  let fence: string | null = null
+  lines.forEach((line, at) => {
+    const next = fenceAfter(line.replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      fence = next
+      return
+    }
+    const found = DEFINITION.exec(line.replace(/\r$/, ''))
+    if (!found) return
+    const key = referenceKey(found[1])
+    if (!defined.has(key)) defined.set(key, { address: found[2] ?? found[3], title: found[4] ?? found[5] ?? found[6] })
+    where.add(at)
+  })
+  if (!defined.size) return [...lines]
+  const target = (label: string): string | null => {
+    const found = defined.get(referenceKey(label))
+    if (!found) return null
+    const address = /[\s()]/.test(found.address) ? `<${found.address}>` : found.address
+    return found.title === undefined ? address : `${address} "${found.title.replace(/"/g, '&quot;')}"`
+  }
+  fence = null
+  return lines.map((line, at) => {
+    const next = fenceAfter(line.replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      fence = next
+      return line
+    }
+    if (where.has(at)) return ''
+    return mapOutsideCode(line, (prose) =>
+      prose
+        .replace(REFERENCE_LINK, (whole, bang: string, text: string, ref: string) => {
+          const to = target(ref || text)
+          return to === null ? whole : `${bang}[${text}](${to})`
+        })
+        .replace(SHORTCUT_LINK, (whole, label: string) => {
+          const to = target(label)
+          return to === null ? whole : `[${label}](${to})`
+        })
+    )
+  })
 }
