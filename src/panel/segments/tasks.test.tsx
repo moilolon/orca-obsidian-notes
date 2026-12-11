@@ -51,3 +51,25 @@ test('draws the other fields as chips in the language of Orca, and no chip for a
   const spanish = await shown('2026-03-04', 'es-ES')
   for (const word of ['Vencida: 2026-03-03', 'Vence hoy', 'Prioridad máxima', 'Se repite: every week']) assert.ok(spanish.includes(word), spanish)
 })
+
+// Phase 10: numbered tasks.
+
+const NUMBERED_NOTE = ['1. [ ] Rinse', '2. [ ] Fill 🔁 every week 📅 2026-03-06', '9. [x] Coil ✅ 2026-03-01', '10. Not a task 🔁 here', '    1) [ ] Deep'].join('\n')
+
+test('draws a numbered task with its marker as written before the box, and an item that is no task with its marker and no box or chip', async () => {
+  const [segment] = noteSegments(NUMBERED_NOTE)
+  assert.equal(segment.kind, 'tasks')
+  if (segment.kind !== 'tasks') throw new Error('no tasks')
+  const view = await mount(() => TasksView(segment, '2026-03-04'), { locale: 'en-US' })
+  for (const marker of ['1.', '2.', '9.', '10.', '1)']) assert.equal(view.findAll({ type: 'Text', text: marker }).length, 1, marker)
+  // Three open tasks have a box and the one that is no task none. The recurring one is in a list that cannot be renumbered
+  // (9. does not follow 2.), so its box is text; the other two can be pressed.
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 1)
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 2)
+  assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 1)
+  assert.ok(view.find({ text: /Not a task/ }))
+  // The item that is no task has no chip of its own, whatever its text holds.
+  assert.equal(view.findAll({ text: /rule not read|Repeats/ }).length, 1)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

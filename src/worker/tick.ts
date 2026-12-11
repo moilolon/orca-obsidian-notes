@@ -3,13 +3,14 @@
  *
  * It changes the task's line, the mark between the brackets and the `✅` day, and keeps every other
  * byte: line ends, a byte-order mark, the spaces that end a line. Ticking a task that recurs also
- * writes the line of its next occurrence above it, in the same write. It works on the bytes of the
+ * writes the line of its next occurrence above it, in the same write; in a numbered list it also adds one
+ * to the number of the ticked line and of each line after it, but only in a shape the golden lines hold. It works on the bytes of the
  * file, never on a text decoded and encoded again, and writes only when the line is what the panel read.
  *
  * @module
  */
 import { open, readFile, stat, type FileHandle } from 'node:fs/promises'
-import { taskParts, tickable } from '../markdown/segments'
+import { renumberRun, taskParts, tickable } from '../markdown/segments'
 import { moveTaskDays, readTaskFields } from '../markdown/task-fields'
 import { MAX_NOTE_BYTES } from './notes'
 import { invalid } from './vault-list'
@@ -110,6 +111,11 @@ export function tickedLine(raw: string, done: boolean, day: string): string {
   return `${parts.head}${done ? 'x' : ' '}${parts.gap}${done ? withDone(parts.content, day) : withoutDone(parts.content)}`
 }
 
+/** A line with the number of its numbered marker one more. */
+function bumped(line: string): string {
+  return line.replace(/^([ \t]*)(\d+)/, (_, indent: string, digits: string) => `${indent}${Number(digits) + 1}`)
+}
+
 /**
  * The line end a new line takes: that of the line before it. The last line of a note has none, so it is
  * the first line end of the note, or a line feed when it has none.
@@ -179,6 +185,17 @@ function planTick(bytes: Buffer, line: number, raw: string, done: boolean, day: 
     const next = nextOccurrence(raw, day)
     if (next === null) throw invalid('task_recurs')
     lines.push(Buffer.from(next, 'utf8'), lineEnd(bytes, end, newline))
+    if (/\d/.test(parts.head)) {
+      // A numbered task: the new line keeps the number, and the ticked line and the list after it get one more.
+      // The lines are worked out again from the file, as the reader worked them out when it read the note.
+      const tail = bytes.subarray(start).toString('utf8').split('\n')
+      const run = renumberRun(tail, 0)
+      if (run === null) throw invalid('task_renumber')
+      tail[0] = bumped(tickedLine(raw, done, day)) + tail[0].slice(raw.length)
+      for (let at = 1; at < run; at++) tail[at] = bumped(tail[at])
+      lines.push(Buffer.from(tail.join('\n'), 'utf8'))
+      return { start, rewritten: Buffer.concat(lines) }
+    }
   }
   lines.push(Buffer.from(tickedLine(raw, done, day), 'utf8'), bytes.subarray(end))
   return { start, rewritten: Buffer.concat(lines) }

@@ -20,7 +20,7 @@ code.
 - `src/markdown/`: a note's text into what the panel draws. Pure: each module imports only the
   files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
   them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
-  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks,
+  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
   wrapped lines joined because Orca's `Markdown` breaks wherever the file does, README HTML
   blocks read like the rest of the note with their `align` kept), `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
@@ -94,12 +94,15 @@ code.
       file's bytes, in place at the note's real path: size and time, read, compare the line with the
       panel's `raw`, size and time again, write; it changes the mark and the `✅` day of that line
       and nothing else, but that ticking a task that recurs also writes the line of its next
-      occurrence above it, in the same write (the numbered lists of phase 5's contract are not built:
-      a numbered line is no task for the reader, so it is refused), puts the bytes back if a write
+      occurrence above it, in the same write (a numbered one renumbers its list as phase 10 says), puts the bytes back if a write
       fails, and refuses with its own error code each thing that does not hold. A task carries `line` and `raw` (`segments.ts`, counting the
       front matter and the comments it leaves out: `stripComments` says where each kept line was);
       `tickable` (`segments.ts`) is the one answer, for the panel and the worker, to whether a
-      task's box can be pressed: a task that recurs only with a rule `recurrence.ts` reads. Its tests write only in a temporary folder they make.
+      task's box can be pressed: a task that recurs only with a rule `recurrence.ts` reads, and a
+      numbered one that recurs only in a shape `renumberRun` holds (the worker refuses the rest with
+      `task_renumber`): ticking it writes the next occurrence with the same number and adds one to the
+      number of the ticked line and every line of its list after it, as the Tasks plugin does. Its golden
+      files are the invented `fixtures/golden-numbered-*.md`. Its tests write only in a temporary folder they make.
     - `task-note-write.ts`: the other write (`notes.completeTask`, the control in a task note's
       header), over `guardedWrite`: it reads the clock and the zone, hands `task-note-edit.ts` the
       moment as `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` and the local day, and writes only from the first

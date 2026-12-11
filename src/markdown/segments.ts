@@ -21,25 +21,76 @@ const QUOTE_LINE = /^>\s?/
 
 const MERMAID_FENCE = /^\s*(`{3,}|~{3,})\s*mermaid\s*$/i
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
-/** `- [ ] task`, any bullet and indent: the line up to the mark, the indent, the mark, what follows it up to the text, and the text. */
-const TASK = /^(([ \t]*)[-*+]\s+\[)(.)(\]\s+)(.*)$/
+/**
+ * `- [ ] task` or `1. [ ] task`, any bullet or number (`1.` or `1)`) and indent: the line up to the mark,
+ * the indent, the marker, the mark, what follows it up to the text, and the text.
+ */
+const TASK = /^(([ \t]*)([-*+]|\d{1,9}[.)])\s+\[)(.)(\]\s+)(.*)$/
+/** A numbered item: the indent, its number and its delimiter, and what follows. */
+const NUMBERED = /^([ \t]*)(\d{1,9})([.)])(?=\s|$)/
+const BULLET = /^([ \t]*)[-*+](?=\s|$)/
 const TASK_STATUSES: Record<string, TaskStatus> = { x: 'done', X: 'done', '-': 'cancelled', '/': 'doing' }
 
-/** A task line's level (a tab or two spaces each), status, fields and text; null for any other line. */
+/** A task line's level (a tab or two spaces each), status, fields and text, and its marker when it is numbered; null for any other line. */
 export function taskOnLine(line: string): Task | null {
   const task = TASK.exec(line)
   if (!task) return null
   return {
     level: Math.floor(task[2].replace(/\t/g, '  ').length / 2),
-    status: TASK_STATUSES[task[3]] || 'todo',
-    ...readTaskFields(task[5])
+    status: TASK_STATUSES[task[4]] || 'todo',
+    ...readTaskFields(task[6]),
+    ...(/\d/.test(task[3]) ? { marker: task[3] } : {})
   }
 }
 
 /** A task line cut where the mark is: `head` ends with `[`, `gap` starts with `]`, `content` is the text and its fields. */
 export function taskParts(line: string): { head: string; mark: string; gap: string; content: string } | null {
   const task = TASK.exec(line)
-  return task ? { head: task[1], mark: task[3], gap: task[4], content: task[5] } : null
+  return task ? { head: task[1], mark: task[4], gap: task[5], content: task[6] } : null
+}
+
+/** The width of a line's indentation, a tab counting four columns. */
+function indentWidth(indent: string): number {
+  return indent.replace(/\t/g, '    ').length
+}
+
+/**
+ * The lines of the list a numbered task renumbers when it is ticked, as the Tasks plugin leaves it:
+ * how many lines from `lines[at]` on, the task's own first, or null when the shape is not held, so
+ * that the panel and the worker, each reading the lines of the file, give one answer. The list after
+ * the task runs to the first line that is blank, less indented, or of the same indentation with a
+ * bullet marker, or to the end. It can be renumbered when every line of that run has the task's own
+ * indentation, character for character, and a numbered marker with the task's delimiter; the numbers
+ * go up by one from the task's own; and no number gains a digit by the change. A line of the same
+ * indentation with neither marker, or a deeper one, is a shape not held. `lines` may keep their `\r`.
+ */
+export function renumberRun(lines: readonly string[], at: number): number | null {
+  const head = (lines[at] ?? '').replace(/\r$/, '')
+  const own = NUMBERED.exec(head)
+  if (!own || !TASK.test(head)) return null
+  const [, indent, digits, delimiter] = own
+  if (String(Number(digits)) !== digits) return null
+  let expected = Number(digits)
+  const gains = (n: number): boolean => String(n + 1).length !== String(n).length
+  if (gains(expected)) return null
+  let next = at + 1
+  for (; next < lines.length; next++) {
+    const line = lines[next].replace(/\r$/, '')
+    if (!line.trim()) break
+    const lead = /^[ \t]*/.exec(line)![0]
+    if (lead !== indent && indentWidth(lead) < indentWidth(indent)) break
+    if (lead === indent && BULLET.test(line)) break
+    const item = NUMBERED.exec(line)
+    if (lead !== indent || !item || item[3] !== delimiter) return null
+    expected++
+    if (item[2] !== String(expected) || gains(expected)) return null
+  }
+  return next - at
+}
+
+/** Whether the numbered task on `lines[at]` can be ticked with its list renumbered: `renumberRun` holds its shape. */
+export function renumberable(lines: readonly string[], at: number): boolean {
+  return renumberRun(lines, at) !== null
 }
 
 /**
@@ -60,7 +111,9 @@ export function tickable(raw: string): boolean {
 export function taskTickable(task: Task): boolean {
   if (task.line === undefined || task.raw === undefined || !tickable(task.raw)) return false
   const parts = taskParts(task.raw)
-  return parts !== null && readTaskFields(parts.content).recurrence === task.recurrence
+  if (parts === null || readTaskFields(parts.content).recurrence !== task.recurrence) return false
+  // A numbered task that recurs is ticked only in a list that can be renumbered; unticking changes no number.
+  return !(task.marker !== undefined && task.recurrence !== undefined && task.status !== 'done' && !task.renumber)
 }
 
 /** Whether a task the panel draws repeats by something that is not read: its chip then says so. */
@@ -241,6 +294,10 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
     pending = []
   }
   const lines = body.split(/\r?\n/)
+  // The last line of the list the loop is in, and whether that list holds a numbered task: a numbered
+  // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
+  let listEnd = -1
+  let listHoldsTask = false
   for (let i = 0; i < lines.length; i++) {
     if (fence === null && MERMAID_FENCE.test(lines[i])) {
       const open = fenceAfter(lines[i], null)
@@ -287,13 +344,28 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       for (const segment of noteSegments(inner, notePath)) {
         // What is inside is read from a piece of the file: its line numbers are not the file's.
         if (segment.kind === 'tasks') {
-          segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, ...task }) => task) })
+          segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) })
           continue
         }
         // A block inside keeps its own alignment; only what can be lined up takes this one.
         const alignable = segment.kind === 'markdown' || segment.kind === 'heading' || segment.kind === 'image' || segment.kind === 'badges'
         segments.push(align && alignable && !('align' in segment) ? { ...segment, align } : segment)
       }
+      continue
+    }
+    if (i > listEnd && LIST_ITEM.test(lines[i])) {
+      listEnd = i
+      while (listEnd + 1 < lines.length && LIST_ITEM.test(lines[listEnd + 1])) listEnd++
+      listHoldsTask = lines.slice(i, listEnd + 1).some((item) => NUMBERED.test(item) && TASK.test(item))
+    }
+    if (i <= listEnd && listHoldsTask && NUMBERED.test(lines[i]) && !TASK.test(lines[i])) {
+      // An item that is no task, drawn with its marker as written and no box.
+      const [, indent, marker, text] = LIST_ITEM.exec(lines[i])!
+      flushMarkdown()
+      const item: Task = { level: Math.floor(indent.replace(/\t/g, '  ').length / 2), status: 'todo', text: proseLine(text), marker, plain: true }
+      const last = segments[segments.length - 1]
+      if (last && last.kind === 'tasks') last.items.push(item)
+      else segments.push({ kind: 'tasks', items: [item] })
       continue
     }
     const files = fileLineLinks(lines[i], notePath)
@@ -338,7 +410,15 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       flushMarkdown()
       const origin = origins[i]
       // `raw` is the line of the file, with its comments: the line read above is not.
-      const placed = origin === undefined ? task : { ...task, line: skipped + origin + 1, raw: origin < written.length - 1 ? written[origin].replace(/\r$/, '') : written[origin] }
+      const placed =
+        origin === undefined
+          ? task
+          : {
+              ...task,
+              line: skipped + origin + 1,
+              raw: origin < written.length - 1 ? written[origin].replace(/\r$/, '') : written[origin],
+              ...(task.marker !== undefined ? { renumber: renumberable(written, origin) } : {})
+            }
       const last = segments[segments.length - 1]
       if (last && last.kind === 'tasks') last.items.push(placed)
       else segments.push({ kind: 'tasks', items: [placed] })

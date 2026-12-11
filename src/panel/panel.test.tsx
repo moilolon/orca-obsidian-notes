@@ -1614,6 +1614,44 @@ test('the error of one note stays through a send for another, and goes with a se
   await same.view.unmount()
 })
 
+// Phase 10: numbered tasks.
+
+test('a numbered task shows its number and can be pressed; one that recurs is pressed only in a list that can be renumbered', async () => {
+  const notes: Record<string, string> = {
+    'Docs/Chores.md': [
+      '# Chores',
+      '',
+      '1. [ ] Rinse',
+      '2. [ ] Fill 🔁 every week 📅 2026-12-14',
+      '3. A step',
+      '',
+      '7. [ ] Stir 🔁 every week 📅 2026-12-14',
+      'stray text',
+      ''
+    ].join('\n')
+  }
+  const ticks: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.tick': (params) => {
+        ticks.push(params)
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  // Each number is drawn, the item that is no task with its own and no box.
+  for (const marker of ['1.', '2.', '3.', '7.']) assert.ok(view.find({ type: 'Text', text: marker }), `${marker} ${view.summary().join(' | ')}`)
+  // Rinse and Fill have a button; Stir recurs in a list a line of text breaks, so its box is text.
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 2)
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 1)
+  await view.press(view.findAll({ type: 'Button', text: '⬜' })[1])
+  assert.deepEqual(ticks, [{ vault: VAULT, path: 'Docs/Chores.md', line: 4, raw: '2. [ ] Fill 🔁 every week 📅 2026-12-14', done: true }])
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
 // Phase 9: completing a task note.
 
 const TASK_FRONT = '---\ntags:\n  - task\nstatus: open\ndateModified: 2026-12-01T09:00:00.000+01:00\n---\n'

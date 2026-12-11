@@ -1,6 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { splitTitle } from './sections'
-import { noteSegments, taskOnLine, taskParts, tickable } from './segments'
+import { noteSegments, renumberable, taskOnLine, taskParts, taskTickable, tickable } from './segments'
+import type { Segment, Task } from './types'
 
 test('turns an Obsidian callout into its own segment', () => {
   const segments = noteSegments('Intro\n\n> [!warning] One client\n> Only one at a time.\n> Really.\n\nAfter')
@@ -205,4 +206,133 @@ test('says which task lines can be pressed: [ ], [x] and [X], and, when they rec
   for (const raw of ['- [ ] T 🔁 every week 🔁 every day 📅 2026-12-14', '- [ ] T 🔁 every week 📅 2026-12-01 📅 2026-12-14', '- [ ] T 🔁 every week 📅 2026-02-30', '- [ ] T 🔁 every year 📅 0099-01-01', '- [ ] T 🔁 every year 📅 0999-01-01', '- [ ] T 🔁 every day 📅 9999-12-31']) assert.equal(tickable(raw), false, raw)
   // A task that does not recur keeps its days as they are.
   assert.equal(tickable('- [ ] T 📅 2026-12-01 📅 2026-12-14'), true)
+})
+
+// Phase 10: numbered tasks.
+
+test('reads a numbered task as a task: its marker as written, its level, its status and its fields', () => {
+  assert.deepEqual(taskOnLine('1. [ ] One 📅 2026-12-14'), { level: 0, status: 'todo', text: 'One', due: '2026-12-14', marker: '1.' })
+  assert.deepEqual(taskOnLine('    12) [x] Two'), { level: 2, status: 'done', text: 'Two', marker: '12)' })
+  assert.deepEqual(taskParts('3. [x] Three'), { head: '3. [', mark: 'x', gap: '] ', content: 'Three' })
+  // A bullet task has no marker, and a number with no box, or a box with no space, is no task.
+  assert.equal(taskOnLine('- [ ] One')?.marker, undefined)
+  for (const line of ['1. One', '1.[ ] One', '1 [ ] One', '1.. [ ] One', 'a. [ ] One', '1234567890. [ ] One']) assert.equal(taskOnLine(line), null, line)
+  assert.equal(tickable('1. [ ] One'), true)
+  assert.equal(tickable('2) [x] Two'), true)
+  assert.equal(tickable('1. [/] One'), false)
+})
+
+test('a numbered task that does not recur can be pressed wherever it is; one that recurs only in a list that can be renumbered', () => {
+  const task = (text: string, at = 0): Task => noteSegments(text).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))[at]
+  assert.equal(taskTickable(task('1. [ ] One\nstray\n3. [ ] Three')), true)
+  assert.equal(taskTickable(task('1. [ ] One 🔁 every week\n2. Two')), true)
+  assert.equal(taskTickable(task('1. [ ] One 🔁 every week\nstray')), false)
+  // A recurring one already ticked can be unticked, whatever follows it.
+  assert.equal(taskTickable(task('1. [x] One 🔁 every week ✅ 2026-12-10\nstray')), true)
+  // A rule that is not read is not pressable, in any list.
+  assert.equal(taskTickable(task('1. [ ] One 🔁 every month on the 2nd Tuesday\n')), false)
+  assert.equal(renumberable(['1. [ ] One 🔁 every week', '2. Two'], 0), true)
+  assert.equal(renumberable(['- [ ] One 🔁 every week'], 0), false)
+  assert.equal(renumberable(['1. One'], 0), false)
+})
+
+test('draws a numbered list that holds a task from its first line to its last, an item that is no task with its own marker and no box', () => {
+  const segments = noteSegments('# T\n\n1. Lead in\n2. [ ] One\n3. Two **b** [[A]]\n4) Odd\n\n1. Alone\n2. Plain\n\n- A bullet\n- [ ] Task\n')
+  assert.deepEqual(segments, [
+    { kind: 'heading', level: 1, text: 'T', markdown: '# T' },
+    {
+      kind: 'tasks',
+      items: [
+        { level: 0, status: 'todo', text: 'Lead in', marker: '1.', plain: true },
+        { level: 0, status: 'todo', text: 'One', marker: '2.', line: 4, raw: '2. [ ] One', renumber: false },
+        { level: 0, status: 'todo', text: 'Two **b** **A**', marker: '3.', plain: true },
+        { level: 0, status: 'todo', text: 'Odd', marker: '4)', plain: true }
+      ]
+    },
+    // A numbered list with no task is as it was: Orca's own; a bullet list is split at its task as before.
+    { kind: 'markdown', text: '\n1. Alone\n2. Plain\n\n- A bullet' },
+    { kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'Task', line: 12, raw: '- [ ] Task' }] }
+  ])
+})
+
+test('a numbered task keeps the lines under it as a bullet task does: a sub-list and a wrapped line are read as they are', () => {
+  const numbered = noteSegments('1. [ ] One\n   wrapped\n   - sub\n2. [ ] Two\n')
+  const bullet = noteSegments('- [ ] One\n   wrapped\n   - sub\n- [ ] Two\n')
+  const strip = (segments: Segment[]): Segment[] => segments.map((segment) => (segment.kind === 'tasks' ? { ...segment, items: segment.items.map(({ marker: _marker, renumber: _renumber, raw, ...task }) => ({ ...task, raw: raw?.replace(/^(\s*)\d+\./, '$1-') })) } : segment))
+  assert.deepEqual(strip(numbered), bullet.map((segment) => (segment.kind === 'tasks' ? { ...segment, items: segment.items.map((task) => ({ ...task })) } : segment)))
+  assert.equal(numbered.length, 3)
+  assert.deepEqual(numbered[1], { kind: 'markdown', text: '   wrapped\n   - sub' })
+  // A numbered task nested in a bullet list and the other way round are tasks of their own level.
+  const mixed = noteSegments('- [ ] A\n    1. [ ] B\n    2. [ ] C\n')
+  assert.deepEqual(mixed.flatMap((segment) => (segment.kind === 'tasks' ? segment.items.map((task) => [task.level, task.marker, task.renumber]) : [])), [[0, undefined, undefined], [2, '1.', true], [2, '2.', true]])
+})
+
+test('a note with numbered tasks and everything else a note holds reads as without them, but for the numbered lists that hold a task', () => {
+  const before = [
+    '---',
+    'tags: [garden]',
+    '---',
+    '# Plot %% hidden %%',
+    '',
+    'Intro with [[Release]] and `code`.',
+    '',
+    '> [!tip] Tip',
+    '> Wrapped',
+    '> callout.',
+    '',
+    '- [ ] Bullet task 📅 2026-12-14',
+    '    - [x] Nested done ✅ 2026-12-10',
+    '- Plain bullet',
+    '    1. Numbered under a bullet',
+    '',
+    '1. First step',
+    '2. Second step ([[Release]])',
+    '',
+    '```',
+    '1. [ ] inside a fence',
+    '```',
+    '',
+    '| a | b |',
+    '| - | - |',
+    '| 1 | 2 |',
+    '',
+    '![[photo.png]]',
+    '',
+    '<div align="center">',
+    '',
+    '- [ ] Inside a block',
+    '',
+    '</div>',
+    '',
+    '```mermaid',
+    'graph TD',
+    '  A --> B',
+    '```',
+    '',
+    '## Tail',
+    '- [ ] After 🔁 every week 📅 2026-12-14',
+    ''
+  ]
+  const inserted = ['1. [ ] Rinse 🔁 every week 📅 2026-12-14', '2. Not a task', '3. [x] Done ✅ 2026-12-10', '']
+  const at = before.indexOf('## Tail')
+  const after = [...before.slice(0, at), ...inserted, ...before.slice(at)]
+  const base = noteSegments(before.join('\n'))
+  // The block is a segment of its own where it was put; every task below it has its line moved by the lines added.
+  const shifted = (segment: Segment): Segment =>
+    segment.kind === 'tasks' ? { ...segment, items: segment.items.map((task) => (task.line !== undefined && task.line > at ? { ...task, line: task.line + inserted.length } : task)) } : segment
+  const tail = base.findIndex((segment) => segment.kind === 'heading' && segment.text === 'Tail')
+  const block: Segment = {
+    kind: 'tasks',
+    items: [
+      { level: 0, status: 'todo', text: 'Rinse', recurrence: 'every week', due: '2026-12-14', marker: '1.', line: at + 1, raw: inserted[0], renumber: true },
+      { level: 0, status: 'todo', text: 'Not a task', marker: '2.', plain: true },
+      { level: 0, status: 'done', text: 'Done', done: '2026-12-10', marker: '3.', line: at + 3, raw: inserted[2], renumber: true }
+    ]
+  }
+  const read = noteSegments(after.join('\n'))
+  assert.deepEqual(read, [...base.slice(0, tail), block, ...base.slice(tail).map(shifted)])
+  // The numbered list with no task (one with a link, which the panel draws, and one in a fence) is as it was.
+  assert.ok(base.some((segment) => segment.kind === 'list' && segment.items.map((item) => item.marker).join() === '1.,2.'), JSON.stringify(base))
+  assert.ok(base.some((segment) => segment.kind === 'markdown' && segment.text.includes('1. [ ] inside a fence')))
+  assert.ok(base.some((segment) => segment.kind === 'markdown' && segment.text.includes('    1. Numbered under a bullet')))
 })
