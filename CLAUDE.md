@@ -121,7 +121,7 @@ code.
       What they share (alignment, the bullet column) is in `ui.tsx`.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. Beside it,
-      `fixtures/markdown/` is a second one, merged apart so those scenarios never read it: an
+      `fixtures/markdown/` is a second one, kept in its own folder so those scenarios never read it: an
       invented note that holds every kind of Markdown (`Everything.md`), for looking at what the
       panel draws of each. The check file
       pins `new Date()` to one day so a task due today looks the same in every run; the panel's
@@ -223,7 +223,7 @@ code.
       write reloads the plugin and a write per view loops. An installed copy (its folder named
       by a 64-digit hash) writes nothing: Orca checks it against its hash, and a file added to it
       turns the whole plugin `errored` (`declarative content changed since it was reviewed`), not
-      only its panel. There the section lines come from
+      only its panel (seen once, `docs/plan.md` section 2). There the section lines come from
       `assets/sections/` (drawn by `node assets/draw-sections.mjs`, from `sections-ahead.ts`; a
       test fails when they are stale), and images, badges and diagrams show as text.
     - The drawings: `mermaid.ts` (flowcharts parsed and laid out in ranks; a wide left-to-right

@@ -115,11 +115,15 @@ told again.
 - Two plugins that ask for the same keybinding cannot both load: the second shows `errored`
   ("keybinding conflicts with another plugin") and has no panel.
 - A request the worker refused rejects in the panel with an `Error` whose `message` is the
-  worker's: the panel words a refusal from it (`WORKER_ERRORS`). `orca.shell.openExternal` of an
-  `https` address asks the person first, as a components `Link` does.
-- A write into the folder of an installed copy turns the whole plugin `errored`
-  (`declarative content changed since it was reviewed`), not only its panel. On a development
-  folder the write loads the plugin again about 2 s later.
+  worker's: the panel words a refusal from it (`WORKER_ERRORS`). Opening an `https` address
+  asks the person first: seen on 2026-12-11 from a components `Link` and from `orca.shell.openExternal`
+  called by a throwaway plugin's own surface, once each; not seen from a components panel calling
+  `shell.openExternal`.
+- Seen once, on 2026-12-11, on Windows, on a throwaway plugin installed from its folder: a file
+  added to the installed copy turned the whole plugin `errored` (`declarative content changed
+  since it was reviewed`), not only its panel. Not seen on macOS or Linux, nor on a second
+  install. On a development folder, a write was seen to load that plugin's panel again about 2 s
+  later, and nothing more.
 - `orca plugin validate` and `check` test a plugin's host calls against its access list in
   the first 64 files its entries load, all entries together, each file once, those reached
   only by `import type` included, and warn of the rest without failing. A plugin over the
@@ -1006,7 +1010,7 @@ approves, live check, merge, report.
 
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
-| Done | 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, S2, S3, S5; the panel's one host module (`src/panel/host.ts`, with `components-host.ts`) and the state and actions kept off `orca`; what the panel remembers, kept in the plugin's storage | |
+| Done | 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, S2, S3, S5; the panel's one host module (`src/panel/host.ts`, with `components-host.ts`) and the state, actions and `rules/` kept off `orca`; what the panel remembers, kept in the plugin's storage | |
 | Next | 7 | a look at the panel in Orca where no capture counts |
 | Any | The captures owed by phases 1, 2, 3, 4, 5, 6, 8, 9 and 10, by the coordinator | a look, where no capture counts |
 
