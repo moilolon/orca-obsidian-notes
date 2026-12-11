@@ -3,8 +3,8 @@
  *
  * @module
  */
-import { Box, Button, EmptyState, IconButton, Input, read, Row, Separator, set, Stack, Switch, Text } from 'orca'
-import { addVault, pickVault, removeVault, switchVault } from '../actions/vaults'
+import { Box, Button, EmptyState, IconButton, Input, read, Row, Separator, Stack, Switch, Text } from 'orca'
+import { addVault, pickVault, removeVault, setNewVault, setSectionLines, switchVault } from '../actions/vaults'
 import { folderName, guarded, newVault, sectionLines, text, vault, vaults } from '../state'
 import { SectionHeader } from '../ui'
 
@@ -24,7 +24,7 @@ function AddVault() {
           </Row>
           <Row gap="xs" align="center">
             <Box grow>
-              <Input label={text('folderPath')} labelHidden placeholder={text('folderPlaceholder')} value={read(newVault)} onChange={(value) => set(newVault, value)} onSubmit={() => guarded(addVault)} />
+              <Input label={text('folderPath')} labelHidden placeholder={text('folderPlaceholder')} value={read(newVault)} onChange={setNewVault} onSubmit={() => guarded(addVault)} />
             </Box>
             <Button icon="add" variant="outline" disabled={!read(newVault).trim()} onPress={() => guarded(addVault)}>{text('add')}</Button>
           </Row>
@@ -82,7 +82,7 @@ export function VaultsView() {
       <Stack gap="xs">
         {SectionHeader(text('reading'))}
         <Box paddingX="sm">
-          <Switch label={text('sectionLines')} checked={read(sectionLines)} onChange={(on) => set(sectionLines, on)} />
+          <Switch label={text('sectionLines')} checked={read(sectionLines)} onChange={setSectionLines} />
         </Box>
       </Stack>
     </Stack>

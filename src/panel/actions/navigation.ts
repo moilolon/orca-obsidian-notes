@@ -3,7 +3,8 @@
  *
  * @module
  */
-import { plugin, read, set } from 'orca'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
 import { expanded, note, steps, stepsAt, toTop, view, type View } from '../state'
 
 /** The trail keeps this many steps: the oldest go first. */

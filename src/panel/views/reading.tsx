@@ -5,7 +5,7 @@
  */
 import { Box, EmptyState, env, List, ListItem, read, Separator, Stack } from 'orca'
 import { sectionColor, sectionIndexes, splitTitle } from '../../markdown/sections'
-import { loadRules, loadSwatches } from '../actions/drawings'
+import { loadRules, loadSwatches } from '../actions/note'
 import { openNote } from '../actions/note'
 import { FileItem, LinkItem } from '../segments/files'
 import { SegmentView } from '../segments/segment'

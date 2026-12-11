@@ -1,27 +1,33 @@
 /**
- * The vault list, the vault in use and its tree; and the panel's start.
+ * The vault list, the vault in use and its tree, and what the person does to the tree: its filter, folding and unfolding.
  *
  * @module
  */
-import { plugin, read, set } from 'orca'
-import { backlinks, errorText, expanded, imageSources, lastNote, newVault, note, problem, recent, results, steps, stepsAt, tree, treeLimit, truncated, vault, vaults, vaultsLoaded, vaultTags, view, type OpenNote } from '../state'
-import { recordStep, scrollToTop, showView } from './navigation'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
+import { expandAll, folderKeys, canOpen, treeModel, type TreeModel } from '../rules/tree'
+import { backlinks, expanded, filterFolded, imageSources, lastNote, newVault, note, recent, results, sectionLines, steps, stepsAt, tree, treeFilter, treeLimit, treeRefused, truncated, vault, vaults, vaultTags, view, type OpenNote } from '../state'
+import { scrollToTop, showView } from './navigation'
 import { openNote } from './note'
+
+/** The path being typed to add a vault. */
+export function setNewVault(path: string): void {
+  set(newVault, path)
+}
+
+/** Turns the line under each section heading on or off; remembered. */
+export function setSectionLines(on: boolean): void {
+  set(sectionLines, on)
+}
 
 /** The folder dialog waits for the person: give it the longest wait Orca allows. */
 const PICKER_TIMEOUT_MS = 120000
-/**
- * The worker stops when idle and starts again on the next request, which can fail while the
- * computer wakes up: the vault list is asked again after these waits, the last one from then on.
- * Past them the error shows, and the panel keeps trying until the worker answers.
- */
-const LIST_RETRY_DELAYS_MS = [500, 2000, 5000]
 
 /**
  * The vault's tree. `quiet` keeps the tree on screen while it loads (a change on disk); a
  * failure puts back what was there, so the spinner never stays.
  */
-async function loadTree(options: { refresh?: boolean; quiet?: boolean } = {}): Promise<void> {
+export async function loadTree(options: { refresh?: boolean; quiet?: boolean } = {}): Promise<void> {
   const before = read(tree)
   if (!options.quiet) set(tree, null)
   try {
@@ -95,62 +101,6 @@ export async function removeVault(path: string): Promise<void> {
   set(view, 'vaults')
 }
 
-/** Ends the wait before the next try at the vault list: the retry button. */
-let tryNow: (() => void) | null = null
-/** Aborted when the panel closes, so its tries stop with it. */
-let panelSignal: AbortSignal | null = null
-
-function waitBeforeRetry(ms: number): Promise<void> {
-  return new Promise((done) => {
-    const timer = setTimeout(done, ms)
-    tryNow = () => {
-      clearTimeout(timer)
-      done()
-    }
-  })
-}
-
-/**
- * The vault list, asked again until the worker answers, so a worker starting up is never "no
- * vaults". Null when the panel closed first.
- */
-async function listVaults(): Promise<string[] | null> {
-  for (let attempt = 0; !panelSignal?.aborted; attempt++) {
-    try {
-      const { vaults: list } = await plugin.request('vaults.list')
-      set(problem, '')
-      return list
-    } catch (error) {
-      if (attempt >= LIST_RETRY_DELAYS_MS.length) set(problem, errorText(error))
-      await waitBeforeRetry(LIST_RETRY_DELAYS_MS[Math.min(attempt, LIST_RETRY_DELAYS_MS.length - 1)])
-      tryNow = null
-    }
-  }
-  return null
-}
-
-/**
- * The vault list, the tree and the note open last time. Until the list arrives the panel shows
- * no vault page: while it cannot be read, the error and a button to try again at once.
- */
-export async function start(): Promise<void> {
-  const list = await listVaults()
-  if (!list) return
-  set(vaults, list)
-  set(vaultsLoaded, true)
-  if (!list.length) return set(view, 'vaults')
-  if (!list.includes(read(vault))) set(vault, list[0])
-  await loadTree()
-  if (!read(lastNote)) return recordStep('notes')
-  try {
-    await openNote(read(lastNote))
-  } catch {
-    // Moved or deleted since: start from the tree, with no error for a note nobody asked for.
-    set(lastNote, '')
-    recordStep('notes')
-  }
-}
-
 /** Reads the disk again, whatever the worker kept; the view stays where it is. */
 export async function reload(open: OpenNote | null): Promise<void> {
   set(imageSources, {})
@@ -158,13 +108,53 @@ export async function reload(open: OpenNote | null): Promise<void> {
   if (open) await openNote(open.path, read(view) === 'reading')
 }
 
-/** The panel's own signal: when it closes, the tries at the vault list stop. */
-export function bindPanel(signal: AbortSignal): void {
-  panelSignal = signal
-  signal.addEventListener('abort', () => tryNow?.())
+/** The tree as the panel holds it now, worked out as the view does. */
+function current(): TreeModel | null {
+  const items = read(tree)
+  return items ? treeModel(items, read(treeFilter), read(expanded), read(filterFolded), read(treeRefused)) : null
 }
 
-/** Tries the vault list again at once: the retry button. */
-export function retryNow(): void {
-  tryNow?.()
+/** Narrows the tree to the entries whose name holds `value`; the folders folded meanwhile open again. */
+export function setTreeFilter(value: string): void {
+  set(treeFilter, value)
+  set(filterFolded, [])
+}
+
+/**
+ * Expand all, and the funnel while filtering: opens every folder that can open without taking a
+ * row from one drawn open; the others stay closed and the note says why. Filtering, it unfolds
+ * what the filter shows and leaves the tree's own folding as it was.
+ */
+export function expandFolders(): void {
+  const model = current()
+  if (!model) return
+  const all = expandAll(model.counted, model.openNow)
+  const opened = new Set(all.open)
+  if (model.filtering) set(filterFolded, folderKeys(model.shown).filter((key) => !opened.has(key)))
+  else set(expanded, all.open)
+  set(treeRefused, all.refused.length ? { keys: all.refused, filter: read(treeFilter), open: all.open } : null)
+}
+
+/** Folds every folder the tree shows; filtering, only what the filter shows, and the tree's own folding stays. */
+export function collapseFolders(): void {
+  const model = current()
+  if (!model) return
+  if (model.filtering) set(filterFolded, folderKeys(model.shown))
+  else set(expanded, [])
+}
+
+/**
+ * The person pressed a folder. Only their own press changes the open folders, each key once. A
+ * folder that cannot open (no row left, or it would take rows from one drawn open) changes
+ * nothing: it stays closed, and the press is remembered for the note.
+ */
+export function toggleFolder(key: string, open: boolean): void {
+  const model = current()
+  if (!model) return
+  if (!open) {
+    if (model.filtering) set(filterFolded, [...new Set([...read(filterFolded), key])])
+    else set(expanded, read(expanded).filter((k) => k !== key))
+  } else if (!canOpen(model.counted, model.openNow, key)) set(treeRefused, { keys: [key], filter: read(treeFilter), open: model.openNow })
+  else if (model.filtering) set(filterFolded, read(filterFolded).filter((k) => k !== key))
+  else if (!read(expanded).includes(key)) set(expanded, [...read(expanded), key])
 }

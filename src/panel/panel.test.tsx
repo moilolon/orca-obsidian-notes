@@ -3,7 +3,7 @@ import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import type { TreeItem } from 'orca'
 import * as panel from './panel'
 import { messagesFor } from './i18n'
-import { treeWork } from './views/notes'
+import { treeWork } from './rules/tree'
 
 const VAULT = 'C:\\vault'
 const NOTES: Record<string, string> = {

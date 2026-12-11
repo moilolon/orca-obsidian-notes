@@ -3,32 +3,17 @@
  *
  * @module
  */
-import { Badge, Box, Button, EmptyState, env, IconButton, Input, List, ListItem, read, Row, set, Stack, Text, Toolbar } from 'orca'
+import { Badge, Box, Button, EmptyState, env, IconButton, Input, List, ListItem, read, Row, Stack, Text, Toolbar } from 'orca'
 import { plainSnippet } from '../../markdown/plain'
-import type { NoteFile } from '../../protocol'
 import { openNote } from '../actions/note'
-import { loadTags, search, searchSoon } from '../actions/search'
-import { foldedGroups, folderName, guarded, note, query, recent, results, resultsTruncated, tagOrder, text, vault, vaultTags } from '../state'
+import { clearRecent, collapseGroups, expandGroups, loadTags, search, searchSoon, setTagOrder, toggleGroup } from '../actions/search'
+import { byFolder, folderOf, pickableTags, recentNotes, type TagCount } from '../rules/views'
+import { foldedGroups, guarded, note, query, recent, results, resultsTruncated, tagOrder, text, vault, vaultTags } from '../state'
 import { SectionHeader, TagChip } from '../ui'
-
-/** The folder a note sits in, for a search hit; the vault's name for a note at its root. */
-function folderOf(path: string): string {
-  return path.split('/').slice(0, -1).join(' / ') || folderName(read(vault))
-}
-
-/** The search hits by the folder they sit in, folders in the order their first hit came. */
-function byFolder(hits: readonly NoteFile[]): { folder: string; hits: NoteFile[] }[] {
-  const groups = new Map<string, NoteFile[]>()
-  for (const hit of hits) {
-    const folder = folderOf(hit.path)
-    groups.set(folder, [...(groups.get(folder) || []), hit])
-  }
-  return [...groups].map(([folder, list]) => ({ folder, hits: list }))
-}
 
 /** A group's head, as Orca's own lists have it: a band the whole width, its name and, at the right, how many it holds. */
 function GroupHeader(name: string, count: number, folded: boolean) {
-  const toggle = (): void => set(foldedGroups, folded ? read(foldedGroups).filter((group) => group !== name) : [...read(foldedGroups), name])
+  const toggle = (): void => toggleGroup(name, folded)
   return (
     <Box direction="row" align="center" gap="xs" background="muted" radius="md" paddingX="xs" paddingY="xs">
       <IconButton icon={folded ? 'expand' : 'collapse'} label={text(folded ? 'unfoldGroup' : 'foldGroup', { name })} variant="ghost" size="xs" onPress={toggle} />
@@ -40,32 +25,18 @@ function GroupHeader(name: string, count: number, folded: boolean) {
   )
 }
 
-/** The notes read last, the open one left out: where a search often starts. */
-function recentNotes(): string[] {
-  const open = read(note)?.path
-  return read(recent).filter((path) => path !== open).slice(0, 5)
-}
-
 /**
  * The vault's tags to pick from, so one can be found among many: all of them in a box that
- * scrolls on its own, so many tags do not push the rest of the view away. As the person types,
- * only those that hold what is typed, with or without its `#`. The most used first, or from A
- * to Z under their initials, as the person chooses.
+ * scrolls on its own, so many tags do not push the rest of the view away. The most used first, or
+ * from A to Z under their initials, as the person chooses.
  */
-function TagPicker(tags: readonly { tag: string; count: number }[], typed: string) {
-  const wanted = typed.trim().toLowerCase().replace(/^#/, '')
-  const matching = wanted ? tags.filter(({ tag }) => tag.includes(wanted)) : tags
+function TagPicker(tags: readonly TagCount[], typed: string) {
+  const { matching, initials } = pickableTags(tags, typed, env.locale)
   if (!matching.length) return null
   const order = read(tagOrder)
-  const chip = ({ tag, count }: { tag: string; count: number }) => TagChip(tag, `#${tag} · ${count}`)
-  // From A to Z, a row per initial: the letter, then its tags.
-  const initials = new Map<string, { tag: string; count: number }[]>()
-  for (const item of [...matching].sort((a, b) => a.tag.localeCompare(b.tag))) {
-    const initial = (item.tag[0] || '').toLocaleUpperCase(env.locale)
-    initials.set(initial, [...(initials.get(initial) || []), item])
-  }
+  const chip = ({ tag, count }: TagCount) => TagChip(tag, `#${tag} · ${count}`)
   const choice = (value: 'used' | 'az', label: string) => (
-    <Button variant={order === value ? 'solid' : 'ghost'} tone="neutral" size="xs" onPress={() => set(tagOrder, value)}>{label}</Button>
+    <Button variant={order === value ? 'solid' : 'ghost'} tone="neutral" size="xs" onPress={() => setTagOrder(value)}>{label}</Button>
   )
   return (
     <Stack gap="xs">
@@ -104,7 +75,8 @@ export function SearchView() {
   void loadTags()
   const typed = read(query)
   const picker = tags && tags.length ? TagPicker(tags, typed) : null
-  const shownRecent = found === null ? recentNotes() : []
+  const vaultPath = read(vault)
+  const shownRecent = found === null ? recentNotes(read(recent), read(note)?.path) : []
   return (
     <Stack gap="sm">
       {/* Orca's Input takes no icon inside it: the magnifier is a button after it, which searches at once. */}
@@ -122,11 +94,11 @@ export function SearchView() {
             <Stack gap="xs">
               <Box direction="row" align="center" gap="xs">
                 <Box grow>{SectionHeader(text('recent'), shownRecent.length)}</Box>
-                <IconButton icon="delete" label={text('clearRecent')} tooltip={text('clearRecent')} variant="ghost" size="xs" onPress={() => set(recent, [])} />
+                <IconButton icon="delete" label={text('clearRecent')} tooltip={text('clearRecent')} variant="ghost" size="xs" onPress={clearRecent} />
               </Box>
               <List label={text('recent')}>
                 {shownRecent.map((path) => (
-                  <ListItem title={(path.split('/').pop() || path).replace(/\.md$/i, '')} description={folderOf(path)} icon="file-text" onPress={() => guarded(() => openNote(path))} />
+                  <ListItem title={(path.split('/').pop() || path).replace(/\.md$/i, '')} description={folderOf(path, vaultPath)} icon="file-text" onPress={() => guarded(() => openNote(path))} />
                 ))}
               </List>
             </Stack>
@@ -145,12 +117,12 @@ export function SearchView() {
           <Box direction="row" align="center" gap="xs">
             <Box grow>{SectionHeader(text('results'), found.length)}</Box>
             <Toolbar label={text('treeActions')} gap="none">
-              <IconButton icon="expand" label={text('expandAll')} tooltip={text('expandAll')} variant="ghost" size="xs" onPress={() => set(foldedGroups, [])} />
-              <IconButton icon="collapse" label={text('collapseAll')} tooltip={text('collapseAll')} variant="ghost" size="xs" onPress={() => set(foldedGroups, byFolder(found).map((group) => group.folder))} />
+              <IconButton icon="expand" label={text('expandAll')} tooltip={text('expandAll')} variant="ghost" size="xs" onPress={expandGroups} />
+              <IconButton icon="collapse" label={text('collapseAll')} tooltip={text('collapseAll')} variant="ghost" size="xs" onPress={() => collapseGroups(byFolder(found, vaultPath).map((group) => group.folder))} />
             </Toolbar>
           </Box>
           {/* By folder, each under its band, which folds it: the hit's name and, under it, the text around the match. */}
-          {byFolder(found).map((group) => {
+          {byFolder(found, vaultPath).map((group) => {
             const folded = read(foldedGroups).includes(group.folder)
             return (
               <Stack gap="xs">

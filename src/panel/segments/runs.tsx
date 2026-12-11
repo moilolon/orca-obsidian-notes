@@ -6,8 +6,9 @@
 import { Box, Button, Code, Link, read, Row, Stack, Text } from 'orca'
 import type { Inline, Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'
-import { guarded, note, text, type ResolvedLink } from '../state'
-import { TASK_BOX_WIDTH } from './layout'
+import { findLink } from '../rules/views'
+import { guarded, note, text } from '../state'
+import { TASK_BOX_WIDTH } from '../ui'
 
 /** Text and web links in a row, as one piece of text: what sits between two link boxes. */
 function TextPiece(runs: readonly Inline[]) {
@@ -32,7 +33,6 @@ function TextPiece(runs: readonly Inline[]) {
  */
 export function Runs(runs: readonly Inline[]) {
   const open = read(note)
-  const find = (links: readonly ResolvedLink[] | undefined, target: string): ResolvedLink | undefined => links?.find((link) => link.target.toLowerCase() === target.toLowerCase())
   const pieces: ReturnType<typeof Text>[] = []
   let between: Inline[] = []
   const flush = (): void => {
@@ -52,7 +52,7 @@ export function Runs(runs: readonly Inline[]) {
       continue
     }
     flush()
-    const link = run.kind === 'note' ? find(open?.links, run.target) : find(open?.files, run.target)
+    const link = run.kind === 'note' ? findLink(open?.links, run.target) : findLink(open?.files, run.target)
     const missing = !link || link.path === null
     pieces.push(
       <Button

@@ -6,7 +6,8 @@
 import { Image, read, Skeleton, Text } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { imageSources, text } from '../state'
-import { aligned, imageSize } from './layout'
+import { imageSize } from '../rules/views'
+import { aligned } from '../ui'
 
 /** An image of the vault: a placeholder while the worker copies it, its name when it cannot. */
 export function ImageView(segment: Extract<Segment, { kind: 'image' }>) {

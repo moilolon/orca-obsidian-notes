@@ -6,10 +6,10 @@
  *
  * @module
  */
-import { atom, derived, env, read, set, type TreeItem } from 'orca'
 import { localDay } from '../markdown/task-fields'
 import type { NoteLink, Property, Segment } from '../markdown/types'
-import type { AgentTargets, NoteFile, SendTarget } from '../protocol'
+import type { AgentTargets, NoteFile, TreeItem } from '../protocol'
+import { atom, derived, env, read, set } from './host'
 import { format, messagesFor, WORKER_ERRORS, type MessageKey } from './i18n'
 
 export type View = 'notes' | 'search' | 'vaults' | 'reading'

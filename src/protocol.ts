@@ -5,7 +5,29 @@
  *
  * @module
  */
-import type { TreeItem } from 'orca'
+import type { PluginPanelEvents, PluginRequestArgs, PluginRequestOutput, PluginRequests } from 'orca'
+
+/**
+ * One row of the vault's tree, as the worker lists it and the panel draws it. The shape is Orca's
+ * `Tree` item, written here so the state and the actions, which import nothing of Orca, can name it.
+ */
+export type TreeItem = {
+  key: string
+  label: string
+  description?: string
+  icon?: string
+  disabled?: boolean
+  /** Children exist but are not loaded: expanding calls for them. */
+  hasChildren?: boolean
+  children?: readonly TreeItem[]
+}
+
+/** The names of the requests the panel can make of the worker, and what each takes and answers. */
+export type RequestName = keyof PluginRequests
+export type RequestArgs<K extends RequestName> = PluginRequestArgs<K>
+export type RequestOutput<K extends RequestName> = PluginRequestOutput<K>
+/** What the worker posts to an open panel, by event. */
+export type PanelEvents = PluginPanelEvents
 
 export type NoteFile = {
   path: string

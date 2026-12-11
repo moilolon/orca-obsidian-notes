@@ -9,12 +9,15 @@
  *
  * @module
  */
-import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, set, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
-import { scrollToTop, searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
+import './components-host'
+import { Box, Button, Callout, IconButton, read, Row, Select, Separator, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
+import { scrollToTop, showView, toggleView } from './actions/navigation'
 import { openInObsidian, walkTrail } from './actions/note'
-import { bindPanel, followDisk, reload, retryNow, start, switchVault } from './actions/vaults'
-import { folderName, guarded, note, noteNotSent, problem, steps, stepsAt, text, toTop, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
-import { countNotes, NotesView } from './views/notes'
+import { retryNow, startPanel } from './actions/start'
+import { reload, switchVault } from './actions/vaults'
+import { countNotes } from './rules/tree'
+import { folderName, guarded, note, problem, steps, stepsAt, text, toTop, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
+import { NotesView } from './views/notes'
 import { ReadingView } from './views/reading'
 import { SearchView } from './views/search'
 import { VaultsView } from './views/vaults'
@@ -24,19 +27,7 @@ import { VaultsView } from './views/vaults'
  * from then on the worker's word that the vault changed on disk.
  */
 export function setup(ctx: PanelContext): void {
-  bindPanel(ctx.signal)
-  // The start ends by opening the last note, which would undo a search shown meanwhile: the
-  // command is heard after it, whether it came as a post or as the flag asked on mount.
-  const started = guarded(start).then(searchIfCommanded)
-  ctx.subscriptions.push(
-    plugin.on('notes.changed', ({ vault: changed }) => {
-      if (changed === read(vault)) void guarded(followDisk)
-    }),
-    // The command "Obsidian: Search notes" reached an open panel.
-    plugin.on('notes.searchCommand', () => void started.then(searchFromCommand)),
-    // A new agent started and the worker could not give it the note.
-    plugin.on('agents.noteNotSent', ({ vault: from, path }) => set(noteNotSent, `${from}\n${path}`))
-  )
+  ctx.subscriptions.push(...startPanel(ctx.signal))
 }
 
 /** One segment of the views band: a button as wide as its share, raised when its view is the open one. */

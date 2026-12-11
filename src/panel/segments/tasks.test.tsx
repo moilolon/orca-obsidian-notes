@@ -1,3 +1,4 @@
+import '../components-host'
 import { assert, mount, test } from 'orca/testing'
 import { noteSegments } from '../../markdown/segments'
 import { TasksView } from './tasks'
