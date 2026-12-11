@@ -1,12 +1,15 @@
 /**
- * Orca's own launcher, for the worker: the one command it runs, `plugin open`, to show the panel.
+ * Orca's own launcher, for the worker: the two commands it runs, `plugin open`, to show the panel,
+ * and `terminal send`, to type one line into the terminal of an agent the host does not reach.
  *
- * No host call shows a plugin's panel, only the CLI does. The command is fixed: `plugin open`
+ * No host call shows a plugin's panel, only the CLI does. That command is fixed: `plugin open`
  * with one of this plugin's two keys, `local.notes` (a development folder) or `moilolon.notes`
  * (installed from the catalog), and its panel, run without a shell. The keys are constants, tried
  * in turn (the one that worked first, next time), and nothing of a vault, the panel or the
- * person reaches the arguments. The launcher is the one under Orca's own resources: with none
- * there, nothing runs, and no `orca` of the PATH is tried in its place.
+ * person reaches the arguments. The second, `terminal send --terminal <id> --text <line>
+ * --enter`, gets the line as one argument and a terminal id from the host's own list, which
+ * holds nothing a program could take for a flag. The launcher is the one under Orca's own
+ * resources: with none there, nothing runs, and no `orca` of the PATH is tried in its place.
  *
  * @module
  */
@@ -73,15 +76,84 @@ export function launcherPath(machine: Pick<Machine, 'platform' | 'resourcesPath'
   return machine.exists(path) ? path : null
 }
 
-/** The environment the launcher runs with: on Windows the worker may lack the folders it finds Orca by. */
+/** The variables that point the CLI at another Orca, a paired server: never passed on, in any spelling. */
+const PAIRED = ['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE']
+
+/**
+ * The environment the launcher runs with: the worker's own, with the variables that would aim the
+ * CLI at a paired server blanked (the note's path must not leave this machine), and on Windows the
+ * folders it finds Orca by, which the worker may lack.
+ */
 export function launcherEnv(machine: Pick<Machine, 'platform' | 'env' | 'home'>): NodeJS.ProcessEnv {
-  if (machine.platform !== 'win32') return machine.env
+  const env: NodeJS.ProcessEnv = { ...machine.env }
+  for (const key of Object.keys(env)) if (PAIRED.includes(key.toUpperCase())) env[key] = ''
+  for (const key of PAIRED) env[key] = ''
+  if (machine.platform !== 'win32') return env
   return {
-    ...machine.env,
-    APPDATA: machine.env.APPDATA || join(machine.home, 'AppData', 'Roaming'),
-    LOCALAPPDATA: machine.env.LOCALAPPDATA || join(machine.home, 'AppData', 'Local')
+    ...env,
+    APPDATA: env.APPDATA || join(machine.home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: env.LOCALAPPDATA || join(machine.home, 'AppData', 'Local')
   }
 }
+
+/** The shape of a terminal id the launcher is given: what the host lists, never a flag. */
+const TERMINAL_ID = /^[A-Za-z0-9][A-Za-z0-9_:.@-]*$/
+
+/** Why a line did not reach a terminal by the launcher: no launcher, a bad id, a failed or silent command. */
+export class LauncherError extends Error {
+  /** The launcher answered and said the input was not accepted: the host's `accepted: false`, not a failure to run. */
+  refused = false
+}
+
+/** Every value of a key named `accepted`, wherever the receipt holds it. */
+function acceptedValues(value: unknown, found: unknown[] = [], depth = 0): unknown[] {
+  if (typeof value !== 'object' || value === null || depth > 6) return found
+  for (const [key, inner] of Object.entries(value)) {
+    if (key === 'accepted') found.push(inner)
+    else acceptedValues(inner, found, depth + 1)
+  }
+  return found
+}
+
+/**
+ * Types `line` into the terminal `terminalId` and presses Enter, by `orca terminal send`: the
+ * line is one argument, no shell reads it, and the command is limited in time. Rejects with a
+ * `LauncherError` when there is no launcher, the id is not one the host lists, the command exits
+ * non-zero or times out, or its JSON is missing or says it did not send.
+ */
+export async function sendToTerminal(terminalId: string, line: string, machine: Machine = realMachine(), signal?: AbortSignal): Promise<void> {
+  if (!TERMINAL_ID.test(terminalId)) throw new LauncherError('terminal id not accepted')
+  const launcher = launcherPath(machine)
+  if (!launcher) throw new LauncherError('Orca launcher not found under its resources')
+  let out: string
+  try {
+    out = await machine.run(launcher, ['terminal', 'send', '--terminal', terminalId, '--text', line, '--enter', '--json'], launcherEnv(machine), signal)
+  } catch (error) {
+    // A time-out or a non-zero exit after Orca typed the line looks the same as one before: not told apart.
+    throw new LauncherError(`terminal send failed: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  let answer: unknown
+  try {
+    answer = JSON.parse(out)
+  } catch {
+    throw new LauncherError('terminal send answered with no JSON')
+  }
+  // Only an answer that positively says the input was accepted is a send: `ok: true` and an
+  // `accepted: true` in the receipt. `accepted: false` is a refusal, as on the host route; anything
+  // else ({}, [], `ok` of another kind, no `accepted`) is not known to have sent.
+  const object = typeof answer === 'object' && answer !== null && !Array.isArray(answer) ? (answer as Record<string, unknown>) : null
+  if (!object || object.ok !== true || object.error) throw new LauncherError('terminal send reported an error')
+  const accepted = acceptedValues(object)
+  if (accepted.includes(false)) {
+    const refused = new LauncherError('terminal send was refused')
+    refused.refused = true
+    throw refused
+  }
+  if (!accepted.includes(true)) throw new LauncherError('terminal send did not say it accepted the input')
+}
+
+/** Stands for the machine in the worker's modules: the tests replace `value`. */
+export const launcherMachine = { value: realMachine }
 
 /**
  * Shows the panel in Orca's right sidebar, opening it if it is closed. Rejects with why it could

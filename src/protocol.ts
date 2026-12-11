@@ -23,6 +23,37 @@ export type NoteContent = {
   text: string
 }
 
+/** A workspace of this machine, as Orca names it. */
+export type AgentWorkspace = { id: string; name: string }
+
+/** An agent running in a terminal of this machine that waits, is done or works: one line can be typed into its terminal. */
+export type RunningAgent = {
+  terminalId: string
+  workspaceId: string
+  /** The workspace's name, to name it in the confirmation. */
+  workspace: string
+  agent: string | null
+  title: string | null
+  state: 'waiting' | 'done' | 'working'
+}
+
+/** What a note can be sent to, on this machine only. */
+export type AgentTargets = {
+  workspaces: AgentWorkspace[]
+  /** The workspace focused in Orca, only when `workspaces` holds it; otherwise null and the person picks one. */
+  focused: string | null
+  /** The kinds of agent a new one can be: those whose program is on the worker's PATH and those the list shows running (`claude` and those running when `claude` is not found there). */
+  kinds: string[]
+  running: RunningAgent[]
+  /** The note's path holds a character a shell acts on, a control character or an invisible one, so no running agent is offered. */
+  shellPath: boolean
+  /** This Orca's host API is older than 1.10: `agents.list` cannot be asked per workspace, so no running agent is offered. */
+  oldHost: boolean
+}
+
+/** One target of the list: a new agent of a kind in a workspace, or a running agent's terminal. */
+export type SendTarget = { kind: 'new'; agent: string; workspaceId: string } | { kind: 'running'; terminalId: string; workspaceId: string }
+
 declare module 'orca' {
   interface PluginRequests {
     /** The vault folders the person added, in the order they were added. */
@@ -88,6 +119,18 @@ declare module 'orca' {
      * It changes the mark and the `✅` day of that line and nothing else of the note.
      */
     'notes.tick': { input: { vault: string; path: string; line: number; raw: string; done: boolean }; output: { done: boolean } }
+    /**
+     * The agents of this machine the note can be sent to. It sends nothing and reads no text of
+     * the note: it checks the note is one of the vault's and has its full path.
+     */
+    'agents.targets': { input: { vault: string; path: string }; output: AgentTargets }
+    /**
+     * Sends the note to a target of `agents.targets`, never a text: the worker reads the note
+     * itself. A new agent gets the opening lines, the path and the note's text as its prompt (over
+     * 4,096 characters, the lines and the path only: `whole` is false); a running agent, asked
+     * again first, gets one line with the path typed into its terminal and sent.
+     */
+    'agents.send': { input: { vault: string; path: string; target: SendTarget }; output: { terminalId: string; whole: boolean } }
     /** Opens the note in Obsidian through an `obsidian://` URL. */
     'notes.openInObsidian': { input: { vault: string; path: string }; output: { opened: boolean } }
     /**
@@ -102,5 +145,7 @@ declare module 'orca' {
     'notes.searchCommand': Record<string, never>
     /** Something in the vault changed on disk; `vault` is spelled as the vault list stores it. */
     'notes.changed': { vault: string }
+    /** A new agent started but the note never reached it: it did not show as ready in time, or the line failed. */
+    'agents.noteNotSent': { vault: string; path: string }
   }
 }

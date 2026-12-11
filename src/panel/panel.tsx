@@ -9,11 +9,11 @@
  *
  * @module
  */
-import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
+import { Box, Button, Callout, IconButton, plugin, read, Row, Select, Separator, set, Spinner, Stack, Text, Toolbar, type PanelContext } from 'orca'
 import { scrollToTop, searchFromCommand, searchIfCommanded, showView, toggleView } from './actions/navigation'
 import { openInObsidian, walkTrail } from './actions/note'
 import { bindPanel, followDisk, reload, retryNow, start, switchVault } from './actions/vaults'
-import { folderName, guarded, note, problem, steps, stepsAt, text, toTop, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
+import { folderName, guarded, note, noteNotSent, problem, steps, stepsAt, text, toTop, tree, truncated, vault, vaults, vaultsLoaded, view, type View } from './state'
 import { countNotes, NotesView } from './views/notes'
 import { ReadingView } from './views/reading'
 import { SearchView } from './views/search'
@@ -33,7 +33,9 @@ export function setup(ctx: PanelContext): void {
       if (changed === read(vault)) void guarded(followDisk)
     }),
     // The command "Obsidian: Search notes" reached an open panel.
-    plugin.on('notes.searchCommand', () => void started.then(searchFromCommand))
+    plugin.on('notes.searchCommand', () => void started.then(searchFromCommand)),
+    // A new agent started and the worker could not give it the note.
+    plugin.on('agents.noteNotSent', ({ vault: from, path }) => set(noteNotSent, `${from}\n${path}`))
   )
 }
 

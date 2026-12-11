@@ -3,7 +3,8 @@
  *
  * The handlers use what the modules beside it read. It writes to a vault in a single case: the
  * person ticks or unticks a task (`notes.tick`, `tick.ts`), which changes that task's line of the
- * note and nothing else of it. Its other writes are the vault list, in the plugin's own storage,
+ * note and nothing else of it. A note leaves the plugin in a single case: the person sends it to an
+ * agent of their Orca (`agents.send`, `agents.ts`). Its other writes are the vault list, in the plugin's own storage,
  * and the pictures of its `cache/` folder. Every disk read is asynchronous, so a long search never
  * holds up the panel's other requests.
  *
@@ -12,6 +13,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { agentTargets, sendNote } from './agents'
 import { badgeOf, badgesScene } from './badges'
 import { localDay } from '../markdown/task-fields'
 import { cachedImage, cachedScene, predrawn } from './cache'
@@ -170,6 +172,22 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!isInside(await realpath(root), real)) throw invalid('file_missing')
     openFile(real)
     return { opened: true }
+  })
+
+  orca.panels.handle('agents.targets', async ({ vault, path }) => {
+    const { root } = await knownVault(orca, vault)
+    return agentTargets(orca, await noteInVault(root, path))
+  })
+
+  // The one place a note's text leaves the plugin, and only on this request: the worker reads the
+  // note itself, through the guard, and the panel's press is what asks.
+  orca.panels.handle('agents.send', async ({ vault, path, target }) => {
+    const { root } = await knownVault(orca, vault)
+    const file = await noteInVault(root, path)
+    // A note too large to read goes as its path, as one over the prompt's limit does.
+    const read = () => readNote(file).catch((error: unknown) => (error instanceof Error && error.message === 'note_too_large' ? null : Promise.reject(error)))
+    // A new agent that never got the note tells the panel, which says so in the note's header.
+    return sendNote(orca, file, read, target, () => orca.panels.post('agents.noteNotSent', { vault, path }))
   })
 
   orca.panels.handle('notes.openInObsidian', async ({ vault, path }) => {

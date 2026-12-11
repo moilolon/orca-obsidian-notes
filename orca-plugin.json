@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "notes",
   "name": "Obsidian Notes",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "license": "MIT",
   "description": "Read the notes of an Obsidian vault in Orca's sidebar: folder tree, search, callouts and [[links]], with the open note filling the panel.",
   "repository": "https://github.com/moilolon/orca-obsidian-notes",
@@ -15,7 +15,7 @@
     "alt": "The plugin name beside a sidebar panel showing a note with its tags, colored section bands, an image and the notes that link to it"
   },
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.248"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -46,6 +46,18 @@
   "capabilities": [
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:send"
     }
   ]
 }

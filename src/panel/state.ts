@@ -9,7 +9,7 @@
 import { atom, derived, env, read, set, type TreeItem } from 'orca'
 import { localDay } from '../markdown/task-fields'
 import type { NoteLink, Property, Segment } from '../markdown/types'
-import type { NoteFile } from '../protocol'
+import type { AgentTargets, NoteFile, SendTarget } from '../protocol'
 import { format, messagesFor, WORKER_ERRORS, type MessageKey } from './i18n'
 
 export type View = 'notes' | 'search' | 'vaults' | 'reading'
@@ -93,6 +93,28 @@ export const propertiesOpen = atom('propertiesOpen', false, { persist: 'plugin' 
  * views scroll in a box keyed by it: Orca gives a panel no way to scroll, so a new key does it.
  */
 export const toTop = atom(0)
+/**
+ * Sending the open note to an agent (not persisted). `sendFor` is the note (`sendKey`: vault and path) the send was opened
+ * for, '' when closed: the panel shows it only while that note is the one open. `agentTargets`
+ * is what the worker listed, null while it looks. A press on a running agent or on the new agent's
+ * button sends at once; `sending` is true meanwhile and another press does nothing.
+ * `sendWorkspace` is the workspace a new agent starts in, null until chosen when Orca's focused
+ * one is not on this machine. `sendError` words why a send failed: the menu stays open with it.
+ * A send that went well closes the menu and says nothing.
+ */
+export const sendFor = atom('')
+/** What `sendFor` holds for a note: its vault and its path, so a note of another vault with the same path is another note. */
+export function sendKey(path: string): string {
+  return `${read(vault)}\n${path}`
+}
+export const agentTargets = atom<AgentTargets | null>(null)
+export const sendWorkspace = atom<string | null>(null)
+/** The kind of agent last picked for a new one, remembered; used when the list still offers it. */
+export const sendKind = atom('sendKind', '', { persist: 'plugin' })
+export const sending = atom(false)
+export const sendError = atom('')
+/** The note (`vault` and path, as `sendKey` spells it) a new agent started without: its header says so until dismissed or a send is pressed again. */
+export const noteNotSent = atom('')
 export const newVault = atom('')
 export const problem = atom('')
 
