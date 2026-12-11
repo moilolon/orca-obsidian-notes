@@ -12,7 +12,9 @@ phases here first, and who reads and approves them before any worker is sent, is
 
 1. The plugin is written in this repository. It ships no executables, no code from other tool
    repositories and no runtime npm dependencies: the fonts, the rasteriser and the diagrams are
-   the plugin's own. What comes from workbench is not the plugin's: the version workflows
+   the plugin's own. One exception, the owner's choice on 2026-12-11: the Markdown lexer of
+   `marked` (MIT), one file copied into `src/markdown/` as its release has it, with its
+   license, of which only the lexer is called (phase H4). What comes from workbench is not the plugin's: the version workflows
    (`.claude/rules/git-workflow.md`, *Versions*) and the base of `assets/draw-images.ps1`
    (`CLAUDE.md`, *Structure*).
 2. The plugin reads the vaults the person added. It writes to a note only when the person
@@ -1091,7 +1093,8 @@ after.
   commit H8 names, and H9 proves the way back once. Until H9 has run, no phase removes an
   atom, an action or a shared module the components views use. What the page gains after
   the move has no components form, so going back later costs writing that too.
-- The code stays TypeScript, with no build step and no dependency. Orca's frame and its
+- The code stays TypeScript, with no build step and no dependency but the one copied file
+  rule 1 names, a `.js` module as its release has it. Orca's frame and its
   worker host load `.ts` as it is (S6, S7), and `tsc` checks it as today, with
   `verbatimModuleSyntax` and `erasableSyntaxOnly` on from H2, so that what `tsc` passes the
   tooling can load. A view of the page holds no JSX: it is a function that takes what it
@@ -1120,8 +1123,8 @@ after.
   first statement.
 - The files the manifest's entries load stay within the 64 that `validate` checks (section
   2). When H8 names the page, the worker, the readers, the state, the actions and the
-  rules keep 47 of them, and H4 adds one reader, so `src/page/` has 16 at most, a file
-  loaded by `import()` counted. It is laid out for that: the entry; its filling of the
+  rules keep 47 of them, and H4 adds one reader and the copied lexer, so `src/page/` has
+  15 at most, a file loaded by `import()` counted. It is laid out for that: the entry; its filling of the
   host; the tagged template with the listener and the redraw; the blocks; the icons; the
   Markdown drawer; the shell; and a file per view, the segments in one and the note's
   header in another (13). A block or a kind of segment is a function with its test, not a
@@ -1301,37 +1304,67 @@ The four checks pass.
 **Scope.** What Orca's `Markdown` draws for the panel today, drawn by the plugin: the
 `markdown` segments with the vault's pictures inside their text, the bodies of callouts,
 the text of a heading and of a task (struck through when done or cancelled), and a
-diagram's fallback as code. Paragraphs and lists are drawn from what the reader already
-makes of them (its runs and its list lines); new are emphasis, strikethrough, quotes, code
-blocks, tables and rules. An alignment comes from the segment, never from HTML.
+diagram's fallback as code. The text is read by the lexer of `marked` (rule 1), which
+gives its pieces and no HTML: paragraphs, emphasis, strikethrough, inline code, hard
+breaks, lists with their nesting, quotes, code blocks, tables, rules, headings, links of
+every form, escapes and entities. What Obsidian adds to a text (a link to a note, a tag, a
+highlight) is read from the text pieces by the plugin's own `inline.ts`, as today. An
+alignment comes from the segment, never from HTML.
 
-**Out.** Anything else of Markdown, which shows as its text: raw HTML in a note, coloring
-code, math, footnotes. The list is agreed with the owner before the phase is built, from a
-capture of one invented note that holds everything, taken on components, which shows what
-Orca's `Markdown` draws of each.
+**Out.** What the page shows as its text: raw HTML in a note, coloring code, math,
+footnotes. The list is agreed with the owner before the phase is built, from his look, on
+components, at the one invented note that holds everything, which shows what Orca's
+`Markdown` draws of each. Any other library: coloring and math would each need one, far
+larger.
 
-**Files.** New `src/markdown/blocks.ts` (pure: a text into blocks and runs, over `inline.ts`)
-with its test; new `src/page/draw/markdown.ts` with its test; invented notes, in a
-folder of the fixture of their own that the other views' scenarios do not read, for each
-kind, nested lists and quotes, a callout whose body holds a list and a table, the inline
-HTML READMEs use, and a note of a few hundred KiB; and, first, in a pull request of its
-own, the one invented note that holds everything and its scenario in `panel.check.ts`, from
-which the list of what is given up is made.
+**Files.** New `src/markdown/marked.esm.js`, the file `lib/marked.esm.js` of the `marked`
+release the pull request names, byte for byte (59 KiB at 18.4.1; it imports nothing and
+holds no `eval`), with its types beside it for `tsc` and its license. New
+`src/markdown/blocks.ts` (pure: a text into the module's own tree of blocks and runs, over
+the lexer and `inline.ts`) with its test; new `src/page/draw/markdown.ts` with its test;
+invented notes, in a folder of the fixture of their own that the other views' scenarios do
+not read, for each kind, nested lists and quotes, a callout whose body holds a list and a
+table, the inline HTML READMEs use, and a note of a few hundred KiB; and, first, in a pull
+request of its own, the one invented note that holds everything and its scenario in
+`panel.check.ts`, from which the list of what is given up is made. `package.json` and
+`package-lock.json`: `marked` among the `devDependencies`, at the same version, for the
+test below and so that Dependabot says when a newer one exists. `src/markdown/pure.test.ts`
+and `src/panel/imports.test.ts`, which take the one copied file by its name. `README.md`
+(the license of what is copied), `CLAUDE.md`.
 
-**Contract.** The module's tree holds text and kinds, never HTML: the page draws it through
-the tagged template. A web address is kept only if it is `http`, `https` or `mailto`; any
-other is drawn as its text. What the module does not read is drawn as its text, whole.
+**Contract.**
+- Only `blocks.ts` imports the copied file, and from it only the lexer: nothing of
+  `marked` that writes HTML is called, and no type of `marked` leaves `blocks.ts`. A source
+  test holds both.
+- The module's tree holds text and kinds, never HTML: the page draws it through the
+  tagged template. A piece the lexer calls HTML is drawn as its text, whole. A web address
+  is kept only if it is `http`, `https` or `mailto`, checked by the plugin after the
+  lexer, which keeps any address as written; any other is drawn as its text. A footnote's
+  mark, which the lexer takes for a link, is drawn as its text. What the module does not
+  read is drawn as its text, whole.
+- The copied file is the release's: a test compares it, byte for byte, with the one
+  `npm ci` installs, so a hand edit or a version that differs from `package.json` fails.
+  A newer version is a pull request that replaces the file and the version together,
+  reviewed as code that ships, with the title of what it changes for the person
+  (`bugfix` or `feature`), never Dependabot's own.
+- The lexer runs in the page only. The worker does not load it: what the worker reads of
+  a note (links, tags, backlinks) stays with the readers of today.
 
 **Accepted when.** A test per kind, with its nesting. For every block of every note of the
 fixture vault, the text drawn is the block's text with its marks taken out by one
 reference function of the test's own, and a construct not read appears whole. The test of
-addresses and HTML made to break out. The long note drawn within a time the brief names,
-on the Linux job. The captures opened, and the list of what differs from components, by the
-owner's look at the same notes in Orca where no capture of components counts (section 4).
-The four checks pass.
+addresses and HTML made to break out, which holds every form of link the lexer reads (a
+reference, an autolink, a bare address, a title). The source test and the byte test of
+the contract. The copied file is served by the tooling and loaded under both policies;
+`npm run validate` counts it and shows no warning. The long note drawn within a time the
+brief names, on the Linux job. The captures opened, and the list of what differs from
+components, by the owner's look at the same notes in Orca where no capture of components
+counts (section 4). The four checks pass. Seen in Orca at H8, the installed copy
+included: the frame loading a `.js` module beside `.ts` ones is S7's, on other files.
 
 **Risks.** This is the largest piece of the move and where the page differs from
-components.
+components. The copied file is code the plugin did not write, run on a person's notes: it
+gets no access but the page's, makes no HTML, and is pinned to a release by a test.
 
 #### Phase H5. The shell, the vaults page and the tree
 
