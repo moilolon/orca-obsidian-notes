@@ -1,15 +1,16 @@
 /**
- * What the state and the actions take from the runtime that draws the panel: atoms, the worker's
- * requests and posts, the theme and language, the panel's end, and opening a web address.
+ * The one place the state and the actions take Orca's runtime from: atoms, the worker's requests
+ * and posts, the theme and language, the panel's end, and opening a web address. It keeps `orca`
+ * out of them, so a test can run them without it.
  *
- * It imports nothing. Each kind of panel fills it once, before `state.ts` is first imported (the
- * components entry does it in `components-host.ts`, which `panel.tsx` imports first, since a module
- * that creates atoms makes them when it is evaluated); using it before that throws.
+ * It imports nothing. `components-host.ts` fills it once, before `state.ts` is first imported
+ * (`panel.tsx` imports that module first, since a module that creates atoms makes them when it
+ * is evaluated); using it before that throws.
  *
  * @module
  */
 
-/** Shaped as Orca's own atoms, so the components runtime's `read` takes them; another kind of panel fills in its own. */
+/** Shaped as Orca's own atoms, so the components runtime's `read` takes them. */
 export type ReadonlyAtom<T> = { readonly __orcaAtom: T }
 export type Atom<T> = ReadonlyAtom<T> & { readonly __orcaWritable: true }
 export type Disposable = { dispose(): void }
@@ -17,7 +18,7 @@ export type Disposable = { dispose(): void }
 export type AtomOptions = { persist?: 'storage' }
 export type RequestOptions = { timeoutMs?: number }
 
-/** What a kind of panel gives. */
+/** What the runtime gives. */
 export type Host = {
   atom: {
     <T>(initial: T): Atom<T>
@@ -42,10 +43,10 @@ export type Host = {
 }
 
 let filled: Host | null = null
-/** Aborts when the panel closes; the kind of panel gives it when it starts. */
+/** Aborts when the panel closes; `startPanel` gives it when the panel starts. */
 let ended: AbortSignal | null = null
 
-/** Gives the runtime. Called once by each kind of panel, before the state is read. */
+/** Gives the runtime. Called once by `components-host.ts`, before the state is read. */
 export function fillHost(host: Host): void {
   filled = host
 }
@@ -100,7 +101,7 @@ export function openUrl(url: string): Promise<{ opened: boolean }> {
   return runtime().openUrl(url)
 }
 
-/** The panel's end as a signal: the kind of panel gives it when it starts. */
+/** The panel's end as a signal: `startPanel` gives it when the panel starts. */
 export function bindPanelEnd(signal: AbortSignal): void {
   ended = signal
 }

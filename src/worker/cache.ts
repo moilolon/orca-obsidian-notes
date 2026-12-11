@@ -2,8 +2,8 @@
  * The plugin's `cache/` folder: the vault's images copied there and the drawings written there.
  *
  * Orca's Image shows only files of the plugin. An installed copy writes nothing: Orca checks
- * its folder against its hash each time the panel mounts, and refuses the panel once a file
- * was added. There the section lines come drawn ahead (`assets/sections/`), and the rest shows
+ * its folder against its hash, and a file added to it turns the whole plugin `errored`, not
+ * only its panel (seen once; `docs/plan.md`, section 2). There the section lines come drawn ahead (`assets/sections/`), and the rest shows
  * as text.
  *
  * @module

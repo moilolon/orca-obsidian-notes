@@ -1,6 +1,6 @@
 /**
  * The panel's start: the vault list and its retries, the note open last time, and the worker's
- * posts, which both kinds of panel call once it is mounted.
+ * posts, which the panel calls once it is mounted.
  *
  * @module
  */
@@ -77,7 +77,7 @@ async function start(): Promise<void> {
 /**
  * Starts a panel that has just mounted, with `signal` aborting when it closes: reads the vault
  * list, the tree and the note open last time, and from then on follows the worker's word that the
- * vault changed on disk. Returns what the kind of panel disposes when the panel closes.
+ * vault changed on disk. Returns what the panel disposes when it closes.
  */
 export function startPanel(signal: AbortSignal): Disposable[] {
   bindPanelEnd(signal)

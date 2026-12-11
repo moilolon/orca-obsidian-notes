@@ -2,7 +2,7 @@
 import { defineCheck } from 'orca/testing'
 import { fileURLToPath } from 'node:url'
 
-/** The invented vault of `src/panel/fixtures/`: a folder on disk, reached from this file so it works wherever the plugin is. */
+/** The invented vault of `src/panel/fixtures/vault/`: a folder on disk, reached from this file so it works wherever the plugin is. */
 const VAULT = fileURLToPath(new URL('./fixtures/vault', import.meta.url))
 
 /** A second invented vault, `src/panel/fixtures/markdown/`: one note that holds every kind of Markdown, apart so the scenarios of the first never read it. */

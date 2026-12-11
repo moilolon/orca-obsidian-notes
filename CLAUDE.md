@@ -54,16 +54,16 @@ code.
       button raises it, and so does a view switched to or a note opened from another (a
       followed link, back or forward), so each is read from its start. It costs one line of
       room for the note, and the pictures load again from the cache on each draw.
-    - `host.ts`: what the state and the actions take from the runtime that draws the panel: `atom`
+    - `host.ts`: the one place the state and the actions take Orca's runtime from, which keeps `orca` out of them and lets a test run them without it: `atom`
       with its persistence, `derived`, `read`, `set`, `env` (language and theme), `request` and
-      `on` for the worker, `openUrl`, and the panel's end as a signal. It imports nothing: each
-      kind of panel fills it with `fillHost` before the state is read, and it throws if it is
-      used before. `components-host.ts` fills it with Orca's, and `panel.tsx` imports that module
-      first, as does a test that reaches the state without the panel (`state.ts` makes its atoms
+      `on` for the worker, `openUrl`, and the panel's end as a signal. It imports nothing:
+      `components-host.ts` fills it with Orca's through `fillHost` before the state is read, and
+      it throws if it is used before. `panel.tsx` imports that module first, as does a test that
+      reaches the state without the panel (`state.ts` makes its atoms
       when it is first imported, and imports run in the order they are written). What the panel remembers (the atoms with a key and `persist`) is kept in the plugin's
       storage (`storage:own`, reached by the panel itself, no request of the worker) under `panel.`
       and the atom's key, which no key of the worker's (`vaults`) equals; Orca loads them before the
-      first draw. An earlier version kept them in the components runtime's own place: `components-host.ts`
+      first draw. Earlier versions kept them in the components runtime's own place: `components-host.ts`
       holds each atom's old copy too, and `settled` (`whenStored` in `host.ts`, awaited first by
       `actions/start.ts`) copies it to the storage once, only when the storage has no value of its
       own (found in both, the storage wins), and never erases it, so a panel closed mid-start loses
@@ -73,7 +73,7 @@ code.
     - `state.ts`: every atom, the persisted ones with their keys (a renamed key loses what the
       person had), and the helpers every module uses (`text`, `guarded`, `errorText`). It asks
       the worker nothing.
-    - `rules/`: what the views used to decide, for either kind of panel to draw: `tree.ts` (the
+    - `rules/`: what the views read to decide what to draw: `tree.ts` (the
       filter, the counts, the limit of 2,000 rows and what is drawn, with `treeModel`; its
       `tree.test.ts` holds the tests of the limit), `views.ts` (what the other
       views hold: results by folder, the recent notes, the tags, tones, lists, a task note's
@@ -84,7 +84,7 @@ code.
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
       links, and the pictures a note needs: its images and what the worker draws), `vaults.ts` (the vault list, the tree and its filter and folding), `start.ts` (the panel's start: the vault
       list and its retries, the order of the start and the search command, following the disk;
-      each kind of panel calls `startPanel` once it is mounted), `search.ts` (the search, the tags and the folding of the results),
+      `panel.tsx` calls `startPanel` once it is mounted), `search.ts` (the search, the tags and the folding of the results),
       `agents.ts` (sending the open note to an agent: the targets and the press that sends;
       picking a kind or a workspace asks the worker nothing, only `sendTo`, from a press on a
       running agent's row or on the new agent's button, asks `agents.send`).
@@ -120,7 +120,10 @@ code.
       the file of its kind: a new kind is a file and a line there, within the 64 files below.
       What they share (alignment, the bullet column) is in `ui.tsx`.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
-      name, path or content), reached from the check file by `import.meta.url`. The check file
+      name, path or content), reached from the check file by `import.meta.url`. Beside it,
+      `fixtures/markdown/` is a second one, kept in its own folder so those scenarios never read it: an
+      invented note that holds every kind of Markdown (`Everything.md`), for looking at what the
+      panel draws of each. The check file
       pins `new Date()` to one day so a task due today looks the same in every run; the panel's
       `today` (`state.ts`) is that day, worked out again each time a note is read.
     - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip, alignment and the bullet column).
@@ -218,8 +221,9 @@ code.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops. An installed copy (its folder named
-      by a 64-digit hash) writes nothing: Orca checks it against its hash each time the panel
-      mounts and refuses the panel once a file was added. There the section lines come from
+      by a 64-digit hash) writes nothing: Orca checks it against its hash, and a file added to it
+      turns the whole plugin `errored` (`declarative content changed since it was reviewed`), not
+      only its panel (seen once, `docs/plan.md` section 2). There the section lines come from
       `assets/sections/` (drawn by `node assets/draw-sections.mjs`, from `sections-ahead.ts`; a
       test fails when they are stale), and images, badges and diagrams show as text.
     - The drawings: `mermaid.ts` (flowcharts parsed and laid out in ranks; a wide left-to-right
