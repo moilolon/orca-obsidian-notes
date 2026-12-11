@@ -195,8 +195,8 @@ export function mathBlocksAsCode(lines: readonly string[]): string[] {
   return out
 }
 
-/** What an address is, in prose: a link's destination, `](address)`, or a bare `https://` or `www.` one. */
-const ADDRESS = /\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)|(?:https?:\/\/|www\.)[^\s<>)\]]+/gi
+/** What an address is, in prose: a whole Markdown image (`inlineImages` finds it only whole), a link's destination, `](address)`, or a bare `https://` or `www.` one. */
+const ADDRESS = /!\[[^\]\n]*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)|\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)|(?:https?:\/\/|www\.)[^\s<>)\]]+/gi
 
 /** Runs `change` over the parts of prose that are not an address, which stay as written: `==` and `$` in one are part of it. */
 export function mapOutsideAddresses(prose: string, change: (text: string) => string): string {

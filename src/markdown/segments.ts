@@ -264,7 +264,7 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
     }
     if (math) {
       out.push(line)
-      if (line.split('$$').length % 2 === 0) math = false
+      if (line.trimEnd().endsWith('$$')) math = false
       continue
     }
     if (line.trim() && !LIST_ITEM.test(line)) {
@@ -278,8 +278,8 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
     const joins: boolean = open && continuesProse(line)
     if (joins) out[out.length - 1] = `${out[out.length - 1]} ${line.trim()}`
     else out.push(line)
-    // A line with an odd number of `$$` opens display math, if a line after it closes it.
-    math = line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.includes('$$'))
+    // A line that starts with `$$` and has no other opens display math, if a line after it ends with `$$`.
+    math = line.trimStart().startsWith('$$') && line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.trimEnd().endsWith('$$'))
     // A reference definition that starts a line of its own is not prose another line goes on.
     open = !math && !(!joins && isReferenceDefinition(line)) && isOpenProse(out[out.length - 1])
   }

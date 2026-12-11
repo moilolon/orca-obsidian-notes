@@ -159,7 +159,8 @@ test('keeps the lines of display math as written, not joined into one', () => {
   const math = ['Before.', '', '$$', '\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}', '$$', '', 'After it,', 'wrapped.']
   assert.deepEqual(joinWrappedLines(math), [...math.slice(0, 9), 'After it, wrapped.'])
   assert.equal(only('$$ x = 1 $$\nand on\n'), '`x = 1` and on\n')
-  assert.equal(only('Math $$\nx\ny\n$$'), 'Math $$\nx\ny\n$$')
+  // A $$ that does not start a line is prose (a price), not a block.
+  assert.equal(only('Math $$\nx\ny\n$$'), 'Math $$ x y\n$$')
 })
 
 test('a details block has no empty lines where its summary was', () => {
@@ -336,4 +337,18 @@ test('a reference definition is one test: a line that continues text, or prose t
   // Alone after a blank line or a heading, it is a definition.
   const [, after] = read('# H\n[ref]: https://e.com\n\nSee [ref].')
   assert.equal(after.kind === 'markdown' && after.text.includes('[ref]: https'), false)
+})
+
+test('math in an alt text leaves the image whole, so it is still found', () => {
+  const [segment] = read('See ![a $x$ b](cover.png) here')
+  assert.deepEqual(segment, { kind: 'markdown', text: 'See ![a $x$ b](cover.png) here', images: [{ src: 'cover.png', alt: 'a $x$ b', target: 'cover.png' }] })
+  const web = read('![cost $5 or $x$](https://e.com/p.png) and ==x== and $y$')[0]
+  assert.deepEqual(web, { kind: 'markdown', text: '![cost $5 or $x$](https://e.com/p.png) and **x** and `y`', images: [{ src: 'https://e.com/p.png', alt: 'cost $5 or $x$' }] })
+})
+
+test('prose with prices does not open display math: only a line that starts with $$ and a later one that ends with it do', () => {
+  const text = 'It costs $$5 here\nand wraps.\n\n- a list item\n  that wraps\n\nLater it costs $$6\nand wraps\n\nlast\nwraps'
+  assert.equal(only(text), 'It costs $$5 here and wraps.\n\n- a list item that wraps\n\nLater it costs $$6 and wraps\n\nlast wraps')
+  assert.deepEqual(joinWrappedLines(['$$ a', 'b $$', 'c', 'd']), ['$$ a', 'b $$', 'c d'])
+  assert.deepEqual(joinWrappedLines(['$$ a', 'b', 'c $$', 'd', 'e']), ['$$ a', 'b', 'c $$', 'd e'])
 })
