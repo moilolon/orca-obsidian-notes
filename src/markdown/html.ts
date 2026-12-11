@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { mapOutsideFences } from './code'
+import { mapOutsideFences, replaceInProse } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -28,11 +28,14 @@ export function alignOf(tag: string): Align | undefined {
   return value === 'center' || value === 'right' ? value : undefined
 }
 
-/** A `<summary>` line of a details block as a bold line of its own: Orca's Markdown cannot fold it, so the title heads what was folded. */
+/**
+ * A `<summary>` line of a details block as a bold line of its own: Orca's Markdown cannot fold it, so
+ * the title heads what was folded. Its tags go, but an `<img>`, which stays whole.
+ */
 export function summaryAsBold(text: string): string {
   return mapOutsideFences(text, (outside) =>
     outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>\s*/gi, (_whole, title: string) => {
-      const shown = title.replace(HTML_TAG, '').replace(/\s+/g, ' ').trim()
+      const shown = title.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
       return shown ? `**${shown}**\n\n` : ''
     })
   )
@@ -82,12 +85,11 @@ function tagsAllowed(content: string): boolean {
 }
 
 /**
- * Inline marks Orca's Markdown shows as written, made what they mean: a highlight (`==text==` or
- * `<mark>`) as bold text.
- * Meant for the prose between code spans.
+ * Inline marks Orca's Markdown shows as written, made what they mean in a line: a highlight
+ * (`==text==` or `<mark>`) as bold text. Never inside code, a tag, an image or an address
+ * (`replaceInProse`): a `<mark>` may hold them whole, a `==` nothing.
  */
-export function readInlineMarks(prose: string): string {
-  return prose
-    .replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, '**$1**')
-    .replace(/==(?=\S)([^=\n]+?)(?<=\S)==/g, '**$1**')
+export function readInlineMarks(line: string): string {
+  const marked = replaceInProse(line, /<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, (match) => `**${match[1]}**`, () => true)
+  return replaceInProse(marked, /==(?=\S)([^=\n]+?)(?<=\S)==/g, (match) => `**${match[1]}**`)
 }

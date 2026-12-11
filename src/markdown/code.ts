@@ -94,8 +94,9 @@ export function stripComments(text: string, origins?: number[]): string {
         const span = CODE_HERE.exec(line)?.[0] ?? open[0]
         out += span
         from = open.index + span.length
-      } else if (open[0] === '<!--' && line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)) {
+      } else if (open[0] === '<!--' && (insideTag(line, open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
         // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
+        // Nor is one inside an HTML tag (`alt="<!-- x"`) a comment: the tag stays whole.
         out += open[0]
         from = open.index + 4
       } else {
@@ -110,6 +111,11 @@ export function stripComments(text: string, origins?: number[]): string {
   // after it is not a line end: it stays only on the very last line of the text (a lone CR, as
   // written), and goes when what followed the line was a comment that is gone.
   return kept.map((line, index) => line + (carriage[index] && (index < kept.length - 1 || last === lines.length - 1) ? '\r' : '')).join('\n')
+}
+
+/** Whether `at` is inside an HTML tag of the line, as `WHOLE` reads one. */
+function insideTag(line: string, at: number): boolean {
+  return wholeParts(line).some((part) => /^<\/?[A-Za-z]/.test(part.text) && part.from < at && at < part.to)
 }
 
 /** Runs `change` over the parts of a line that are not inline code, and joins them back. */
@@ -158,18 +164,88 @@ export function stripBlockIds(text: string): string {
   )
 }
 
-/** `$math$` in a line of prose: the `$` that opens is followed by no space, the one that closes follows no space and no backslash and is followed by no digit or letter (a price is not math). */
-const INLINE_MATH = /(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
+/**
+ * What every pass over a line of prose leaves whole, as written: inline code, an HTML tag (its
+ * attributes, quoted `>` included), an autolink, a whole Markdown image (`inlineImages` finds it only
+ * whole: its alt text, its address and its title), a link's destination (`](address "title")`), a
+ * wikilink or an embed, and a bare `https://` or `www.` address. `$`, `==`, `^[`, `[ref]` or `<mark>`
+ * in one are part of it. The one list: `replaceInProse` and the runs of `inline.ts` read it.
+ */
+const WHOLE = new RegExp(
+  [
+    /(`+)[\s\S]*?\1/.source,
+    /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
+    /<(?:https?:|mailto:)[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>/.source,
+    /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
+    /\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
+    /!?\[\[(?:[^\]\n]|\](?!\]))+\]\]/.source,
+    /(?:https?:\/\/|www\.)[^\s<>)\]]+/.source
+  ].join('|'),
+  'gi'
+)
 
-/** Inline math as inline code: Orca's Markdown cannot typeset it and would eat its backslashes, so it reaches the person as written. */
-export function inlineMathAsCode(prose: string): string {
-  return prose.replace(INLINE_MATH, (whole, math: string) => (math.includes('`') ? whole : `\`${math}\``))
+/** A piece of a line that is left whole: where it starts, where it ends and what it is. */
+export interface WholePart {
+  from: number
+  to: number
+  text: string
+}
+
+/** The pieces of a line every pass leaves whole (`WHOLE`), in order. */
+export function wholeParts(line: string): WholePart[] {
+  return [...line.matchAll(WHOLE)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
 }
 
 /**
- * Display math as code, line for line: a line of `$$` alone, to the next one, becomes a fence, and
- * `$$ math $$` alone on a line inline code. Code fences are left as they are, and so is math
- * whose `$$` share a line with other text, which cannot change the number of lines.
+ * Whether the text from `from` to `to` can be rewritten: it starts and ends outside every whole
+ * piece, and holds whole only the pieces `holds` allows (none, unless it says).
+ */
+export function outsideWhole(parts: readonly WholePart[], from: number, to: number, holds: (part: string) => boolean = () => false): boolean {
+  return parts.every((part) => part.to <= from || part.from >= to || (part.from >= from && part.to <= to && holds(part.text)))
+}
+
+/**
+ * The line with each match of `pattern` (global) replaced by `replace`, but where the match would
+ * reach inside a whole piece (`WHOLE`) or hold one `holds` does not allow: there the line stays as
+ * written, and the search goes on from the next character. The one way a pass rewrites prose.
+ */
+export function replaceInProse(line: string, pattern: RegExp, replace: (match: RegExpExecArray) => string, holds?: (part: string) => boolean): string {
+  const parts = wholeParts(line)
+  let out = ''
+  let last = 0
+  pattern.lastIndex = 0
+  for (let match = pattern.exec(line); match; match = pattern.exec(line)) {
+    const to = match.index + match[0].length
+    if (!match[0] || !outsideWhole(parts, match.index, to, holds)) {
+      pattern.lastIndex = match.index + 1
+      continue
+    }
+    out += line.slice(last, match.index) + replace(match)
+    last = to
+  }
+  pattern.lastIndex = 0
+  return out + line.slice(last)
+}
+
+/** `$math$` in a line of prose: the `$` that opens is followed by no space, the one that closes follows no space and no backslash and is followed by no digit or letter (a price is not math). */
+const INLINE_MATH = /(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
+
+/**
+ * Inline math as inline code: Orca's Markdown cannot typeset it and would eat its backslashes, so it
+ * reaches the person as written. Math may hold a wikilink (`$[[x]]$` is math), nothing else whole. A
+ * line with a backtick that opens no code span keeps its math as written: a new one would pair with it.
+ */
+export function inlineMathAsCode(line: string): string {
+  if (line.replace(INLINE_CODE, '').includes('`')) return line
+  return replaceInProse(line, INLINE_MATH, (match) => (match[1].includes('`') ? match[0] : `\`${match[1]}\``), (part) => part.startsWith('[['))
+}
+
+/**
+ * Display math as code, line for line: a line of `$$` alone, to the next one, becomes a fence with
+ * the indentation of its first `$$` (inside a list item it stays in the item), and `$$ math $$` alone
+ * on a line inline code. Code fences are left as they are, and so is math whose `$$` share a line
+ * with other text, which cannot change the number of lines, and math indented four columns or more,
+ * which could be an indented code block.
  */
 export function mathBlocksAsCode(lines: readonly string[]): string[] {
   const out = [...lines]
@@ -180,33 +256,21 @@ export function mathBlocksAsCode(lines: readonly string[]): string[] {
       fence = next
       continue
     }
+    const indent = /^[ \t]*/.exec(out[at])![0]
+    if (indent.replace(/\t/g, '    ').length >= 4) continue
     const text = out[at].trim()
     if (text === '$$') {
       const close = out.findIndex((line, index) => index > at && line.trim() === '$$')
       if (close < 0) continue
-      out[at] = '```latex'
-      out[close] = '```'
+      out[at] = `${indent}\`\`\`latex`
+      out[close] = `${indent}\`\`\``
       at = close
     } else {
       const one = /^\$\$\s*([^$]+?)\s*\$\$$/.exec(text)
-      if (one && !one[1].includes('`')) out[at] = `\`${one[1]}\``
+      if (one && !one[1].includes('`')) out[at] = `${indent}\`${one[1]}\``
     }
   }
   return out
-}
-
-/** What an address is, in prose: a whole Markdown image (`inlineImages` finds it only whole), a link's destination, `](address)`, or a bare `https://` or `www.` one. */
-const ADDRESS = /!\[[^\]\n]*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)|\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)|(?:https?:\/\/|www\.)[^\s<>)\]]+/gi
-
-/** Runs `change` over the parts of prose that are not an address, which stay as written: `==` and `$` in one are part of it. */
-export function mapOutsideAddresses(prose: string, change: (text: string) => string): string {
-  let out = ''
-  let last = 0
-  for (const match of prose.matchAll(ADDRESS)) {
-    out += change(prose.slice(last, match.index)) + match[0]
-    last = (match.index || 0) + match[0].length
-  }
-  return out + change(prose.slice(last))
 }
 
 /** Every line's prose, code fences and inline code left out: where links and marks count. */

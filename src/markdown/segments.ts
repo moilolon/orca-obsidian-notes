@@ -6,7 +6,7 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { fenceAfter, inlineMathAsCode, mapOutsideAddresses, mapOutsideCode, mathBlocksAsCode, stripBlockIds, stripComments } from './code'
+import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, readInlineMarks, summaryAsBold, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
@@ -164,11 +164,14 @@ function headingLevel(hashes: string): HeadingLevel {
 /**
  * A prose line as Orca's Markdown shows it rightly: its note links as bold text, embedded images as
  * images (`images`: only where the line goes to a `Markdown` that has the images mapped), math as code, highlights as bold text; inline code and HTML stay as written.
+ * Each pass but the links' rewrites only through `replaceInProse`, which leaves whole code, HTML tags,
+ * images, wikilinks, link destinations and addresses, what an earlier pass made of them included.
  */
 function proseLine(line: string, images: boolean = false): string {
-  // Math first, so that what it became (code) is left alone by the passes after it; an address is no prose for either.
-  const math = mapOutsideCode(line, (prose) => mapOutsideAddresses(prose, (text) => inlineMathAsCode(images ? imageEmbedsAsMarkdown(text) : text)))
-  return mapOutsideCode(math, (prose) => replaceNoteLinks(mapOutsideAddresses(prose.replace(/<(www\.[^\s<>]+)>/gi, '$1'), readInlineMarks)))
+  // Embeds first, so that an image's caption is whole for the rest; math next, so that what it became (code) is too.
+  const embeds = images ? imageEmbedsAsMarkdown(line) : line
+  const math = inlineMathAsCode(replaceInProse(embeds, /<(www\.[^\s<>]+)>/gi, (match) => match[1], (part) => /^www\./i.test(part)))
+  return mapOutsideCode(readInlineMarks(math), replaceNoteLinks)
 }
 
 /** The lines without the blank ones at either end. */
@@ -328,11 +331,15 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         const inCode = code !== null || next !== null
         code = next
         if (inCode || !line.includes('^[')) return line
-        return mapOutsideCode(line, (prose) =>
-          prose.replace(/\^\[((?:[^[\]\n]|\[[^\]\n]*\](?:\([^)\n]*\))?)+)\]/g, (_whole, note: string) => {
-            notes.push(`[^inline${++inlineNotes}]: ${note.trim()}`)
+        // A footnote may hold a link, an image or code whole, never start or end inside one.
+        return replaceInProse(
+          line,
+          /\^\[((?:[^[\]\n]|\[[^\]\n]*\](?:\([^)\n]*\))?)+)\]/g,
+          (match) => {
+            notes.push(`[^inline${++inlineNotes}]: ${match[1].trim()}`)
             return `[^inline${inlineNotes}]`
-          })
+          },
+          () => true
         )
       })
       .join('\n')

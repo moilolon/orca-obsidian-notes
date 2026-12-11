@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { eachProse, fenceAfter, mapOutsideCode, stripComments } from './code'
+import { eachProse, fenceAfter, replaceInProse, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
@@ -143,13 +143,19 @@ const EMBED = /!\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]/g
 /**
  * Embedded images in a line of text as Markdown images, which the panel draws (Obsidian finds the
  * file by its name in the whole vault, and so does the worker): `![[pic.png|120]]` is the image
- * `pic.png` and `![[pic.png|A caption]]` the same with a caption. Other embeds are left to `replaceWikilinks`.
+ * `pic.png` and `![[pic.png|A caption]]` the same with a caption. Other embeds are left to
+ * `replaceWikilinks`, and so is one in code, an HTML tag or an address (`replaceInProse`).
  */
-export function imageEmbedsAsMarkdown(text: string): string {
-  return text.replace(EMBED, (whole, rawTarget: string, alias: string | undefined) => {
-    const target = rawTarget.trim()
-    return isImageName(target) ? `![${shownAlias('!', alias) || target}](<${target}>)` : whole
-  })
+export function imageEmbedsAsMarkdown(line: string): string {
+  return replaceInProse(
+    line,
+    EMBED,
+    (match) => {
+      const target = match[1].trim()
+      return isImageName(target) ? `![${shownAlias('!', match[2]) || target}](<${target}>)` : match[0]
+    },
+    (part) => part.startsWith('![[')
+  )
 }
 
 /** A link reference definition, `[label]: address "title"`: the label, the address and the title. */
@@ -212,16 +218,14 @@ export function resolveReferenceLinks(lines: readonly string[]): string[] {
       return line
     }
     if (where.has(at)) return ''
-    return mapOutsideCode(line, (prose) =>
-      prose
-        .replace(REFERENCE_LINK, (whole, bang: string, text: string, ref: string) => {
-          const to = target(ref || text)
-          return to === null ? whole : `${bang}[${text}](${to})`
-        })
-        .replace(SHORTCUT_LINK, (whole, label: string) => {
-          const to = target(label)
-          return to === null ? whole : `[${label}](${to})`
-        })
-    )
+    // Never inside code, an HTML tag, an image, a wikilink or an address (`replaceInProse`).
+    const full = replaceInProse(line, REFERENCE_LINK, ([whole, bang, text, ref]) => {
+      const to = target(ref || text)
+      return to === null ? whole : `${bang}[${text}](${to})`
+    })
+    return replaceInProse(full, SHORTCUT_LINK, ([whole, label]) => {
+      const to = target(label)
+      return to === null ? whole : `[${label}](${to})`
+    })
   })
 }

@@ -5,6 +5,7 @@
  *
  * @module
  */
+import { outsideWhole, wholeParts } from './code'
 import { HTML_TAG } from './html'
 import { markdownFileAddress, markdownNoteAddress, shownAlias } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
@@ -62,7 +63,10 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
     else runs.push({ kind: 'text', text: plain, ...(bold ? { bold } : {}), ...(code ? { code } : {}) })
   }
   let at = 0
+  // What is left whole (`wholeParts`): math is read in none, as in the Markdown Orca draws.
+  const whole = wholeParts(line)
   for (const match of line.matchAll(INLINE)) {
+    if (match[18] !== undefined && !outsideWhole(whole, match.index, match.index + match[0].length, (part) => part.startsWith('[['))) continue
     text(line.slice(at, match.index), false, at === 0)
     at = (match.index || 0) + match[0].length
     if (match[1] !== undefined) text(match[2].trim(), true)

@@ -352,3 +352,66 @@ test('prose with prices does not open display math: only a line that starts with
   assert.deepEqual(joinWrappedLines(['$$ a', 'b $$', 'c', 'd']), ['$$ a', 'b $$', 'c d'])
   assert.deepEqual(joinWrappedLines(['$$ a', 'b', 'c $$', 'd', 'e']), ['$$ a', 'b', 'c $$', 'd e'])
 })
+
+test('no pass rewrites inside an image, a link destination, an address, a code span or an HTML tag', () => {
+  const pic = (alt: string, src: string = 'pic.png'): { src: string; alt: string; target: string } => ({ src, alt, target: src })
+  // Each line as one Markdown segment: its text, and the images found in it, as on main but for what the reader now reads.
+  const rows: [string, string, ReturnType<typeof pic>[]][] = [
+    // An embed's caption is the image's alt: math and a highlight in it stay as written.
+    ['See ![[pic.png|a $x$ b]] here', 'See ![a $x$ b](<pic.png>) here', [pic('a $x$ b')]],
+    ['- see ![[pic.png|a $x$ ==b==]] and $m$\n- next', '- see ![a $x$ ==b==](<pic.png>) and `m`\n- next', [pic('a $x$ ==b==')]],
+    // An HTML tag: its attributes keep their `$`, `==`, `[ref]` and `^[`.
+    ['<img src="pic.png" alt="a $x$"> and $y$', '<img src="pic.png" alt="a $x$"> and `y`', [pic('a $x$')]],
+    ['Text <img src="pic.png" alt="a ==b=="> end', 'Text <img src="pic.png" alt="a ==b=="> end', [pic('a ==b==')]],
+    ['Text <img\nsrc="pic.png" alt="$x$"> end', 'Text <img src="pic.png" alt="$x$"> end', [pic('$x$')]],
+    ['Text <a href="https://e.com" title="$x$">link</a> and $y$', 'Text <a href="https://e.com" title="$x$">link</a> and `y`', []],
+    ['Text <span title="^[x]">y</span> end', 'Text <span title="^[x]">y</span> end', []],
+    ['<img alt="[ref]" src="pic.png"> text\n\n[ref]: https://e.com', '<img alt="[ref]" src="pic.png"> text\n\n', [{ src: 'pic.png', alt: '[ref]', target: 'pic.png' }]],
+    // A `<!--` inside a tag opens no comment.
+    ['<img src="pic.png" alt="<!-- x"> and --> y', '<img src="pic.png" alt="<!-- x"> and --> y', [pic('<!-- x')]],
+    // A Markdown image whole, a `]` pair in its alt included, and a footnote mark in its alt.
+    ['See ![a [b] $x$](pic.png) here', 'See ![a [b] $x$](pic.png) here', []],
+    ['See ![a ^[b]](pic.png) here', 'See ![a ^[b]](pic.png) here', []],
+    // An address: no reference link and no footnote inside one.
+    ['See https://e.com/[ref]/x here\n\n[ref]: https://e.com', 'See https://e.com/[ref]/x here\n\n', []],
+    ['See https://e.com/^[a]b here', 'See https://e.com/^[a]b here', []],
+    ['See <www.e.com/a==b==> and ==c==', 'See www.e.com/a==b== and **c**', []],
+    ['Mail <a==b==@e.com> now', 'Mail <a==b==@e.com> now', []],
+    // A wikilink: a reference link inside one is no link.
+    ['See [[a|[ref] b]] here\n\n[ref]: https://e.com', 'See [[a|[ref] b]] here\n\n', []],
+    // A backtick that opens no code span keeps the math after it as written.
+    ['a `b $x$ c', 'a `b $x$ c', []],
+    // A highlight may hold a tag, an image or code whole.
+    ['A <mark>marked $x$</mark> word', 'A **marked `x`** word', []],
+    ['<mark>see ![i](pic.png) now</mark> end', '**see ![i](pic.png) now** end', [pic('i')]],
+    // An image in a summary stays.
+    ['<details>\n<summary>A $x$ <img src="pic.png" alt="$y$"></summary>\n\nbody $z$\n</details>', '\n**A `x` <img src="pic.png" alt="$y$">**\n\nbody `z`\n', [pic('$y$')]]
+  ]
+  for (const [input, text, images] of rows) {
+    const segments = read(input)
+    assert.equal(segments.length, 1, input)
+    assert.deepEqual(segments[0], { kind: 'markdown', text, ...(images.length ? { images } : {}) }, input)
+  }
+  // Drawn by the panel: the tag stays one piece of text, its math unread, and goes as tags do.
+  assert.deepEqual(read('See [[Note]] and <img src="pic.png" alt="$x$"> end')[0], {
+    kind: 'rich',
+    runs: [{ kind: 'text', text: 'See ' }, { kind: 'note', text: 'Note', target: 'Note' }, { kind: 'text', text: ' and  end' }]
+  })
+  // In a callout, a task and a plain numbered item.
+  assert.deepEqual(read('> [!note]\n> <img src="pic.png" alt="$x$"> and $y$')[0], { kind: 'callout', tone: 'accent', title: 'Note', text: '<img src="pic.png" alt="$x$"> and `y`' })
+  assert.equal((read('> [!note]\n> ![[pic.png|a $x$]] and $m$')[0] as Extract<Segment, { kind: 'callout' }>).text, '*(a $x$)* and `m`')
+  const [task] = read('- [ ] do <img src="pic.png" alt="$x$"> and ![[pic.png|a $x$]] $m$')
+  assert.equal(task.kind === 'tasks' && task.items[0].text, 'do <img src="pic.png" alt="$x$"> and *(a $x$)* `m`')
+  const [numbered] = read('1. [ ] task\n2. see <img src="pic.png" alt="$x$">')
+  assert.equal(numbered.kind === 'tasks' && numbered.items[1].text, 'see <img src="pic.png" alt="$x$">')
+})
+
+test('display math in a list item stays in the item: its fence keeps the indentation of its $$', () => {
+  assert.equal(only('- item\n  $$\n  x\n  $$\n- next'), '- item\n  ```latex\n  x\n  ```\n- next')
+  assert.equal(only('1. one\n   $$\n   a\n   b\n   $$\n2. two'), '1. one\n   ```latex\n   a\n   b\n   ```\n2. two')
+  assert.equal(only('- item\n  $$\n  x\n$$\n- next'), '- item\n  ```latex\n  x\n  ```\n- next')
+  assert.equal(only('- item\n\n  $$ x^2 $$\n\n- next'), '- item\n\n  `x^2`\n\n- next')
+  // Four columns or more could be an indented code block: as written.
+  assert.equal(only('Text\n\n    $$\n    x\n    $$\n\nAfter'), 'Text\n\n    $$\n    x\n    $$\n\nAfter')
+  assert.equal(only('$$\nx\n$$'), '```latex\nx\n```')
+})
