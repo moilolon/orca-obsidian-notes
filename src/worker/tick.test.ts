@@ -99,6 +99,18 @@ test('keeps every byte but the line: LF, CRLF and a byte-order mark', async () =
   })
 })
 
+test('ticks a task after a CRLF code block that holds a comment mark, by the line and raw it was read with', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const text = '# T\r\n```\r\n%%\r\n```\r\n- [ ] After\r\n%% end %%'
+    writeFileSync(file, text)
+    const tasks = noteSegments(text).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+    assert.deepEqual(tasks.map((task) => [task.line, task.raw]), [[5, '- [ ] After']])
+    await tickNote(file, 5, '- [ ] After', true, DAY)
+    assert.equal(readFileSync(file, 'utf8'), `# T\r\n\`\`\`\r\n%%\r\n\`\`\`\r\n- [x] After ✅ ${DAY}\r\n%% end %%`)
+  })
+})
+
 test('finds the line through the front matter and comments the reader leaves out', async () => {
   await inFolder(async (folder) => {
     const file = join(folder, 'Note.md')

@@ -188,6 +188,22 @@ test('gives a task the number of its line in the file and that line as the file 
   ])
   // CRLF ends are not part of the line.
   assert.deepEqual(tasks('# T\r\n- [ ] One\r\n- [ ] Two'), [[2, '- [ ] One'], [3, '- [ ] Two']])
+  // A CRLF note that ends in a comment, with or without a final line end, or has one in the middle, reads the same.
+  for (const end of ['', '\r\n']) {
+    for (const comment of ['%% c %%', '<!-- c -->', '%%\r\nc\r\n%%']) {
+      assert.deepEqual(tasks(`# T\r\n- [ ] One\r\n- [ ] Two\r\n${comment}${end}`), [[2, '- [ ] One'], [3, '- [ ] Two']], JSON.stringify(comment + end))
+    }
+  }
+  assert.deepEqual(tasks('# T\r\n- [ ] One\r\n%% c %%\r\n- [ ] Two\r\n'), [[2, '- [ ] One'], [4, '- [ ] Two']])
+  // A lone CR at the very end of the file is no line end: the line is plain Markdown, as it was, not a task that could never be ticked.
+  assert.deepEqual(tasks('# T\r\n- [ ] One\r'), [])
+  // A CRLF code block with a comment mark inside keeps its content, and the task after it its line and its bytes.
+  assert.deepEqual(tasks('```\r\n%%\r\n```\r\n- [ ] After\r\n'), [[4, '- [ ] After']])
+  for (const lf of ['```\n%%\n```\n- [ ] After\n', 'A\n```js\n%% x %%\n```\n%% c %%\n- [ ] After\n%% d %%', '%% a\n```\n```\n%%\n- [ ] After\n```\n%%\n```']) {
+    const crlf = lf.replace(/\n/g, '\r\n')
+    assert.deepEqual(tasks(crlf), tasks(lf), JSON.stringify(lf))
+    assert.deepEqual(noteSegments(crlf), noteSegments(lf), JSON.stringify(lf))
+  }
   // A task in code is no task; one in an HTML block has no line, for the block is read from a piece of the file.
   assert.deepEqual(tasks('```\n- [ ] Code\n```\n<div align="center">\n\n- [ ] Inside\n\n</div>\n- [ ] After'), [[undefined, undefined], [9, '- [ ] After']])
 })

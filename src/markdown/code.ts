@@ -30,13 +30,19 @@ export function fenceAfter(line: string, open: string | null): string | null {
  */
 export function stripComments(text: string, origins?: number[]): string {
   const kept: string[] = []
+  // Whether each line kept had a `\r` before its line end: a CRLF note reads like its LF twin.
+  const carriage: boolean[] = []
+  let last = -1
   let fence: string | null = null
   let inComment = false
   const lines = text.split('\n')
   for (let at = 0; at < lines.length; at++) {
-    const line = lines[at]
+    const cr = lines[at].endsWith('\r')
+    const line = cr ? lines[at].slice(0, -1) : lines[at]
     const keep = (value: string): void => {
       kept.push(value)
+      carriage.push(cr)
+      last = at
       origins?.push(at)
     }
     if (!inComment) {
@@ -60,7 +66,10 @@ export function stripComments(text: string, origins?: number[]): string {
     // A line that was only a comment goes, rather than leaving a blank line behind.
     if (out.trim() || (!line.trim() && !inComment)) keep(out)
   }
-  return kept.join('\n')
+  // Each `\r` goes back before its `\n`, so every byte kept is as the file has it. One with no `\n`
+  // after it is not a line end: it stays only on the very last line of the text (a lone CR, as
+  // written), and goes when what followed the line was a comment that is gone.
+  return kept.map((line, index) => line + (carriage[index] && (index < kept.length - 1 || last === lines.length - 1) ? '\r' : '')).join('\n')
 }
 
 /** Runs `change` over the parts of a line that are not inline code, and joins them back. */
