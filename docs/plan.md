@@ -1411,7 +1411,9 @@ sentence on `cache/` stays true. Removing them is for a later plan, after H9.
   addresses it made. The components filling asks the three requests of today and answers
   their files, and frees nothing. The page's filling asks `notes.picture`, joins the
   parts and makes the address. `actions/note.ts` calls the two and keeps the answer in
-  the atoms it has, as today, knowing neither route.
+  the atoms it has, as today, knowing neither route. The two reach the worker, so they
+  are powers of the host that only an action may call: `imports.test.ts` names them with
+  the others, and a view that calls one fails it.
 - One new request, `notes.picture`. It takes what the three requests for a drawing take
   today, under a `kind`: `image` with `vault` and `target` (the link's target, resolved by
   the worker through the guard of `vault-list.ts`, as `notes.image` does), `diagram` with
@@ -1431,7 +1433,9 @@ sentence on `cache/` stays true. Removing them is for a later plan, after H9.
   checked first; a `part` the picture held does not have, with `picture_part`.
 - The parts of one picture are the same bytes. The worker keeps, in memory, the last
   picture it answered to each panel (by the panel's id, which the request carries), until
-  that panel asks another, and reads or draws only for part 0. A later part is of the
+  that panel asks another, and reads or draws only for part 0. A page loaded again is a
+  new panel, so it holds the pictures of the last two panels only: a third drops the
+  oldest's. A later part is of the
   picture held only if every field of the request but `part` equals those of its part 0;
   the path the target resolves to and the file on disk are not looked at again.
 - The page asks one picture at a time. On `picture_gone` it asks again from part 0, once,
@@ -1448,20 +1452,21 @@ sentence on `cache/` stays true. Removing them is for a later plan, after H9.
 more in two; the parts joined equal the file; a part out of range refused with
 `picture_part` and a part of a picture gone with `picture_gone`; a later part whose other
 fields differ from its part 0 refused with `picture_gone`; two panels asking in turn, each
-getting its own picture; `type: null` for each case that answers `src: null` today;
+getting its own picture, and a third dropping the first's; `type: null` for each case that answers `src: null` today;
 `width` for a diagram and for badges; the theme for a diagram; and that no file is
 written, with the copy taken as installed and as a development folder. Tests of the page,
 under both policies in the tooling: a picture of two parts drawn as a `blob:` picture, the
 retry after `picture_gone`, the text for `type: null`, a `type` outside the three never
 drawn, and a note left between part 0 and part 1, with no retry and no picture drawn. A
 note of ten pictures drawn within a time the brief names. The components panel's tests
-pass unchanged, and `imports.test.ts` with them. The four checks pass. Seen in Orca at
+pass unchanged; `imports.test.ts` gains the two functions and a case of a view calling
+one, which fails. The four checks pass. Seen in Orca at
 H8, on the installed copy.
 
 **H7c. Files.** A request in `src/protocol.ts` and its handler in `src/worker/worker.ts`,
 lines in `src/worker/cache.ts`, `src/panel/host.ts`, `src/panel/components-host.ts`,
-`src/panel/actions/note.ts`, `src/page/host.ts` and the page's picture block, with their
-tests. In `tools/page/`, the stand-in answers `notes.picture` with the worker's own
+`src/panel/actions/note.ts`, `src/panel/imports.test.ts`, `src/page/host.ts` and the
+page's picture block, with their tests. In `tools/page/`, the stand-in answers `notes.picture` with the worker's own
 handler over the invented vault, which writes nothing (a picture over 700 KiB is made by
 the test, none is committed), and can be told to answer `picture_gone`. `README.md`,
 `CLAUDE.md`, where what they say of a file added to an installed copy is corrected to what
