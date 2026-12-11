@@ -13,7 +13,7 @@ import { followLink } from '../actions/note'
 import { showInTree } from '../actions/navigation'
 import type { MessageKey } from '../i18n'
 import { FilesView } from '../segments/files'
-import { agentTargets, folderName, guarded, imageSources, propertiesOpen, sendError, sendFor, sendKey, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
+import { agentTargets, folderName, guarded, imageSources, noteNotSent, propertiesOpen, sendError, sendFor, sendKey, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
 import { SectionHeader, TagChip } from '../ui'
 
 /**
@@ -143,9 +143,9 @@ function TaskChips(task: TaskNote, day: string, links: readonly ResolvedLink[]) 
 }
 
 /**
- * The send to an agent, under the title while it is open: the agents of this machine to pick from,
- * then what the pick would do, for the person to confirm. Picking sends nothing; the confirming
- * button is the only press that does.
+ * The send to an agent, under the title while it is open: two groups under small heads, the
+ * running agents of this machine as rows and the new agent's selectors and button. A press on a
+ * row or on the button sends at once; picking a kind or a workspace sends nothing.
  */
 function SendPanel() {
   const targets = read(agentTargets)
@@ -196,10 +196,12 @@ function SendPanel() {
       <Stack gap="xs">
         {SectionHeader(text('sendNewHead'))}
         {targets.workspaces.length ? (
-          // The kind first, the workspace beside it: in a narrow panel the second goes under. The
-          // labels stay for screen readers and are not drawn: the value of each is plain enough.
+          // The kind first, the workspace beside it: in a narrow panel the second goes under. Each
+          // has a small muted label of ours, lighter than the group's head; the Select's own (larger)
+          // one is not drawn and stays for screen readers.
           <Box direction="row" gap="xs" wrap>
             <Box grow minWidth={120}>
+              <Text muted size="xs">{text('sendKind')}</Text>
               <Select
                 label={text('sendKind')}
                 labelHidden
@@ -210,6 +212,7 @@ function SendPanel() {
               />
             </Box>
             <Box grow minWidth={120}>
+              <Text muted size="xs">{text('sendWorkspace')}</Text>
               <Select
                 label={text('sendWorkspace')}
                 labelHidden
@@ -309,6 +312,13 @@ export function NoteHeader(open: OpenNote) {
           </Box>
           {task ? TaskChips(task, read(today), open.links) : null}
         </Stack>
+        {read(noteNotSent) === sendKey(open.path) ? (
+          // A new agent started and never got the note: said here, since the menu closed on the send.
+          <Row gap="xs" align="start">
+            <Box grow minWidth={0}><Callout tone="danger">{text('agentStartedWithoutNote')}</Callout></Box>
+            <IconButton icon="close" label={text('sendClose')} variant="ghost" size="xs" onPress={() => set(noteNotSent, '')} />
+          </Row>
+        ) : null}
         {read(sendFor) === sendKey(open.path) ? SendPanel() : null}
         {others.length && read(propertiesOpen) ? <Separator /> : null}
       {others.length && read(propertiesOpen) ? (

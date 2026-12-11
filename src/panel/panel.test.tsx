@@ -1390,6 +1390,9 @@ test('the note header has a button that sends nothing: it only lists what the no
   assert.ok(shows(view, 'claude in shed / garden'))
   assert.equal(view.find({ label: 'Kind of agent' })?.props.labelHidden, true)
   assert.equal(view.find({ label: 'Workspace' })?.props.labelHidden, true)
+  // Small muted labels of the panel's own stand over them, lighter than the group heads.
+  assert.equal(view.find({ type: 'Text', text: 'Kind of agent' })?.props.muted, true)
+  assert.equal(view.find({ type: 'Text', text: 'Workspace' })?.props.size, 'xs')
   assert.ok(view.find({ type: 'Button', text: 'Start claude' }))
   assert.ok(!shows(view, 'Nothing is sent until you confirm'))
   assert.deepEqual(sent, [])
@@ -1486,7 +1489,7 @@ test('a send that failed keeps the menu open with the error, and reads the list 
   const launcher = await sendView(TARGETS, 'agent_launcher_failed')
   await launcher.view.press({ label: 'Send to an agent' })
   await launcher.view.press({ type: 'ListItem', text: /tidy the notes/ })
-  assert.ok(shows(launcher.view, "Orca's launcher could not type the line into that agent's terminal"), launcher.view.summary().join(' | '))
+  assert.ok(shows(launcher.view, "Orca's launcher could not confirm the line was typed into that agent's terminal. It may have arrived"), launcher.view.summary().join(' | '))
   await launcher.view.unmount()
   await view.unmount()
 })
@@ -1571,4 +1574,23 @@ test('agents of other workspaces of this machine are rows like the rest, with no
   await view.press({ type: 'ListItem', text: /water the beds/ })
   assert.deepEqual(sent, [{ vault: VAULT, path: 'Docs/TODO.md', target: { kind: 'running', terminalId: 't2', workspaceId: 'ws-b' } }])
   await view.unmount()
+})
+
+test('a new agent that never got its note shows an error in the note\'s header, in every language, and nothing on success', async () => {
+  const { view } = await sendView()
+  assert.ok(!shows(view, 'started without the note'))
+  await view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/Release.md' })
+  assert.ok(!shows(view, 'started without the note'), 'another note')
+  await view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/TODO.md' })
+  assert.ok(shows(view, 'The agent started without the note'), view.summary().join(' | '))
+  // Dismissed with its button.
+  await view.press({ label: 'Close' })
+  assert.ok(!shows(view, 'started without the note'))
+  await view.unmount()
+  for (const [locale, word] of [['es-ES', 'se inició sin la nota'], ['ko-KR', '노트 없이 시작'], ['ja-JP', 'ノートなしで起動']] as const) {
+    const other = await sendView(TARGETS, undefined, locale)
+    await other.view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/TODO.md' })
+    assert.ok(shows(other.view, word), locale)
+    await other.view.unmount()
+  }
 })

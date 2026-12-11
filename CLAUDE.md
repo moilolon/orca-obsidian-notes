@@ -108,8 +108,10 @@ code.
       the plugin can have, the one that worked first next time, nothing from a vault or the
       person; and `terminal send --terminal <id> --text <line> --enter --json`, for a running agent
       outside the focused workspace (`sendToTerminal`): no shell, the line as one argument, an id
-      from the host's list that cannot pass for a flag, a time limit, and a non-zero exit, a
-      time-out or an error in the JSON is `agent_launcher_failed`). It serves the command
+      from the host's list that cannot pass for a flag, a time limit, `ORCA_ENVIRONMENT` and
+      `ORCA_PAIRING_CODE` blanked for both commands, and only `ok: true` with an `accepted: true`
+      in the receipt is a send: `accepted: false` is `agent_refused`, anything else, a non-zero
+      exit or a time-out `agent_launcher_failed`, whose text says the line may have arrived). It serves the command
       "Obsidian: Search notes" (`notes.search`,
       default shortcut `Mod+Alt+O`, both in the manifest): the worker keeps a flag, posts
       `notes.searchCommand` to an open panel and runs the launcher; the panel shows the search
@@ -125,9 +127,17 @@ code.
       host, elsewhere by the launcher), and only when the note's full path holds no character a
       shell
       acts on, no control character and no invisible format one (the joiners U+200C and U+200D
-      excepted). A new agent gets the opening lines (English, fixed), the path and the note's text
-      as its prompt (over 4,096 characters, the lines and the path only), in the focused workspace
-      only if `workspace.list` holds it. A running agent is asked again first, and gets one line,
+      excepted). A new agent starts in the focused workspace only if `workspace.list` holds it, with
+      no prompt: `agent.launch` may answer a terminal and never deliver one (the plugin cannot
+      know), so `deliverWhenReady` (not awaited by the request, which answers at once) asks
+      `agents.list` every 3 s for a minute (`waiting`, a clock the tests replace) until that
+      terminal is `waiting` or `done` (`blocked` and `working` get nothing), then types it the
+      running agent's line once by the same route; a minute without it, or a failed line, posts
+      `agents.noteNotSent` and the note's header says the agent started without the note
+      (`noteNotSent`). Nothing is persisted: a worker restarted mid-wait loses the delivery, and its
+      timers are unref'd so they never keep it alive. Only a path that cannot go on the line, or a
+      host API below 1.10, keeps the opening lines (English, fixed), the path and the note's text as
+      the prompt of `agent.launch` (over 4,096 characters, the lines and the path only). A running agent is asked again first, and gets one line,
       `enter: true` (typed and sent), with the path and every control character and line end taken
       out, and no text of the note. The kinds of a new agent: of the kinds the host API's types
       name (`PROGRAMS`, with the program name of each), those whose program is found by file name

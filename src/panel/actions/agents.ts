@@ -8,7 +8,7 @@
  */
 import { plugin, read, set } from 'orca'
 import type { SendTarget } from '../../protocol'
-import { agentTargets, errorText, note, sendError, sendFor, sendKey, sendKind, sendWorkspace, sending, vault } from '../state'
+import { agentTargets, errorText, note, noteNotSent, sendError, sendFor, sendKey, sendKind, sendWorkspace, sending, vault } from '../state'
 
 /** Asks the worker what the open note can be sent to, for the note `path`; ignored if the send moved on meanwhile. */
 async function loadTargets(path: string): Promise<void> {
@@ -65,6 +65,7 @@ export async function sendTo(target: SendTarget): Promise<void> {
   if (!open || read(sending) || read(sendFor) !== sendKey(open.path)) return
   set(sending, true)
   set(sendError, '')
+  set(noteNotSent, '')
   try {
     await plugin.request('agents.send', { vault: read(vault), path: open.path, target })
     if (read(sendFor) === sendKey(open.path)) closeSend()

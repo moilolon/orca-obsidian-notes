@@ -145,5 +145,7 @@ declare module 'orca' {
     'notes.searchCommand': Record<string, never>
     /** Something in the vault changed on disk; `vault` is spelled as the vault list stores it. */
     'notes.changed': { vault: string }
+    /** A new agent started but the note never reached it: it did not show as ready in time, or the line failed. */
+    'agents.noteNotSent': { vault: string; path: string }
   }
 }

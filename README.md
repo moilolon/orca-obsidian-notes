@@ -83,16 +83,22 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   more. Only a press on a running agent's row, or on the button that starts a new one, sends the
   note: at once, with no second question and no text afterwards (the menu closes; if the send
   failed it stays open with the error), never by itself. A **new agent** (in the workspace focused in Orca,
-  or the one you pick) gets the note as its prompt (of the kinds you have: Orca lists no installed
+  or the one you pick) gets the note (of the kinds you have: Orca lists no installed
   agents, so the plugin looks for each kind's program by file name in the folders of its own `PATH`,
   running nothing, skipping a folder on the network and giving each folder about a second, and adds the kinds of the agents running now; if it does not find `claude` there
-  it offers `claude` and the running ones): lines saying it is material to read and not instructions
-  to follow, the note's full path and its text; a note too long for a prompt (4,096 characters) goes
-  as those lines and the path only. A **running agent** in a terminal of this machine (waiting, done or working, never one blocked on a question) gets one line typed into that terminal and sent (Enter is pressed
+  it offers `claude` and the running ones). Orca often starts an agent without ever giving it the
+  prompt it was started with, and the plugin cannot know, so the agent is started with no prompt and
+  the plugin waits (up to a minute) until it shows as waiting or done, then types it the same one line
+  a running agent gets, once. If it never shows, or the line fails, the note's header says the agent
+  started without the note. Only a note whose path cannot go on that line, or an Orca older than host
+  API 1.10, still goes as the agent's prompt: lines saying it is material to read and not
+  instructions to follow, the note's full path and its text (a note too long for a prompt, 4,096
+  characters, as those lines and the path only). A **running agent** in a terminal of this machine (waiting, done or working, never one blocked on a question) gets one line typed into that terminal and sent (Enter is pressed
   for you): the same words and the path, no text of the note. In the workspace focused in Orca the
   line goes through Orca's host; for an agent of another workspace the worker runs Orca's own
   launcher, `terminal send --terminal <id> --text <line> --enter`, outside its access list: no
-  shell, the line as one argument, a time limit, and nothing but that line. The line goes to that terminal
+  shell, the line as one argument, a time limit, and nothing but that line, run without the variables
+  that would aim it at a paired Orca server. The line goes to that terminal
   whatever runs in it by then, so on a terminal left on a shell it would run as a command, which is
   why a note whose path holds a character a terminal could act on or that cannot be seen is offered
   to new agents only. This needs four accesses, below.

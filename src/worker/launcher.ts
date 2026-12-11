@@ -76,13 +76,23 @@ export function launcherPath(machine: Pick<Machine, 'platform' | 'resourcesPath'
   return machine.exists(path) ? path : null
 }
 
-/** The environment the launcher runs with: on Windows the worker may lack the folders it finds Orca by. */
+/** The variables that point the CLI at another Orca, a paired server: never passed on, in any spelling. */
+const PAIRED = ['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE']
+
+/**
+ * The environment the launcher runs with: the worker's own, with the variables that would aim the
+ * CLI at a paired server blanked (the note's path must not leave this machine), and on Windows the
+ * folders it finds Orca by, which the worker may lack.
+ */
 export function launcherEnv(machine: Pick<Machine, 'platform' | 'env' | 'home'>): NodeJS.ProcessEnv {
-  if (machine.platform !== 'win32') return machine.env
+  const env: NodeJS.ProcessEnv = { ...machine.env }
+  for (const key of Object.keys(env)) if (PAIRED.includes(key.toUpperCase())) env[key] = ''
+  for (const key of PAIRED) env[key] = ''
+  if (machine.platform !== 'win32') return env
   return {
-    ...machine.env,
-    APPDATA: machine.env.APPDATA || join(machine.home, 'AppData', 'Roaming'),
-    LOCALAPPDATA: machine.env.LOCALAPPDATA || join(machine.home, 'AppData', 'Local')
+    ...env,
+    APPDATA: env.APPDATA || join(machine.home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: env.LOCALAPPDATA || join(machine.home, 'AppData', 'Local')
   }
 }
 
@@ -90,7 +100,20 @@ export function launcherEnv(machine: Pick<Machine, 'platform' | 'env' | 'home'>)
 const TERMINAL_ID = /^[A-Za-z0-9][A-Za-z0-9_:.@-]*$/
 
 /** Why a line did not reach a terminal by the launcher: no launcher, a bad id, a failed or silent command. */
-export class LauncherError extends Error {}
+export class LauncherError extends Error {
+  /** The launcher answered and said the input was not accepted: the host's `accepted: false`, not a failure to run. */
+  refused = false
+}
+
+/** Every value of a key named `accepted`, wherever the receipt holds it. */
+function acceptedValues(value: unknown, found: unknown[] = [], depth = 0): unknown[] {
+  if (typeof value !== 'object' || value === null || depth > 6) return found
+  for (const [key, inner] of Object.entries(value)) {
+    if (key === 'accepted') found.push(inner)
+    else acceptedValues(inner, found, depth + 1)
+  }
+  return found
+}
 
 /**
  * Types `line` into the terminal `terminalId` and presses Enter, by `orca terminal send`: the
@@ -106,6 +129,7 @@ export async function sendToTerminal(terminalId: string, line: string, machine: 
   try {
     out = await machine.run(launcher, ['terminal', 'send', '--terminal', terminalId, '--text', line, '--enter', '--json'], launcherEnv(machine), signal)
   } catch (error) {
+    // A time-out or a non-zero exit after Orca typed the line looks the same as one before: not told apart.
     throw new LauncherError(`terminal send failed: ${error instanceof Error ? error.message : String(error)}`)
   }
   let answer: unknown
@@ -114,8 +138,18 @@ export async function sendToTerminal(terminalId: string, line: string, machine: 
   } catch {
     throw new LauncherError('terminal send answered with no JSON')
   }
-  const object = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : null
-  if (!object || object.ok === false || object.error) throw new LauncherError('terminal send reported an error')
+  // Only an answer that positively says the input was accepted is a send: `ok: true` and an
+  // `accepted: true` in the receipt. `accepted: false` is a refusal, as on the host route; anything
+  // else ({}, [], `ok` of another kind, no `accepted`) is not known to have sent.
+  const object = typeof answer === 'object' && answer !== null && !Array.isArray(answer) ? (answer as Record<string, unknown>) : null
+  if (!object || object.ok !== true || object.error) throw new LauncherError('terminal send reported an error')
+  const accepted = acceptedValues(object)
+  if (accepted.includes(false)) {
+    const refused = new LauncherError('terminal send was refused')
+    refused.refused = true
+    throw refused
+  }
+  if (!accepted.includes(true)) throw new LauncherError('terminal send did not say it accepted the input')
 }
 
 /** Stands for the machine in the worker's modules: the tests replace `value`. */

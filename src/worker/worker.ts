@@ -186,7 +186,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     const file = await noteInVault(root, path)
     // A note too large to read goes as its path, as one over the prompt's limit does.
     const read = () => readNote(file).catch((error: unknown) => (error instanceof Error && error.message === 'note_too_large' ? null : Promise.reject(error)))
-    return sendNote(orca, file, read, target)
+    // A new agent that never got the note tells the panel, which says so in the note's header.
+    return sendNote(orca, file, read, target, () => orca.panels.post('agents.noteNotSent', { vault, path }))
   })
 
   orca.panels.handle('notes.openInObsidian', async ({ vault, path }) => {

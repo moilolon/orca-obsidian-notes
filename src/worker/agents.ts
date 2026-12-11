@@ -272,15 +272,87 @@ export async function agentTargets(orca: OrcaWorkerApi, file: string, machine: M
 }
 
 /**
+ * The clock of the wait for a new agent: how long it lasts, how often the list is asked, and the
+ * time and sleep the tests replace. Its timer is unref'd, so a wait never keeps the worker's
+ * process alive; a worker that is restarted or reaped mid-wait loses the delivery, which nothing
+ * persists: the note is not sent then, and the person is not told.
+ */
+export const waiting = {
+  /** The wait ends after this long without the agent showing as waiting or done. */
+  limitMs: 60000,
+  everyMs: 3000,
+  now: (): number => Date.now(),
+  sleep: (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms)
+      timer.unref()
+    })
+}
+
+/**
+ * Types the line into a terminal: by the host in the focused workspace, by Orca's launcher
+ * elsewhere. Rejects with the invalid error `agent_refused` or `agent_launcher_failed`.
+ */
+async function typeLine(orca: OrcaWorkerApi, workspaces: readonly LocalWorkspace[], workspaceId: string, terminalId: string, file: string, launcher: LauncherMachine): Promise<void> {
+  if (workspaceId === (await focusedOf(orca, workspaces))) {
+    const { accepted } = await orca.host.call('terminal.sendText', { terminalId, text: runningLine(file), enter: true })
+    if (!accepted) throw invalid('agent_refused')
+    return
+  }
+  // The host types only into the focused workspace's terminals: Orca's own launcher does the rest.
+  try {
+    await sendToTerminal(terminalId, runningLine(file), launcher)
+  } catch (error) {
+    if (error instanceof LauncherError) throw invalid(error.refused ? 'agent_refused' : 'agent_launcher_failed')
+    throw error
+  }
+}
+
+/**
+ * Waits for the agent just started in `terminalId` to show in the list as `waiting` or `done`,
+ * then types the line into it, once. `blocked` or `working`, or no row yet, gets nothing and the
+ * wait goes on. Calls `lost` when the limit passes or the line fails: the agent started without
+ * the note. `agent.launch`'s own prompt is not trusted to arrive, which the plugin cannot know.
+ */
+async function deliverWhenReady(
+  orca: OrcaWorkerApi,
+  workspaces: readonly LocalWorkspace[],
+  workspaceId: string,
+  terminalId: string,
+  file: string,
+  lost: () => void,
+  launcher: LauncherMachine
+): Promise<void> {
+  const until = waiting.now() + waiting.limitMs
+  try {
+    for (;;) {
+      const row = (await agentsOf(orca, workspaceId).catch(() => [])).find((agent) => agent.terminalId === terminalId)
+      if (row && (row.state === 'waiting' || row.state === 'done')) {
+        await typeLine(orca, workspaces, workspaceId, terminalId, file, launcher)
+        return
+      }
+      if (waiting.now() >= until) return lost()
+      await waiting.sleep(waiting.everyMs)
+    }
+  } catch {
+    lost()
+  }
+}
+
+/**
  * Sends the note to the target. A new agent starts in one of this machine's workspaces with the
  * prompt; a running one is asked again, and only if it is still a target does its terminal get
- * the line, submitted. `read` gives the note's text, asked only for a new agent.
+ * the line, submitted. `read` gives the note's text, asked only for a new agent that gets it as a
+ * prompt. A new agent is started with no prompt and gets the running agent's line once it shows
+ * as ready (`deliverWhenReady`, not awaited, `lost` called when it never does); only a path that
+ * cannot go on that line, or a host API below 1.10, keeps the note as the prompt.
  */
 export async function sendNote(
   orca: OrcaWorkerApi,
   file: string,
   read: () => Promise<string | null>,
   target: SendTarget,
+  lost: () => void = () => undefined,
   machine: Machine = hostMachine.value(),
   launcher: LauncherMachine = launcherMachine.value()
 ): Promise<{ terminalId: string; whole: boolean }> {
@@ -292,6 +364,11 @@ export async function sendNote(
     if (typeof target.agent !== 'string' || !KIND.test(target.agent)) throw invalid('agent_kind_invalid')
     const rows = canListByWorkspace(orca) ? (await Promise.all(workspaces.map((w) => agentsOrNone(orca, w.id)))).flat() : []
     if (!(await kindsOf(machine, rows)).includes(target.agent)) throw invalid('agent_kind_invalid')
+    if (canListByWorkspace(orca) && !hasUnsafeChar(file)) {
+      const { terminalId } = await orca.host.call('agent.launch', { workspaceId: target.workspaceId, agent: target.agent })
+      void deliverWhenReady(orca, workspaces, target.workspaceId, terminalId, file, lost, launcher)
+      return { terminalId, whole: false }
+    }
     const { prompt, whole } = newAgentPrompt(file, await read())
     const { terminalId } = await orca.host.call('agent.launch', { workspaceId: target.workspaceId, agent: target.agent, prompt })
     return { terminalId, whole }
@@ -303,17 +380,6 @@ export async function sendNote(
     (row) => row.terminalId === target.terminalId && TARGET_STATES.includes(row.state)
   )
   if (!still) throw invalid('agent_gone')
-  if (target.workspaceId === (await focusedOf(orca, workspaces))) {
-    const { accepted } = await orca.host.call('terminal.sendText', { terminalId: target.terminalId, text: runningLine(file), enter: true })
-    if (!accepted) throw invalid('agent_refused')
-  } else {
-    // The host types only into the focused workspace's terminals: Orca's own launcher does the rest.
-    try {
-      await sendToTerminal(target.terminalId, runningLine(file), launcher)
-    } catch (error) {
-      if (error instanceof LauncherError) throw invalid('agent_launcher_failed')
-      throw error
-    }
-  }
+  await typeLine(orca, workspaces, target.workspaceId, target.terminalId, file, launcher)
   return { terminalId: target.terminalId, whole: false }
 }

@@ -113,6 +113,8 @@ export const sendWorkspace = atom<string | null>(null)
 export const sendKind = atom('sendKind', '', { persist: 'plugin' })
 export const sending = atom(false)
 export const sendError = atom('')
+/** The note (`vault` and path, as `sendKey` spells it) a new agent started without: its header says so until dismissed or a send is pressed again. */
+export const noteNotSent = atom('')
 export const newVault = atom('')
 export const problem = atom('')
 
