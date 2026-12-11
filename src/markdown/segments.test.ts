@@ -396,8 +396,8 @@ test('an item of such a list that is no task keeps what a list item had: its lin
 })
 
 test('reads the invented note that holds every kind of Markdown without throwing', () => {
-  const text = readFileSync(fileURLToPath(new URL('../panel/fixtures/vault/Markdown/Everything.md', import.meta.url)), 'utf8')
-  const segments = noteSegments(text, 'Markdown/Everything.md')
+  const text = readFileSync(fileURLToPath(new URL('../panel/fixtures/markdown/Everything.md', import.meta.url)), 'utf8')
+  const segments = noteSegments(text, 'Everything.md')
   assert.ok(segments.some((segment) => segment.kind === 'heading'))
   assert.ok(segments.some((segment) => segment.kind === 'callout'))
   assert.ok(segments.some((segment) => segment.kind === 'tasks'))

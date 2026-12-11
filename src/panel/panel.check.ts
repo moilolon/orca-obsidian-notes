@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url'
 /** The invented vault of `src/panel/fixtures/`: a folder on disk, reached from this file so it works wherever the plugin is. */
 const VAULT = fileURLToPath(new URL('./fixtures/vault', import.meta.url))
 
+/** A second invented vault, `src/panel/fixtures/markdown/`: one note that holds every kind of Markdown, apart so the scenarios of the first never read it. */
+const MARKDOWN = fileURLToPath(new URL('./fixtures/markdown', import.meta.url))
+
 /**
  * The day the scenarios share, so a task due "today" is the same in every run: the panel reads
  * the clock when it opens a note, and `new Date()` with no argument answers this noon.
@@ -32,5 +35,5 @@ export default defineCheck({
   numberedTasks: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Numbered work.md' } } },
   noSectionLines: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Garden shed.md', sectionLines: false } } },
   references: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Open work.md' } } },
-  everything: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Markdown/Everything.md' } } }
+  everything: { storage: { vaults: [MARKDOWN] }, persisted: { plugin: { vault: MARKDOWN, lastNote: 'Everything.md' } } }
 })

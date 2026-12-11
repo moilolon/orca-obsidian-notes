@@ -1,9 +1,19 @@
 ---
+title: Everything
 tags:
   - sample
   - markdown
 aliases:
   - Every construct
+rating: 4
+published: true
+reviewed: false
+created: 2026-02-04
+updated: 2026-02-04T09:30:00
+related: "[[Garden target]]"
+sources:
+  - "[[Garden target]]"
+  - https://example.com/source
 ---
 
 # Everything
@@ -21,7 +31,7 @@ A second paragraph, after a blank line.
 ## Emphasis
 
 Text in *asterisk emphasis*, in _underscore emphasis_, in **strong**, in __underscore strong__,
-in ***both***, in ~~strikethrough~~, in ==highlight== and in `inline code`.
+in ***both***, in ~~strikethrough~~, in ==highlight== and in `inline code`, and ``a code span with a ` backtick inside``.
 
 ## Hard line break
 
@@ -29,12 +39,17 @@ A line that ends in two spaces
 and goes on below it, and one that ends in a backslash\
 and goes on again.
 
-## Bulleted list
+## Bulleted lists (dash, star and plus markers, each its own list)
 
 - First item
 - Second item
-* An item with a star
-+ An item with a plus
+- Third item
+
+* A list with star markers
+* Second star item
+
++ A list with plus markers
++ Second plus item
 
 ## Numbered list
 
@@ -65,11 +80,17 @@ and goes on again.
 
       An indented block of code inside the item.
 
+- An item with a fenced block:
+
+  ```ts
+  const inside = 'a list item'
+  ```
+
 ## Tasks
 
 - [ ] An open task
 - [x] A done task
-- [-] A cancelled task
+- [-] A task with the cancelled mark of the Tasks plugin
 - [ ] A task due 📅 2026-02-05
     - [ ] A nested task
 
@@ -91,6 +112,12 @@ function greet(name: string): string {
   return `Hello, ${name}`
 }
 ```
+
+## Fenced code with tildes
+
+~~~python
+print("a tilde fence")
+~~~
 
 ## Fenced code without a language
 
@@ -115,11 +142,19 @@ A paragraph before it.
 
 ## Horizontal rule
 
-Above the rule.
+Above the rules.
 
 ---
 
-Below the rule.
+Between.
+
+***
+
+Between.
+
+___
+
+Below the rules.
 
 ## Headings of every level
 
@@ -135,6 +170,8 @@ Below the rule.
 
 ###### Heading level six
 
+### A heading with *emphasis*, a [link](https://example.com) and a #sample tag
+
 ## Setext headings
 
 A setext heading of level one
@@ -148,24 +185,46 @@ A setext heading of level two
 A [web link](https://example.com), a bare address https://example.com/page, an autolink
 <https://example.com/auto>, a mail link [write](mailto:someone@example.com), an address
 <someone@example.com>, a [link with a title](https://example.com "A title"), and a
-[reference-style link][ref] and [another one][].
+[reference-style link][ref], [another one][] and a shortcut one [shortcut]. A bare www.example.com
+address and an angle one <www.example.com> too.
 
 [ref]: https://example.com/reference "Reference title"
 [another one]: https://example.com/another
+[shortcut]: https://example.com/shortcut
 
 ## Links to notes
 
-A link to a note [[Garden shed]], with an alias [[Garden shed|the shed]], to a heading
-[[Garden shed#Priorities]], to a note that is not there [[No such note]], and a Markdown link to a
-note [the shed](../Projects/Garden%20shed.md).
+A link to a file that is not a note [[Pictures/readme.txt]] and [a text file](Pictures/readme.txt). A link to a note [[Garden target]], with an alias [[Garden target|the target]], to a heading
+[[Garden target#Tools]], to a note that is not there [[No such note]], and a Markdown link to a
+note [the target](Garden%20target.md).
 
 ## Images
 
-An image of a file that is not in the vault: ![An invented picture](pictures/none.png)
+An image of the vault: ![An invented swatch](Pictures/swatch.png)
 
-An image with a size: ![An invented picture|120](pictures/none.png)
+An image with a size: ![[Pictures/swatch.png|120]]
 
-An embed of an image: ![[none.png]]
+An image with a Markdown size: ![An invented swatch|60](Pictures/swatch.png)
+
+An embed of an image: ![[Pictures/swatch.png]]
+
+An image of a file that is not in the vault: ![A missing picture](Pictures/none.png)
+
+An image of a web address: ![A web picture](https://example.com/picture.png)
+
+A linked image: [![A linked swatch](Pictures/swatch.png)](https://example.com/linked)
+
+A badge: [![Example](https://img.shields.io/badge/Example-7C3AED?style=for-the-badge)](https://example.com/badge)
+
+## README HTML
+
+<p align="center">
+  <img src="Pictures/swatch.png" width="120" alt="An invented swatch">
+</p>
+
+<p align="center">A centered paragraph of HTML.</p>
+
+<img src="Pictures/swatch.png" width="60" align="right" alt="A small swatch">
 
 ## Callouts
 
@@ -202,6 +261,15 @@ An embed of an image: ![[none.png]]
 > [!abstract]- A folded callout
 > The body of a callout folded by default.
 
+> [!abstract]+ A callout folded open
+> The body of a callout that starts open.
+
+> [!note] A callout with a callout inside
+> The outer body.
+>
+> > [!tip] The inner callout
+> > The inner body.
+
 > [!note] A callout with a list and a table
 > - A list item in the callout
 > - Another one
@@ -213,7 +281,7 @@ An embed of an image: ![[none.png]]
 
 ## Footnote
 
-A sentence with a footnote.[^1] And a second one.[^second]
+A sentence with a footnote.[^1] And a second one.[^second] And an inline one.^[The text of an inline footnote.]
 
 [^1]: The text of the first footnote.
 [^second]: The text of the second footnote,
@@ -274,15 +342,25 @@ A line with a tag #sample and a nested tag #sample/nested in the text.
 
 ## Escaped characters
 
-\*not emphasis\*, \# not a heading, \[not a link\], 1\. not a list and a backslash \\.
+\*not emphasis\*
+
+\# not a heading
+
+\[not a link\]
+
+1\. not a list
+
+\- not a list either
+
+A backslash \\ and an escaped bar \| inside a sentence.
 
 ## Entities
 
-Fish &amp; chips, 5 &lt; 6 &gt; 4, a &copy; sign and a non-breaking&nbsp;space.
+Fish &amp; chips, 5 &lt; 6 &gt; 4, a &copy; sign, a numeric one &#169; and a hex one &#x1F331; and a non-breaking&nbsp;space.
 
 ## Emoji
 
-A plain emoji 🌱 and a short code :smile: and another :seedling: in a sentence.
+A plain emoji 🌱 and a short code :smile: and another :seedling: in a sentence (short codes are plain text in CommonMark; some renderers turn them into emoji).
 
 ## Mermaid
 
@@ -300,23 +378,27 @@ A sequence diagram, which the plugin leaves as code:
 
 ```mermaid
 sequenceDiagram
-  Alice->>Bob: Hello
-  Bob-->>Alice: Hi
+  Client->>Server: Hello
+  Server-->>Client: Hi
 ```
 
 ## Block reference
 
 A paragraph that can be linked to. ^sample-block
 
-A link to that block [[Everything#^sample-block]].
+A link to that block [[Everything#^sample-block]] and to a block of another note [[Garden target#^target-block]].
 
 ## Embeds
 
-![[Garden shed]]
+![[Garden target]]
 
-![[Garden shed#Priorities]]
+![[Garden target#Tools]]
 
-## Definition list
+A block embed: ![[Garden target#^target-block]]
+
+A sized embed of a note: ![[Garden target|200]]
+
+## Definition list (an extension of some renderers; not CommonMark, GFM or Obsidian)
 
 Term one
 : The definition of the first term.
