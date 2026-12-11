@@ -87,13 +87,18 @@ code.
       and calls actions; it never awaits and never calls `set`. A view (this, `segments/`,
       `ui.tsx` and `panel.tsx`) imports only the state, the actions, `rules/`, the readers, the
       protocol's types and what draws (`orca` and the panel's own drawing files); `imports.test.ts`
-      holds it. That test reads each file with a tokenizer of its own, so no spelling or spacing
-      of an import gets past it, and a file it cannot be sure of (a `/` right after a `}`, a
-      `<T>(` in a `.tsx` file) fails rather than being read wrong. It also fails if a module a
-      view may import, or one it re-exports from, hands on the host's `set`, `atom`, `request`…
-      or the plugin in any way but calling them, and it loads those modules to compare their
-      exports with them. An `import()` or `require()` of anything but a string, `eval` and the
-      global `orca` fail it too.
+      holds it. That test reads every module of `src/panel/` (but its `fixtures/`), `src/markdown/`
+      and the protocol, of any ending a loader runs, with a tokenizer of its own, so the spacing
+      and spelling of an import do not matter; a file it cannot be sure of (a `/` right after a
+      `}`, a `<T>(` in a `.tsx` file) fails rather than being read wrong. Every relative import
+      of those modules must lead to exactly one file it read, and every module must be `.ts` or
+      `.tsx`. It fails if a module a view may import, or one it re-exports from, hands on the
+      host's `set`, `atom`, `request`… or the plugin in any way but calling them, and it loads
+      those modules to compare their exports with them. An `import()` or `require()` of anything
+      but a string, `eval`, the `Function` constructor, a property named `constructor` and the
+      globals `orca`, `globalThis`, `window` and `self` (but after `typeof` or where a `const`,
+      `let`, `var`, `function` or `class` of that name hides them) fail it too. A function of
+      an action that only wraps `set` passes, as any action does: review catches that.
     - Orca draws no tree past 2,000 items in one `Tree`, every level counted: when the vault has
       more, `notes.tsx` hands the Tree (the rules are in `rules/tree.ts`) only the rows of the open folders (closed ones are one row
       that loads when it opens), a folder opens with the rows that still fit, and a note above

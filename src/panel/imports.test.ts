@@ -15,7 +15,7 @@
  */
 import * as orca from 'orca'
 import { assert, test } from 'orca/testing'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import './components-host'
@@ -25,22 +25,49 @@ import { plugin } from './plugin'
 const PANEL = fileURLToPath(new URL('.', import.meta.url))
 const SRC = resolve(PANEL, '..')
 
-/** Every source file under `dir`, tests, checks and fixtures left out, by its path from `src/` with no extension. */
-function sources(dir: string, into = new Map<string, string>()): Map<string, string> {
+/** A module by its path from `src/`, without `.ts` or `.tsx`; any other ending is kept. */
+const keyOf = (path: string): string => relative(SRC, path).replaceAll('\\', '/').replace(/\.tsx?$/, '')
+/** What a loader may run: TypeScript and JavaScript, in every ending they have. */
+const CODE = /\.[cm]?[jt]sx?$/
+/** The panel's invented vault, which holds no module: the one folder the test does not read. */
+const VAULT_FIXTURES = resolve(PANEL, 'fixtures')
+
+/** Every module under `dir`, of any ending a loader runs, tests and checks left out. */
+function sources(dir: string, into: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
+    const path = resolve(dir, entry.name)
     if (entry.isDirectory()) {
-      if (entry.name !== 'fixtures') sources(path, into)
-    } else if (/\.tsx?$/.test(entry.name) && !/\.(test|check)\.tsx?$/.test(entry.name)) {
-      into.set(relative(SRC, path).replaceAll('\\', '/').replace(/\.tsx?$/, ''), path)
-    }
+      if (path !== VAULT_FIXTURES) sources(path, into)
+    } else if (CODE.test(entry.name) && !/\.(test|check)\.[cm]?[jt]sx?$/.test(entry.name)) into.push(path)
   }
   return into
 }
+const byKey = (paths: string[]): Map<string, string> => new Map(paths.map((path) => [keyOf(path), path]))
+const PANEL_DIR = resolve(SRC, 'panel')
+/** Every module the test reads, as found on disk. */
+const FOUND = [...sources(PANEL_DIR), ...sources(resolve(SRC, 'markdown')), resolve(SRC, 'protocol.ts')]
 /** The panel's modules. */
-const FILES = sources(PANEL)
+const FILES = byKey(FOUND.filter((path) => path.startsWith(PANEL_DIR)))
 /** The readers and the protocol, which a view may import too. */
-const SHARED = sources(join(SRC, 'markdown'), new Map([['protocol', join(SRC, 'protocol.ts')]]))
+const SHARED = byKey(FOUND.filter((path) => !path.startsWith(PANEL_DIR)))
+/** Every file the test reads. A relative import of a module it checks leads to one of them, or fails. */
+const READ = new Set(FOUND)
+
+/** The endings a loader may add to an address, or put in place of a `.js` one. */
+const ENDINGS = ['.ts', '.tsx', '.mts', '.cts', '.d.ts', '.js', '.jsx', '.mjs', '.cjs', '.json']
+/** Every file a relative address may lead to from the module `file` (by its key), as a loader or TypeScript could find it. */
+function filesAt(from: string, file: string): string[] {
+  const base = resolve(SRC, dirname(file), from.replace(/[?#].*$/s, ''))
+  const stem = base.replace(/\.[cm]?jsx?$/, '')
+  const candidates = new Set([base, ...ENDINGS.flatMap((ending) => [base + ending, stem + ending, join(base, `index${ending}`)])])
+  return [...candidates].filter((path) => {
+    try {
+      return statSync(path).isFile()
+    } catch {
+      return false
+    }
+  })
+}
 
 // ---------------------------------------------------------------------------------------------
 // The tokenizer
@@ -454,10 +481,16 @@ function read(text: string, file: string, jsx: boolean): Reading {
     problems.push(`cannot be read: ${error.message}`)
   }
   const line = (k: number): number => lineAt(text, tokens[k]?.at ?? text.length)
-  const target = (from: string): string =>
-    from.startsWith('.')
-      ? relative(SRC, resolve(SRC, dirname(file), from.replace(/[?#].*$/s, ''))).replaceAll('\\', '/').replace(/\.[cm]?[jt]sx?$/, '').toLowerCase()
-      : from
+  /** The module a relative address leads to, by its key; a problem when that is not exactly one file the test reads. */
+  const target = (from: string, k: number): string => {
+    if (!from.startsWith('.')) return from
+    const found = filesAt(from, file)
+    const where = `imports ${from} (line ${line(k)})`
+    if (!found.length) problems.push(`${where}, which leads to no file`)
+    else if (found.length > 1) problems.push(`${where}, which could lead to ${found.length} files`)
+    else if (!READ.has(found[0])) problems.push(`${where}, which leads to ${keyOf(found[0])}, a file the test does not read`)
+    return found.length === 1 ? keyOf(found[0]) : relative(SRC, resolve(SRC, dirname(file), from)).replaceAll('\\', '/')
+  }
   const punct = (k: number, value: string): boolean => tokens[k]?.kind === 'punct' && tokens[k].value === value
   const word = (k: number, value?: string): boolean => tokens[k]?.kind === 'name' && !tokens[k].property && (value === undefined || tokens[k].value === value)
   const text_ = (k: number): boolean => tokens[k]?.kind === 'string'
@@ -501,7 +534,7 @@ function read(text: string, file: string, jsx: boolean): Reading {
     }
     if (word(j, 'defer') && punct(j + 1, '*')) j++
     const record = (from: string, how: How, names: Binding[], whole: string | null, end: number): void => {
-      imports.push({ from, target: target(from), how, type, names, whole, line: line(k), span: [k, end] })
+      imports.push({ from, target: target(from, k), how, type, names, whole, line: line(k), span: [k, end] })
     }
     if (text_(j)) return record(tokens[j].value, 'bare', [], null, j)
     if (tokens[j]?.kind === 'name' && punct(j + 1, '=')) {
@@ -555,13 +588,13 @@ function read(text: string, file: string, jsx: boolean): Reading {
       if (!(word(j, 'from') && text_(j + 1))) return
     } else return
     const from = tokens[j + 1].value
-    reexports.push({ from, target: target(from), type, star, names: names.map((n) => ({ ...n, type: n.type || type })), line: line(k) })
+    reexports.push({ from, target: target(from, k), type, star, names: names.map((n) => ({ ...n, type: n.type || type })), line: line(k) })
   }
 
   for (let k = 0; k < tokens.length; k++) {
     const token = tokens[k]
     if (token.kind === 'reference') {
-      imports.push({ from: token.value, target: target(token.value), how: 'reference', type: true, names: [], whole: null, line: line(k), span: [k, k] })
+      imports.push({ from: token.value, target: target(token.value, k), how: 'reference', type: true, names: [], whole: null, line: line(k), span: [k, k] })
       continue
     }
     if (token.kind !== 'name' || token.property) continue
@@ -571,7 +604,7 @@ function read(text: string, file: string, jsx: boolean): Reading {
       if ((token.value === 'import' || token.value === 'require') && punct(k + 1, '(')) {
         if (text_(k + 2) && (punct(k + 3, ')') || punct(k + 3, ','))) {
           const from = tokens[k + 2].value
-          imports.push({ from, target: target(from), how: token.value === 'import' ? 'dynamic' : 'require', type: false, names: [], whole: '*', line: line(k), span: [k, k + 3] })
+          imports.push({ from, target: target(from, k), how: token.value === 'import' ? 'dynamic' : 'require', type: false, names: [], whole: '*', line: line(k), span: [k, k + 3] })
         } else problems.push(`${token.value}() of something that is not a string (line ${line(k)})`)
       } else if (token.value === 'import' && !punct(k + 1, '.')) {
         importAt(k)
@@ -579,7 +612,7 @@ function read(text: string, file: string, jsx: boolean): Reading {
         exportAt(k)
       } else if (token.value === 'module' && word(k - 1, 'declare') && text_(k + 1)) {
         const from = tokens[k + 1].value
-        imports.push({ from, target: target(from), how: 'declare', type: true, names: [], whole: null, line: line(k), span: [k, k + 1] })
+        imports.push({ from, target: target(from, k), how: 'declare', type: true, names: [], whole: null, line: line(k), span: [k, k + 1] })
       }
     } catch (error) {
       if (!(error instanceof Broken)) throw error
@@ -612,16 +645,71 @@ function calls(tokens: Token[], k: number): boolean {
 
 /** The global objects, among them the `orca` a page is given, which reach the runtime with no import. */
 const GLOBALS = new Set(['orca', 'globalThis', 'window', 'self'])
+/** What may stand before a `function` or `class` that declares a name, back to the start of its statement. */
+const DECLARATION_WORDS = new Set(['async', 'export', 'default'])
 
-/** What goes around the imports: `eval` and the `Function` constructor, which run code no reader sees, and the global objects. */
+/**
+ * Where a local of one of `names` hides the global of that name: from the bracket that holds a
+ * `const`, `let`, `var`, `function` or `class` statement declaring it to the bracket's end, or
+ * the whole file for one at the top or an import. Narrower than the language's scope when in
+ * doubt (a `var` is taken to end with its block, a parameter or a destructured name declares
+ * nothing here, nor does a `declare`), so a global is never taken for a local.
+ */
+function hidden(reading: Reading, names: Set<string>): Map<string, [number, number][]> {
+  const { tokens } = reading
+  const ranges = new Map<string, [number, number][]>()
+  const add = (name: string, range: [number, number]): void => {
+    ranges.set(name, [...(ranges.get(name) ?? []), range])
+  }
+  for (const { names: bindings, whole } of reading.imports) {
+    for (const local of [...bindings.map((b) => b.local), whole ?? '']) if (names.has(local)) add(local, [-1, tokens.length])
+  }
+  // The innermost bracket around each token, and where each bracket closes.
+  const around: number[] = []
+  const closes = new Map<number, number>()
+  const open: number[] = []
+  tokens.forEach((token, k) => {
+    around[k] = open.at(-1) ?? -1
+    if (token.kind !== 'punct') return
+    if (token.value === '(' || token.value === '[' || token.value === '{') open.push(k)
+    else if (token.value === ')' || token.value === ']' || token.value === '}') closes.set(open.pop() ?? -1, k)
+  })
+  const word = (k: number, value?: string): boolean => tokens[k]?.kind === 'name' && !tokens[k].property && (value === undefined || tokens[k].value === value)
+  tokens.forEach((token, k) => {
+    if (!word(k) || !names.has(token.value)) return
+    let declares = (word(k - 1, 'const') || word(k - 1, 'let') || word(k - 1, 'var')) && !word(k - 2, 'declare')
+    if (word(k - 1, 'function') || word(k - 1, 'class')) {
+      let j = k - 2
+      while (word(j) && DECLARATION_WORDS.has(tokens[j].value)) j--
+      declares = j < 0 || (tokens[j].kind === 'punct' && (tokens[j].value === ';' || tokens[j].value === '{' || tokens[j].value === '}'))
+    }
+    if (!declares) return
+    const start = around[k]
+    add(token.value, start < 0 ? [-1, tokens.length] : [start, closes.get(start) ?? tokens.length])
+  })
+  return ranges
+}
+
+/**
+ * What goes around the imports: `eval` and the `Function` constructor, which run code no reader
+ * sees, a property named `constructor` (`read.constructor` is the `Function` constructor), and the
+ * global objects, but where a local of that name hides them, or after `typeof`.
+ */
 function bypasses(reading: Reading): string[] {
   const { tokens } = reading
   const found: string[] = []
+  const locals = hidden(reading, GLOBALS)
   tokens.forEach((token, k) => {
+    if ((token.kind === 'string' && token.value === 'constructor') || (token.kind === 'name' && token.property && token.value === 'constructor')) {
+      found.push(`reaches a constructor (line ${reading.line(k)})`)
+      return
+    }
     if (token.kind !== 'name' || token.property) return
     if (tokens[k + 1]?.kind === 'punct' && tokens[k + 1].value === ':' && tokens[k - 1]?.kind === 'punct' && (tokens[k - 1].value === '{' || tokens[k - 1].value === ',')) return
     const called = calls(tokens, k + 1) || (tokens[k - 1]?.kind === 'name' && tokens[k - 1].value === 'new')
-    if (token.value === 'eval' || (token.value === 'Function' && called) || GLOBALS.has(token.value)) found.push(`uses ${token.value} (line ${reading.line(k)})`)
+    const afterTypeof = tokens[k - 1]?.kind === 'name' && tokens[k - 1].value === 'typeof'
+    const global = GLOBALS.has(token.value) && !afterTypeof && !(locals.get(token.value) ?? []).some(([from, to]) => k > from && k < to)
+    if (token.value === 'eval' || (token.value === 'Function' && called) || global) found.push(`uses ${token.value} (line ${reading.line(k)})`)
   })
   return found
 }
@@ -686,7 +774,7 @@ export function viewViolations(text: string, file: string, jsx = true): string[]
   }
   const { tokens } = reading
   tokens.forEach((token, k) => {
-    if (token.kind === 'name' && (token.value === 'set' || token.value === 'update') && calls(tokens, k + 1)) problems.push(`calls ${token.value} (line ${reading.line(k)})`)
+    if (token.kind === 'name' && !token.property && (token.value === 'set' || token.value === 'update') && calls(tokens, k + 1)) problems.push(`calls ${token.value} (line ${reading.line(k)})`)
   })
   return problems
 }
@@ -775,6 +863,11 @@ test('finds the modules it checks', () => {
   assert.ok(all.includes('panel/state') && all.includes('panel/actions/note') && all.includes('panel/rules/tree'), all.join(' '))
   assert.ok(all.filter(isView).length >= 15, all.filter(isView).join(' '))
   assert.ok(SHARED.has('protocol') && SHARED.has('markdown/segments'), [...SHARED.keys()].join(' '))
+})
+
+test('the panel and the readers hold only .ts and .tsx modules, no two of one name', () => {
+  assert.deepEqual(FOUND.filter((path) => !/\.tsx?$/.test(path)).map(keyOf), [])
+  assert.equal(FILES.size + SHARED.size, FOUND.length, 'two modules of one name')
 })
 
 test('reads every module it checks', () => {
@@ -885,9 +978,24 @@ test('the checks read a string, a name and an import however they are written', 
   fails(state(`import { tickTask } from '../worker/tick'`), 'the worker in the state')
   fails(state(`import { x } from '/C:/panel/host.ts'`), 'an absolute address')
   fails(view(`import { read } from '../HOST.ts?again'`), 'the host with another case, an extension and a query')
+  fails(view(`import { assign } from '../actions/fixtures/give'`), 'a file in a folder named fixtures that is not there')
+  fails(view(`import { assign } from '../actions/give.mts'`), 'a .mts file that is not there')
+  fails(view(`import { x } from '../panel.check'`), 'a check file, which the test does not read')
+  fails(view(`import { x } from '../imports.test'`), 'a test file, which the test does not read')
+  fails(view(`import { x } from '../fixtures/vault'`), 'the invented vault, a folder')
+  fails(state(`import data from './fixtures/vault/Projects'`), 'the invented vault, from the state')
+  fails(passOn(`export { set as assign } from './nowhere'`), 'a re-export of nothing')
   fails(state(`const f = new Function('return import("orca")')`), 'the Function constructor')
   fails(state(`eval('import("orca")')`), 'eval')
   fails(view(`orca.plugin.request('vaults.list')`), "the frame's global orca")
+  fails(view(`function f() { const self = 1 }\nself.orca.plugin.request('vaults.list')`), 'the global self beside a local in another block')
+  fails(view(`declare const window: { orca: never }\nwindow.orca`), 'a declared window')
+  fails(view(`const f = function self() {}\nself.orca`), 'self after a function expression of that name')
+  fails(view(`for (const self of []) {}\nself.orca`), 'self after a loop that declares it')
+  fails(view(`const w = (self: unknown) => self`), 'self as a parameter, which the test does not take for a local')
+  fails(view(`import { read } from 'orca'\nread.constructor('return import("orca")')()`), 'the Function constructor as a property')
+  fails(view(`[].constructor.constructor('x')()`), 'the Function constructor through an array')
+  fails(view(`const c = read['constructor']`), 'a constructor by a string')
   fails(state(`const o = globalThis['or' + 'ca']`), 'globalThis')
   fails(view(`set?.(a, 1)`), 'an optional call of set')
   fails(view(`update<number>(a, (x) => x)`), 'a call of update with a type argument')
@@ -953,6 +1061,9 @@ test('the checks pass what is allowed', () => {
   assert.deepEqual(view(`const x = { import: 1, set: 2 }\nconst y = x.import / 2\nconst z = a.require`), [])
   assert.deepEqual(view(`const A = <Text title="it's">{n > 1 ? 'a' : "b"} don't</Text>\nconst f = <T,>(x: T) => x\nconst B = <><Box /></>`), [])
   assert.deepEqual(state(`import { read } from './host'\nimport type { TreeItem } from '../protocol'\nimport { noteSegments } from '../markdown/segments'`), [])
+  assert.deepEqual(view(`const m = new Map<string, number>()\nm.set('a', 1)\nnew URLSearchParams().set('a', 'b')\nconst x = { update: () => 1 }\nx.update?.()`), [])
+  assert.deepEqual(view(`function f(): number {\n  const window = 2\n  const self = window + 1\n  return self\n}\nconst kind = typeof window\nclass A { constructor() {} }`), [])
+  assert.deepEqual(view(`import { Box as self } from 'orca'\nconst b = self`), [])
   const ok = `import { set, atom } from '../host'\nimport { plugin } from '../plugin'\nconst a = atom<number>(0)\nexport function go(): void {\n  set<number>(a, 1)\n  void plugin.request('vaults.list')\n  plugin.on('notes.changed', () => {})\n}\nexport type Setter = typeof set`
   assert.deepEqual(action(ok), [])
   assert.deepEqual(passOn(ok), [])
