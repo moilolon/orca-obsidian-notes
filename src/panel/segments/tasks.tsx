@@ -4,7 +4,7 @@
  * @module
  */
 import { Badge, Box, Button, Markdown, Row, Stack, Text } from 'orca'
-import { repeatNotRead, taskTickable } from '../../markdown/segments'
+import { repeatNotRead, taskTickable, tickable } from '../../markdown/segments'
 import { dueState } from '../../markdown/task-fields'
 import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
 import { tickTask } from '../actions/note'
@@ -34,8 +34,8 @@ function chips(task: Task, today: string): { label: string; tone: Tone }[] {
   const unread = repeatNotRead(task)
   if (task.recurrence) out.push({ label: text(unread ? 'repeatsNotRead' : 'repeats', { rule: task.recurrence }), tone: 'neutral' })
   else if (unread) out.push({ label: text('repeatsUnread'), tone: 'neutral' })
-  // A numbered task that recurs, in a list that cannot be renumbered: why its box cannot be pressed.
-  if (task.renumber === false && task.recurrence !== undefined && task.status === 'todo' && !repeatNotRead(task)) out.push({ label: text('renumberHeld'), tone: 'neutral' })
+  // A numbered task that recurs, in a list that cannot be renumbered: why its box cannot be pressed, when the list is the only reason (its fields and rule would let it).
+  if (task.renumber === false && task.recurrence !== undefined && task.status === 'todo' && task.raw !== undefined && tickable(task.raw)) out.push({ label: text('renumberHeld'), tone: 'neutral' })
   if (task.start) out.push({ label: text('startsOn', { day: task.start }), tone: 'neutral' })
   if (task.scheduled) out.push({ label: text('scheduledOn', { day: task.scheduled }), tone: 'neutral' })
   if (task.due) {
