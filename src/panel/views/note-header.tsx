@@ -190,6 +190,8 @@ function SendPanel() {
         {targets.oldHost ? <Text muted size="xs">{text('sendOldHost')}</Text> : null}
         {!targets.shellPath && !targets.oldHost && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
         {targets.running.length ? (
+          // A hairline on the card's own surface, so the rows read as pressable, and secondary to Start.
+          <Box border radius="md" background="card">
           <List label={text('sendRunningHead')}>
             {/* The row is the button: the agent's title, then its kind and workspace, and that it works when it does. */}
             {targets.running.map((agent) => (
@@ -202,6 +204,7 @@ function SendPanel() {
               />
             ))}
           </List>
+          </Box>
         ) : null}
       </Stack>
       <Separator />
@@ -242,8 +245,10 @@ function SendPanel() {
         )}
         </Stack>
         <Row gap="xs">
+          {/* The menu's one primary action: filled and in the accent, so it stands out on the card. */}
           <Button
-            variant="outline"
+            variant="solid"
+            tone="accent"
             size="xs"
             icon="agent"
             disabled={busy || workspace === null || kind === null}
