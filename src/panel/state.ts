@@ -26,6 +26,8 @@ export type OpenNote = {
   properties: Property[]
   /** The front matter's lines exactly as the file has them, or null when the note has none: what completing a task note sends back, so the worker refuses when the file no longer starts with it. */
   frontMatter: string | null
+  /** The whole note has no line end but a line feed (`onlyLineFeeds`): a note with another is not completed here. */
+  onlyLf: boolean
 }
 
 export const vaults = atom<string[]>([])

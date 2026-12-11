@@ -23,7 +23,7 @@ code.
   `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks,
   wrapped lines joined because Orca's `Markdown` breaks wherever the file does, README HTML
   blocks read like the rest of the note with their `align` kept), `front-matter.ts` (properties
-  and tags), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
+  and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
   below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
   (fences, inline code, comments), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
   the folders, and each section's own color, a hue no other section of the note has),

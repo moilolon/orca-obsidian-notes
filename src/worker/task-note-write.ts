@@ -9,7 +9,7 @@
  * @module
  */
 import { frontMatterBlock } from '../markdown/front-matter'
-import { editTaskNote } from '../markdown/task-note-edit'
+import { editTaskNote, onlyLineFeeds } from '../markdown/task-note-edit'
 import { guardedWrite } from './tick'
 import { invalid } from './vault-list'
 
@@ -38,7 +38,7 @@ export function completeTaskNote(file: string, frontMatter: string | null, done:
     const block = frontMatterBlock(text)
     if ((frontMatter ?? null) !== block) throw invalid('tasknote_front_changed')
     const { moment, day } = localMoment(now, zone)
-    const edited = editTaskNote(block!, done, moment, day)
+    const edited = editTaskNote(block!, done, moment, day, onlyLineFeeds(text))
     if ('refusal' in edited) throw invalid(edited.refusal)
     // Only from the first changed line on: the bytes before it are never touched.
     let same = 0

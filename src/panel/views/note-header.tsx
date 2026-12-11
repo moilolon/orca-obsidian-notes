@@ -149,7 +149,7 @@ function TaskChips(task: TaskNote, day: string, links: readonly ResolvedLink[]) 
  * status to open, since the note no longer says what it was before.
  */
 function TaskControl(open: OpenNote) {
-  const press = taskNotePressable(open.frontMatter)
+  const press = taskNotePressable(open.frontMatter, open.onlyLf)
   if (!press) return null
   const label = text(press === 'complete' ? 'completeTaskNote' : 'reopenTaskNote')
   return (

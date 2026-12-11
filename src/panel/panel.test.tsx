@@ -1661,6 +1661,8 @@ test('a task note in a status of the eight can be completed, and one that recurs
     'Docs/Twice.md': task('status: open', 'status: done'),
     'Docs/Comment.md': task('status: open # soon'),
     'Docs/Crlf.md': task('status: open').replace(/\n/g, '\r\n'),
+    'Docs/BodyCrlf.md': task('status: open') + 'body\r\nmore\r\n',
+    'Docs/Spaced.md': task('status: open', 'completedDate : 2026-12-01'),
     'Docs/Bom.md': `﻿${task('status: open')}`,
     'Docs/Stamped.md': task('status: open', 'completedDate: 2026-12-01'),
     'Docs/Nothing.md': task('priority: high')
@@ -1673,7 +1675,7 @@ test('a task note in a status of the eight can be completed, and one that recurs
     return result
   }
   assert.deepEqual(await shown('Docs/Doing.md'), { complete: true, reopen: false })
-  for (const name of ['Recurs', 'Cancelled', 'Plain', 'Quoted', 'Twice', 'Comment', 'Crlf', 'Bom', 'Stamped', 'Nothing']) {
+  for (const name of ['Recurs', 'Cancelled', 'Plain', 'Quoted', 'Twice', 'Comment', 'Crlf', 'BodyCrlf', 'Spaced', 'Bom', 'Stamped', 'Nothing']) {
     assert.deepEqual(await shown(`Docs/${name}.md`), { complete: false, reopen: false }, name)
   }
 })

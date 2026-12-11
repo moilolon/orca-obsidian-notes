@@ -14,6 +14,11 @@
 import { frontMatterProperties } from './front-matter'
 import { taskNote } from './task-note'
 
+/** Whether a note's whole text has no line end but a line feed: no `\r` in the front matter or in the body. */
+export function onlyLineFeeds(text: string): boolean {
+  return !text.includes('\r')
+}
+
 /** The statuses a task can be completed from (the owner's choice); `cancelled` and `done` are not among them. */
 export const COMPLETABLE_STATUSES: readonly string[] = ['open', 'in-progress', 'on-hold', 'planned', 'deferred', 'blocked', 'someday', 'ready']
 
@@ -32,6 +37,16 @@ type Key = (typeof KEYS)[number]
 
 /** `key: value` with a plain value after one or more spaces: no quote, list, block, anchor, tag or comment sign leads it. */
 const KEY_LINE = /^[A-Za-z]+: +(\S(?:.*\S)?)[ \t]*$/
+/**
+ * A top-level line that is a plain key: a name with no quote, no space before the colon and no
+ * leading sign, then `:` and a space or the end of the line. The rule is strict on purpose: the writer
+ * finds `status`, `dateModified`, `completedDate` and `recurrence` only in this form, so a block with
+ * a top-level line in any other form (`key :`, `"key":`, `? key`, a flow collection, a continued
+ * quoted text) might hold one of them unseen, and is refused.
+ */
+const PLAIN_KEY = /^[A-Za-z0-9_\u0080-\uffff][^\s:]*(?: [^\s:]+)*:(?: |$)/
+/** A top-level line that could be the `recurrence` key in any YAML form: plain, spaced, quoted or complex. */
+const RECURRENCE_LINE = /^(?:\?[ \t]*)?["']?recurrence["']?[ \t]*(?::|$)/i
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -56,19 +71,24 @@ function plain(lines: readonly string[], at: number): boolean {
 type Analysis = { refusal: TaskNoteRefusal } | { parts: Parts; at: Partial<Record<Key, number>>; status: string | undefined }
 
 /** Reads the block into the lines of the three keys, or says why it cannot be read. The checks run in the order of the plan's contract. */
-function analyse(block: string | null | undefined): Analysis {
+function analyse(block: string | null | undefined, onlyLf: boolean): Analysis {
   if (typeof block !== 'string') return { refusal: 'tasknote_front_matter' }
-  if (block.startsWith('﻿') || block.includes('\r')) return { refusal: 'tasknote_line_ends' }
+  // A line end that is not a line feed anywhere in the note, the body too, is refused: `onlyLf` is the answer of `onlyLineFeeds` for the whole text.
+  if (!onlyLf || block.startsWith('﻿') || block.includes('\r')) return { refusal: 'tasknote_line_ends' }
   const trail = block.endsWith('\n')
   const lines = (trail ? block.slice(0, -1) : block).split('\n')
   if (lines.length < 2 || lines[0] !== '---' || !/^---[ \t]*$/.test(lines[lines.length - 1])) return { refusal: 'tasknote_front_matter' }
   if (!taskNote(frontMatterProperties(block))) return { refusal: 'tasknote_not_task' }
   // The keys are read at the start of a line only: a key nested under another is neither counted nor written.
   const content = lines.slice(1, -1)
-  if (content.some((line) => /^recurrence[ \t]*:/i.test(line))) return { refusal: 'tasknote_recurs' }
+  if (content.some((line) => RECURRENCE_LINE.test(line))) return { refusal: 'tasknote_recurs' }
+  // Every top-level line is a plain key, a list item, a comment, or blank; an indented line belongs to the line above.
+  if (content.some((line) => line.trim() !== '' && !/^[ \t#]/.test(line) && !/^- /.test(line) && line !== '-' && !PLAIN_KEY.test(line))) return { refusal: 'tasknote_key_shape' }
   const at: Partial<Record<Key, number>> = {}
   for (const key of KEYS) {
-    const found = lines.flatMap((line, index) => (index > 0 && index < lines.length - 1 && line.startsWith(`${key}:`) ? [index] : []))
+    // The name in another case counts too: two keys that read as one to a person are refused.
+    const found = lines.flatMap((line, index) => (index > 0 && index < lines.length - 1 && line.slice(0, key.length + 1).toLowerCase() === `${key.toLowerCase()}:` ? [index] : []))
+    if (found.some((index) => !lines[index].startsWith(`${key}:`))) return { refusal: 'tasknote_key_shape' }
     if (found.length > 1 || (found.length === 1 && !plain(lines, found[0]))) return { refusal: 'tasknote_key_shape' }
     if (found.length === 1) at[key] = found[0]
   }
@@ -77,8 +97,8 @@ function analyse(block: string | null | undefined): Analysis {
 }
 
 /** Why a note cannot be completed (`done` true) or undone (`done` false) from this front matter, or null when it can. */
-export function taskNoteRefusal(block: string | null | undefined, done: boolean): TaskNoteRefusal | null {
-  const found = analyse(block)
+export function taskNoteRefusal(block: string | null | undefined, done: boolean, onlyLf: boolean = true): TaskNoteRefusal | null {
+  const found = analyse(block, onlyLf)
   if ('refusal' in found) return found.refusal
   if (done ? found.status === undefined || !COMPLETABLE_STATUSES.includes(found.status) : found.status !== 'done') return 'tasknote_status'
   if (done && found.at.completedDate !== undefined) return 'tasknote_completed_there'
@@ -86,21 +106,22 @@ export function taskNoteRefusal(block: string | null | undefined, done: boolean)
 }
 
 /** What the header offers for this front matter: to complete the task, to undo that, or nothing. */
-export function taskNotePressable(block: string | null | undefined): 'complete' | 'undo' | null {
-  if (taskNoteRefusal(block, true) === null) return 'complete'
-  return taskNoteRefusal(block, false) === null ? 'undo' : null
+export function taskNotePressable(block: string | null | undefined, onlyLf: boolean = true): 'complete' | 'undo' | null {
+  if (taskNoteRefusal(block, true, onlyLf) === null) return 'complete'
+  return taskNoteRefusal(block, false, onlyLf) === null ? 'undo' : null
 }
 
 /**
  * The front matter after a completion (`done` true) or an undo (`done` false), every line but the
  * changed ones as it was. `moment` is `YYYY-MM-DDTHH:mm:ss.SSS±HH:MM` and `day` `YYYY-MM-DD`,
- * both worked out by the caller from the clock and the zone; they are written as given.
+ * both worked out by the caller from the clock and the zone; they are written as given. `onlyLf` is
+ * `onlyLineFeeds` of the whole note.
  */
-export function editTaskNote(block: string, done: boolean, moment: string, day: string): { block: string } | { refusal: TaskNoteRefusal } {
+export function editTaskNote(block: string, done: boolean, moment: string, day: string, onlyLf: boolean = true): { block: string } | { refusal: TaskNoteRefusal } {
   if (!MOMENT.test(moment) || !DAY.test(day)) throw new RangeError('the moment and the day are written as given and must have the form the note keeps')
-  const refusal = taskNoteRefusal(block, done)
+  const refusal = taskNoteRefusal(block, done, onlyLf)
   if (refusal) return { refusal }
-  const found = analyse(block) as Extract<Analysis, { parts: Parts }>
+  const found = analyse(block, onlyLf) as Extract<Analysis, { parts: Parts }>
   const { lines, trail } = found.parts
   const { status, dateModified, completedDate } = found.at
   lines[status as number] = `status: ${done ? 'done' : 'open'}`

@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { frontMatterBlock } from './front-matter'
-import { COMPLETABLE_STATUSES, editTaskNote, taskNotePressable, taskNoteRefusal } from './task-note-edit'
+import { COMPLETABLE_STATUSES, editTaskNote, onlyLineFeeds, taskNotePressable, taskNoteRefusal } from './task-note-edit'
 
 const MOMENT = '2026-12-10T22:50:49.756+01:00'
 const DAY = '2026-12-10'
@@ -77,6 +77,37 @@ test('refuses each shape the contract lists, with its own code', () => {
   assert.equal(refusal(block('status: open'), false), 'tasknote_status', 'undoing an open one')
   assert.equal(refusal(block('status: open', 'completedDate: 2026-12-01')), 'tasknote_completed_there')
   assert.equal(refusal(block('status: open')), null)
+})
+
+test('a top-level line that is not a plain key, a list item, a comment or indented refuses the note', () => {
+  const key = (...lines: string[]): string | null => taskNoteRefusal(block('status: open', ...lines), true)
+  assert.equal(key('completedDate : 2026-12-01'), 'tasknote_key_shape')
+  assert.equal(key('"completedDate": 2026-12-01'), 'tasknote_key_shape')
+  assert.equal(key("'completedDate': 2026-12-01"), 'tasknote_key_shape')
+  assert.equal(key('? completedDate', ': 2026-12-01'), 'tasknote_key_shape')
+  assert.equal(key('dateModified : 2026-12-01T09:00:00.000+01:00'), 'tasknote_key_shape')
+  assert.equal(key('"status": cancelled'), 'tasknote_key_shape')
+  assert.equal(key('{a: b}'), 'tasknote_key_shape')
+  assert.equal(key('[a]'), 'tasknote_key_shape')
+  assert.equal(key('& anchor'), 'tasknote_key_shape')
+  assert.equal(key('...'), 'tasknote_key_shape')
+  assert.equal(key('completeddate: 2026-12-01'), 'tasknote_key_shape', 'a name in another case')
+  assert.equal(key('COMPLETEDDATE: 2026-12-01'), 'tasknote_key_shape')
+  assert.equal(key('"recurrence": FREQ=DAILY'), 'tasknote_recurs')
+  assert.equal(key("'recurrence' : FREQ=DAILY"), 'tasknote_recurs')
+  assert.equal(key('recurrence : FREQ=DAILY'), 'tasknote_recurs')
+  assert.equal(key('? recurrence', ': FREQ=DAILY'), 'tasknote_recurs')
+  // What stays allowed: plain keys (with a space inside), list items, comments, blank and indented lines.
+  assert.equal(key('my key: value', '# a comment', '', 'list:', '- a', '  - b', 'kebab-key: 1'), null)
+})
+
+test('a line end that is not a line feed anywhere in the note refuses it, as the panel is told', () => {
+  const front = block('status: open')
+  assert.equal(taskNotePressable(front), 'complete')
+  assert.equal(taskNotePressable(front, onlyLineFeeds('x\r\n')), null)
+  assert.equal(taskNoteRefusal(front, true, onlyLineFeeds(`${front}body\r\nmore\r\n`)), 'tasknote_line_ends')
+  assert.equal(taskNoteRefusal(front, true, onlyLineFeeds(`${front}body\nmore\n`)), null)
+  assert.deepEqual(editTaskNote(front, true, MOMENT, DAY, false), { refusal: 'tasknote_line_ends' })
 })
 
 test('a key nested under another is neither counted nor written', () => {

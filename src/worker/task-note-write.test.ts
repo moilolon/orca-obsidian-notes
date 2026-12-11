@@ -124,12 +124,48 @@ test('a note in UTC gets +00:00, and the day is the local one near midnight', as
 test('writes only the changed lines: the rest of the file, with its line ends, comes back identical', async () => {
   await inFolder(async (folder) => {
     const file = join(folder, 'Mixed.md')
-    // The body has CRLF and a lone CR, which the front matter does not.
-    const body = '\r\n# Body\r\n- [ ] a task\rwith a lone CR   \r\nno final line end'
+    // The body has trailing spaces, a fence of its own and no final line end.
+    const body = '\n# Body\n- [ ] a task   \n---\nno final line end'
     const front = '---\ntags: [task]\nstatus: ready\nplace: café\n---\n'
     writeFileSync(file, front + body)
     await complete(file, true, '2026-12-10T21:50:49.756Z')
     assert.equal(readFileSync(file, 'utf8'), '---\ntags: [task]\nstatus: done\nplace: café\ncompletedDate: 2026-12-10\n---\n' + body)
+  })
+})
+
+test('refuses a note with a line end that is not a line feed anywhere, the body too, writing nothing', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Body.md')
+    const front = '---\ntags: [task]\nstatus: open\n---\n'
+    for (const body of ['# Body\r\nmore\r\n', 'a lone CR\rhere\n']) {
+      writeFileSync(file, front + body)
+      assert.equal(await refused(completeTaskNote(file, front, true, at('2026-12-10T21:50:49.756Z'), ZONE)), 'tasknote_line_ends', JSON.stringify(body))
+      assert.equal(readFileSync(file, 'utf8'), front + body)
+    }
+  })
+})
+
+test('refuses a key written in another YAML form, writing nothing, with the code of what it could be', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Form.md')
+    const forms: [string, string[], string][] = [
+      ['completedDate with a space before the colon', ['completedDate : 2026-12-01'], 'tasknote_key_shape'],
+      ['a quoted completedDate', ['"completedDate": 2026-12-01'], 'tasknote_key_shape'],
+      ['a complex completedDate', ['? completedDate', ': 2026-12-01'], 'tasknote_key_shape'],
+      ['dateModified with a space before the colon', ['dateModified : 2026-12-01T09:00:00.000+01:00'], 'tasknote_key_shape'],
+      ['a quoted status above the plain one', ["'status': cancelled"], 'tasknote_key_shape'],
+      ['a quoted recurrence', ['"recurrence": FREQ=DAILY'], 'tasknote_recurs'],
+      ['a spaced recurrence', ['recurrence : FREQ=DAILY'], 'tasknote_recurs'],
+      ['a complex recurrence', ['? recurrence', ': FREQ=DAILY'], 'tasknote_recurs'],
+      ['a name in another case', ['completeddate: 2026-12-01'], 'tasknote_key_shape'],
+      ['a flow mapping at the top level', ['{a: b}'], 'tasknote_key_shape']
+    ]
+    for (const [name, lines, code] of forms) {
+      const text = `---\ntags: [task]\nstatus: open\n${lines.join('\n')}\n---\n`
+      writeFileSync(file, text)
+      assert.equal(await refused(completeTaskNote(file, text, true, at('2026-12-10T21:50:49.756Z'), ZONE)), code, name)
+      assert.equal(readFileSync(file, 'utf8'), text, name)
+    }
   })
 })
 

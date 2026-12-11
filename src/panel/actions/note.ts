@@ -6,6 +6,7 @@
 import { plugin, read, set } from 'orca'
 import { frontMatterBlock, frontMatterProperties } from '../../markdown/front-matter'
 import { fileLinks, noteLinks } from '../../markdown/links'
+import { onlyLineFeeds } from '../../markdown/task-note-edit'
 import { taskNote } from '../../markdown/task-note'
 import { folderCrumbs } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
@@ -84,7 +85,8 @@ export async function openNote(path: string, show: boolean = true, record: boole
     files,
     placed,
     properties,
-    frontMatter: frontMatterBlock(answer.text)
+    frontMatter: frontMatterBlock(answer.text),
+    onlyLf: onlyLineFeeds(answer.text)
   })
   set(lastNote, answer.path)
   // The tree is open down to the note read, so it is in sight there.
