@@ -1017,13 +1017,17 @@ after.
 
 **What every phase of the move holds.**
 
-- The move adds nothing and takes nothing away: when it ends the panel does what it did on
-  components, view by view. What an HTML page could do besides (the search box taking the
-  focus, pictures in an installed copy, colors of its own) is left for phases written after
-  it. Two exceptions, each the owner's to accept before its phase is built: what the page's
-  Markdown reads less than Orca's (H4), and the tree drawn with no limit of entries (H5).
-  If S8 finds a third (the shortcut with the focus in the page, a question before a web
-  link opens), it is written here before H2.
+- The move takes nothing away: when it ends the panel does what it did on components,
+  view by view. The one thing given up is what the page's Markdown reads less than Orca's
+  (H4), a list the owner agrees before that phase is built. If S8 finds another (the
+  shortcut with the focus in the page, a question before a web link opens), it is written
+  here before H2.
+- The move adds what a page gives (the owner's choice on 2026-12-11), each in the phase of
+  its view and with its test: the tree with no limit of entries (H5); the search box taking
+  the focus when the command shows the search (H6); the lines and colors of the sections
+  drawn by the page's styles, with no picture asked of the worker (H7a); and pictures,
+  badges and diagrams in an installed copy, which on components shows them as text (H7c).
+  None of these has a components form: H9 proves the way back to what components did.
 - The move can be undone, as the owner asked on 2026-12-10: only the views change with the
   kind of panel. The worker, the protocol, the readers, the state and the actions do not know
   which kind draws them, and no rule of the plugin lives in a view: H1 moves out of the
@@ -1260,7 +1264,7 @@ with their tests and scenarios.
 **Contract.** The page scrolls by itself: it has no box keyed by `toTop`, and scrolls to its
 top when that atom changes, which stays. The tree draws the rows of the open folders at
 every size, with no limit of entries: the note about the limit and the folders that cannot
-open are not drawn (the second exception above). The modules that work the limit out stay
+open are not drawn (one of the things the move adds). The modules that work the limit out stay
 for the components views.
 
 **Accepted when.** The tests the brief lists as carried over pass on the page; those about
@@ -1273,21 +1277,26 @@ names, and so does each key typed in the filter. Captures opened. The four check
 **Scope.** The search view: the box, the results by name and by content in their folded
 groups, the note that the list was cut, the tags, the recent notes and their clearing.
 
-**Out.** The search box taking the focus by itself.
-
 **Files.** New `src/page/views/search.ts` with its tests and scenarios.
 
+**Contract.** When the command shows the search, on the post or on the question at the
+start, the box takes the focus, if the page itself has it (S8 says whether the command can
+give the page the focus); showing the search any other way moves no focus.
+
 **Accepted when.** As H5, for this view; the command "Obsidian: Search notes" shows it, on
-the post and on the question at the start.
+the post and on the question at the start, and a test finds the focus in the box.
 
 #### Phase H7. The reading view
 
-Two pull requests, in this order.
+Three pull requests, in this order.
 
 **H7a. Scope.** The reading view and every kind of segment: headings with their lines,
 tasks with their boxes and chips and their ticks, runs with their buttons, callouts,
 pictures, badges, diagrams, files and references. Pictures are shown as on components,
-from the files the worker writes or ships, asked again when the theme changes.
+from the files the worker writes or ships, asked again when the theme changes. The line
+under a heading and each section's color are drawn by the page's styles from the color the
+reader gives, checked against its pattern: the page asks the worker for no section line,
+and the switch that turns the lines off still does.
 
 **H7a. Files.** New `src/page/views/reading.ts` and `src/page/segments/` (a file per kind)
 with their tests and scenarios.
@@ -1296,6 +1305,18 @@ with their tests and scenarios.
 chips and its control, the menu that sends the note to an agent and its error.
 
 **H7b. Files.** New `src/page/views/note-header.ts` with its tests and scenarios.
+
+**H7c. Scope.** Pictures, badges and diagrams in an installed copy, which cannot write its
+`cache/`. How they reach the page is S8's answer (b): if a page shows a plugin file written
+after it loaded and an installed copy could write one, nothing is needed; otherwise a
+request of the worker answers a drawing's bytes, the page makes a `data:` picture of them,
+and a picture over the limit of an answer (1 MiB) shows as text, as today. The contract is
+written here from S8 before the phase is built, with the owner's yes, as phase 9's was
+from S5.
+
+**H7c. Files.** A request in `src/protocol.ts` and its handler in `src/worker/worker.ts`,
+lines in `src/worker/cache.ts`, `src/panel/actions/drawings.ts` and the page's picture
+block, with their tests. `README.md`, `CLAUDE.md`.
 
 **Accepted when,** each for its part. The tests the brief lists as carried over pass on
 the page. A tick, a completion and a send reach the worker with the same request as on
@@ -1411,7 +1432,7 @@ approves, live check, merge, report.
 | --- | --- | --- |
 | Done | 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, S1 to S7, the plan for the HTML panel | |
 | 6 | H1a then H1b, and S8 beside them | loading S8's throwaway plugin once, and installing it; H1b releases a version |
-| 7 | H2, H3, then H4 beside H5 and H6, then H7a and H7b | the list of what H4 gives up, and the tree with no limit, before each is built |
+| 7 | H2, H3, then H4 beside H5 and H6, then H7a, H7b and H7c | the list of what H4 gives up, before it is built; H7c's contract, from S8 |
 | 8 | H8 | the look at the page in Orca; installing a copy once; a new approval if Orca asks |
 | 9 | H9, and 7 | the font of the screenshots |
 | Any | The captures owed by phases 1, 2, 3, 4, 5, 6, 8, 9 and 10, by the coordinator | a look, where no capture counts |
