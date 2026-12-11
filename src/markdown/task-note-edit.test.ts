@@ -97,8 +97,115 @@ test('a top-level line that is not a plain key, a list item, a comment or indent
   assert.equal(key("'recurrence' : FREQ=DAILY"), 'tasknote_recurs')
   assert.equal(key('recurrence : FREQ=DAILY'), 'tasknote_recurs')
   assert.equal(key('? recurrence', ': FREQ=DAILY'), 'tasknote_recurs')
-  // What stays allowed: plain keys (with a space inside), list items, comments, blank and indented lines.
-  assert.equal(key('my key: value', '# a comment', '', 'list:', '- a', '  - b', 'kebab-key: 1'), null)
+  // What stays allowed: plain keys, list items, comments, blank and indented lines.
+  assert.equal(key('my_key: value', '# a comment', '', 'list:', '- a', '-', '  - b', 'kebab-key: 1'), null)
+})
+
+/** The refusal of a note whose status is open, with the lines given after it. */
+const after = (...lines: string[]): string | null => taskNoteRefusal(block('status: open', ...lines), true)
+
+test('the second review: a value that opens a quote or a flow collection and goes on to the next line refuses the note', () => {
+  // Each "before" is YAML (js-yaml reads the second line as part of the value); writing it would break it.
+  const done = (...lines: string[]): string | null => taskNoteRefusal(block('status: done', ...lines), false)
+  assert.equal(after('list: [a,', 'dateModified: x]'), 'tasknote_key_shape', 'Q1')
+  assert.equal(after('m: {a: 1,', 'dateModified: x}'), 'tasknote_key_shape', 'Q2')
+  assert.equal(after("title: 'it", "dateModified: x'"), 'tasknote_key_shape', 'Q3')
+  assert.equal(done('title: "a', 'completedDate: x"'), 'tasknote_key_shape', 'Q4')
+  assert.equal(done('list: [a,', 'completedDate: x]'), 'tasknote_key_shape', 'Q5')
+  assert.equal(after('title: "a', 'recurrence: x"'), 'tasknote_recurs', 'Q6')
+  // The second review's optional point: a key with an invisible or look-alike character.
+  assert.equal(after('﻿completedDate: x'), 'tasknote_key_shape', 'N3, a byte-order mark')
+  assert.equal(after('completedDate​: x'), 'tasknote_key_shape', 'N4, a zero-width space')
+  assert.equal(after('сompletedDate: x'), 'tasknote_key_shape', 'N5, a Cyrillic letter')
+  assert.equal(after('﻿recurrence: FREQ=DAILY'), 'tasknote_key_shape', 'N13')
+})
+
+test('a quoted value refuses the note unless it closes on its line, with spaces or a comment after', () => {
+  for (const value of ['"a', "'a", '"a \\"', "'it''", '"a\\', '"a \\q"', '"a" b', '"a"# c', "'a'b", '"a": b'])
+    assert.equal(after(`title: ${value}`), 'tasknote_key_shape', value)
+  for (const value of ['"a"', '"a \\" b"', '"\\u00e9\\x41\\t"', "'it''s'", '"a # not a comment"', '"a" # a comment', '"keep this line: it is not a task field"'])
+    assert.equal(after(`title: ${value}`), null, value)
+})
+
+test('a flow collection refuses the note unless it closes on its line, with nothing in it the reader does not follow', () => {
+  for (const value of ['[a,', '{a: 1,', '[[a]', '[a]]', '[a}', '[a, # c', '[a] b', '[a]: b', "[it's]", '[a, b"c"]', '[&x a]', '[*x]', '[!t a]', '[? a]', '[a, "b]'])
+    assert.equal(after(`list: ${value}`), 'tasknote_key_shape', value)
+  for (const value of ['[]', '[a, "b", {c: d}]', `["a]", 'b}']`, '[[Garden shed]]', '{a: [b, {c: d}]}', '[http://x.y/z]', '[a] # c'])
+    assert.equal(after(`list: ${value}`), null, value)
+})
+
+test('a block scalar is read to its end, and refuses the note in any form but the plain one', () => {
+  assert.equal(after('notes: |', '  status: nested', '', '  "a [b', 'more: x'), null)
+  assert.equal(after('notes: |+', '  a', '', 'more: x'), null)
+  assert.equal(after('notes: >-', '  a', '    deeper', '- not this'), 'tasknote_key_shape', 'an item after a block scalar')
+  for (const header of ['|2', '>1-', '| # c', '|-+'])
+    assert.equal(after(`notes: ${header}`, '  text'), 'tasknote_key_shape', header)
+  assert.equal(after('notes: |', '    deep', '  less deep'), 'tasknote_key_shape', 'text less deep than its first line')
+  assert.equal(after('notes: |', '     ', '  text'), 'tasknote_key_shape', 'a blank line before it deeper than its text')
+  assert.equal(after('notes: |', '# a comment', '  text'), 'tasknote_key_shape', 'a deeper line after it ended at a comment')
+  assert.equal(after('notes: |', '  text', '# a comment', '  more'), 'tasknote_key_shape')
+})
+
+test('a plain value that goes on to another line, or holds what makes it something else, refuses the note', () => {
+  assert.equal(after('title: one', '  two'), 'tasknote_key_shape', 'continued deeper')
+  assert.equal(after('title: one', '', '  two'), 'tasknote_key_shape', 'after a blank line')
+  assert.equal(after('title: one', '  # a comment', '  two'), 'tasknote_key_shape', 'after a comment')
+  assert.equal(after('title: one', 'two'), 'tasknote_key_shape', 'a line at column 0 that is no key')
+  assert.equal(after('title: one', '  sub: x'), 'tasknote_key_shape', 'a key under a key with a value')
+  assert.equal(after('projects:', '  - one', '    two'), 'tasknote_key_shape', 'an item continued')
+  for (const value of ['a: b', 'a:', '- a', '-', '? a', ': a', '?a', ':a', ',a', '%a', '@a', '`a', '&x a', '*x', '!t a', '!!str a', '|x', '>x'])
+    assert.equal(after(`title: ${value}`), 'tasknote_key_shape', value)
+  for (const value of ['one two', 'a:b', 'http://x.y/z', '2026-12-10T08:30', '-5', 'a#b', 'a # a comment', "it's", 'a "b"', 'a [b] {c}'])
+    assert.equal(after(`title: ${value}`), null, value)
+  assert.equal(after('title: one', '  # an indented comment', 'more: x'), null)
+})
+
+test('anchors, aliases, tags, merge and complex keys, markers and directives refuse the note', () => {
+  for (const lines of [['base: &b x'], ['copy: *b'], ['typed: !!str 5'], ['<<: *b'], ['? key', ': value'], [': value'], ['...'], ['--- x'], ['%YAML 1.2'], ['list:', '- &a x']])
+    assert.equal(after(...lines), 'tasknote_key_shape', lines.join(' / '))
+})
+
+test('a key of any character but ASCII letters, digits, underscore and hyphen refuses the note', () => {
+  for (const name of ['my key', 'título', 'a.b', '$k', '"k"', "'k'", '-k', 'k ', ' k', 'k‍'])
+    assert.equal(after(`${name}: x`), 'tasknote_key_shape', JSON.stringify(name))
+  assert.equal(after('notes_for_me: x', 'kebab-key: x', 'k2: x', '_k: x', '2026: x'), null)
+})
+
+test('the structure around the lines: items, the first line, a key twice', () => {
+  assert.equal(after('title: x', '- item'), 'tasknote_key_shape', 'an item after a key with a value')
+  assert.equal(after('meta:', '  a: b', '- item'), 'tasknote_key_shape', 'an item after a key whose lines are a mapping')
+  assert.equal(after('list:', '- a', '-', '  - nested', '- b: c', '  d: e', '- # a comment'), null, 'items at column 0 under a key with no value')
+  // To YAML this is one item, "a - b": a plain value goes on to a deeper line.
+  assert.equal(after('list:', '- a', '  - b'), 'tasknote_key_shape')
+  assert.equal(after('list: # a comment', '  - a'), null)
+  assert.equal(taskNoteRefusal('---\n  x: 1\ntags: [task]\nstatus: open\n---\n', true), 'tasknote_key_shape', 'an indented first line')
+  assert.equal(after('place: shed', 'place: shed'), 'tasknote_key_shape', 'another key there twice')
+  assert.equal(after('a:', '  k: 1', 'b:', '  k: 1'), null, 'the same name under two keys')
+})
+
+test('a tab, a control character or a line end of another kind anywhere in the block refuses the note', () => {
+  assert.equal(after('title: a\tb'), 'tasknote_key_shape', 'a tab in a value')
+  assert.equal(after('meta:', '\tk: x'), 'tasknote_key_shape', 'a tab that indents')
+  assert.equal(after('notes: |', '  a\tb'), 'tasknote_key_shape', 'a tab in the text of a block scalar')
+  for (const char of ['\u0000', '\u0007', '\u001b', '\u007f', '\u009b', '﻿'])
+    assert.equal(after(`title: a${char}b`), 'tasknote_key_shape', JSON.stringify(char))
+  for (const char of ['\u0085', ' ', ' '])
+    assert.equal(after(`title: a${char}completedDate: x`), 'tasknote_line_ends', JSON.stringify(char))
+})
+
+test('the golden notes and the invented vault’s task notes are pressable, and those that recur are not', () => {
+  const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  const note = (folder: string, name: string): string | null => frontMatterBlock(read(`../worker/fixtures/task-notes/${folder}/${name}.md`))
+  for (const name of ['A Paint the door', 'F Sharpen the shears']) {
+    assert.equal(taskNotePressable(note('before', name)), 'complete', name)
+    assert.equal(taskNotePressable(note('after', name)), 'undo', name)
+  }
+  assert.equal(taskNotePressable(note('before', 'B Order two hinges')), 'complete')
+  assert.equal(taskNotePressable(note('after', 'B Order two hinges')), 'complete')
+  for (const name of ['C Water the beds', 'D Empty the water butt', 'E Check the traps']) assert.equal(taskNoteRefusal(note('before', name), true), 'tasknote_recurs', name)
+  for (const name of ['Paint the door', 'Fence repair']) assert.equal(taskNotePressable(frontMatterBlock(read(`../panel/fixtures/vault/Projects/${name}.md`))), 'complete', name)
+  // TaskForge's `id` line, and a note it completed.
+  assert.equal(taskNotePressable(block('id: 20261210-k3x9', 'status: done', 'completedDate: 2026-12-10')), 'undo')
 })
 
 test('a line end that is not a line feed anywhere in the note refuses it, as the panel is told', () => {

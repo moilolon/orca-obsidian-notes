@@ -3,9 +3,24 @@
  *
  * Written in the form the TaskNotes plugin leaves with its default settings: `status` in place,
  * `dateModified` moved to the moment of the write when the note has one, and `completedDate` added as
- * the last line of the front matter on a completion and deleted on an undo. Only a note in a shape
- * known to be read the same everywhere is pressable; any other is refused, never guessed. Nothing
- * here reads the clock or the time zone: the moment and the day are arguments.
+ * the last line of the front matter on a completion and deleted on an undo. Nothing here reads the
+ * clock or the time zone: the moment and the day are arguments.
+ *
+ * The rule. This is not a YAML parser: it reads the block line by line, so it takes a note only when
+ * every line of the block is one it reads as YAML does, and refuses the note otherwise, never guessing.
+ * A line is complete on its own: a key (ASCII letters, digits, `_` and `-`, then `:` and a space or
+ * the end of the line) or a `- ` item, holding a plain value, a quoted one that closes on that line or
+ * a flow collection (`[…]`, `{…}`) that closes on it, with at most a comment after; or a comment, or
+ * blank. Only two things reach past a line: a key or item with no value, whose deeper lines (or `- `
+ * items at column 0) are its own, and a block scalar (`|` or `>`, with a `+` or `-` at most), whose
+ * text is the lines deeper than it, none less deep than the first. Refused, then: a line deeper than a
+ * value that ended above it, a value that does not close on its line, an anchor, alias, tag, merge or
+ * complex key, a document marker or directive, a top-level key there twice, a tab or a control
+ * character anywhere, and a key with any other character (a space, a quote, a byte-order mark, a
+ * letter outside ASCII). So a line at column 0 is a key of the top-level mapping, and nothing above it
+ * can make it part of another value. The nested lines are not checked against each other (their
+ * indentation, a nested key twice): a block that is not YAML for that alone is not YAML before the
+ * write or after it, since the write changes top-level lines only.
  *
  * No imports but the files beside it: the panel loads it, and panels cannot reach Node.
  *
@@ -37,14 +52,16 @@ type Key = (typeof KEYS)[number]
 
 /** `key: value` with a plain value after one or more spaces: no quote, list, block, anchor, tag or comment sign leads it. */
 const KEY_LINE = /^[A-Za-z]+: +(\S(?:.*\S)?)[ \t]*$/
-/**
- * A top-level line that is a plain key: a name with no quote, no space before the colon and no
- * leading sign, then `:` and a space or the end of the line. The rule is strict on purpose: the writer
- * finds `status`, `dateModified`, `completedDate` and `recurrence` only in this form, so a block with
- * a top-level line in any other form (`key :`, `"key":`, `? key`, a flow collection, a continued
- * quoted text) might hold one of them unseen, and is refused.
- */
-const PLAIN_KEY = /^[A-Za-z0-9_\u0080-\uffff][^\s:]*(?: [^\s:]+)*:(?: |$)/
+/** A key the reader takes, and what follows it: ASCII letters, digits, `_` and `-`, then `:` and a space or the end of the line. */
+const KEY_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*:(?= |$)/
+/** A tab, or a control or format character no front matter of TaskNotes holds: refused anywhere in the block. */
+const ODD_CHARACTER = /[\u0000-\u0008\u0009\u000b-\u001f\u007f-\u0084\u0086-\u009f\ufeff]/
+/** A line end to a YAML 1.1 reader (next line, line and paragraph separators), which this reader does not split on. */
+const OTHER_LINE_END = /[\u0085\u2028\u2029]/
+/** What may follow a quoted value or a flow collection on its line: spaces, then a comment after one at least. */
+const AFTER_VALUE = /^(?: *| +#.*)$/
+/** The escapes of a double-quoted value: any other is not YAML. */
+const ESCAPE = /^\\(?:[0abtnvfre "/\\N_LP]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/
 /** A top-level line that could be the `recurrence` key in any YAML form: plain, spaced, quoted or complex. */
 const RECURRENCE_LINE = /^(?:\?[ \t]*)?["']?recurrence["']?[ \t]*(?::|$)/i
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/
@@ -68,13 +85,161 @@ function plain(lines: readonly string[], at: number): boolean {
   return true
 }
 
+/** The index just past a quoted value that opens at `from`, or -1 when it does not close on the line or holds an escape YAML has not. */
+function quotedEnd(text: string, from: number): number {
+  const quote = text[from]
+  for (let at = from + 1; at < text.length; at++) {
+    if (quote === '"' && text[at] === '\\') {
+      const escape = ESCAPE.exec(text.slice(at))
+      if (!escape) return -1
+      at += escape[0].length - 1
+    } else if (text[at] === quote) {
+      // In single quotes, two of them are one quote of the text.
+      if (quote === "'" && text[at + 1] === "'") at++
+      else return at + 1
+    }
+  }
+  return -1
+}
+
+/**
+ * The index just past a flow collection that opens at `from`, or -1 when it does not close on the line
+ * or holds what this reader does not follow there: a quote that does not open an entry, a comment
+ * sign, an anchor, an alias, a tag or a complex key.
+ */
+function flowEnd(text: string, from: number): number {
+  const open: string[] = []
+  let entry = true
+  for (let at = from; at < text.length; at++) {
+    const char = text[at]
+    if (char === '[' || char === '{') {
+      if (!entry) return -1
+      open.push(char === '[' ? ']' : '}')
+    } else if (char === ']' || char === '}') {
+      if (open.pop() !== char) return -1
+      if (open.length === 0) return at + 1
+      entry = false
+      continue
+    } else if (char === '"' || char === "'") {
+      if (!entry) return -1
+      const end = quotedEnd(text, at)
+      if (end < 0) return -1
+      at = end - 1
+      entry = false
+      continue
+    } else if (char === ',' || char === ':') {
+      entry = true
+      continue
+    } else if (char === ' ') {
+      continue
+    } else if (char === '#' || (entry && /[&*!|>%@`?]/.test(char))) {
+      return -1
+    } else {
+      entry = false
+      continue
+    }
+    entry = true
+  }
+  return -1
+}
+
+/**
+ * What a value is, given the text after a key's `:` or an item's `-`: `empty` (nothing, or only a
+ * comment: its lines follow), `block` (a block scalar's header), `closed` (a value that ends on this
+ * line), or null for any value this reader is not sure of.
+ */
+function valueKind(rest: string): 'empty' | 'block' | 'closed' | null {
+  if (rest !== '' && !rest.startsWith(' ')) return null
+  const value = rest.replace(/^ +/, '')
+  if (value === '' || (value.startsWith('#') && rest !== value)) return 'empty'
+  if (/^[|>][+-]?$/.test(value)) return 'block'
+  const start = rest.length - value.length
+  if (value[0] === '"' || value[0] === "'" || value[0] === '[' || value[0] === '{') {
+    const end = value[0] === '"' || value[0] === "'" ? quotedEnd(rest, start) : flowEnd(rest, start)
+    return end >= 0 && AFTER_VALUE.test(rest.slice(end)) ? 'closed' : null
+  }
+  // A plain value: no sign of YAML leads it, and up to its comment it holds no `: ` and does not end with `:`.
+  if (/^(?:[?:,\]}#&*!|>%@`]|-(?: |$))/.test(value)) return null
+  const text = value.split(' #')[0].replace(/ +$/, '')
+  return text.includes(': ') || text.endsWith(':') ? null : 'closed'
+}
+
+/**
+ * Whether every line between the fences is one this reader is sure of, as the module's comment says.
+ * `content` has no tab and no control character: the caller refused those.
+ */
+function sureLines(content: readonly string[]): boolean {
+  // The column a line must stay at or above: after a value that ended, a deeper line would continue it.
+  let ended: number | null = null
+  // The block scalar being read: the column it hangs from, its text's indentation and the most spaces of a blank line before its text.
+  let scalar: { owner: number; indent: number | null; blank: number } | null = null
+  // The last line at column 0: a key with no value, an item, or anything else; and whether a deeper line came after it.
+  let top: 'open' | 'item' | 'other' | null = null
+  let deeper = false
+  // The top-level keys seen: one there twice is not YAML.
+  const keys = new Set<string>()
+  for (const line of content) {
+    // Only spaces indent a line in YAML: a no-break space is text.
+    const indent = line.length - line.replace(/^ +/, '').length
+    const rest = line.slice(indent)
+    if (scalar) {
+      if (rest === '') {
+        if (scalar.indent === null) scalar.blank = Math.max(scalar.blank, indent)
+        continue
+      }
+      if (indent > scalar.owner) {
+        if (scalar.indent === null) {
+          if (scalar.blank > indent) return false
+          scalar.indent = indent
+        } else if (indent < scalar.indent) return false
+        continue
+      }
+      // Its text ended: a deeper line after it, past a comment, would hang from nothing.
+      ended = scalar.owner
+      scalar = null
+    }
+    if (rest === '' || rest.startsWith('#')) continue
+    if (ended !== null && indent > ended) return false
+    ended = null
+    if (top === null && indent > 0) return false
+    // An item: `-` alone or followed by a space, and what it holds after.
+    const item = rest === '-' || rest.startsWith('- ')
+    const body = item ? rest.slice(1).replace(/^ +/, '') : rest
+    const column = item ? line.length - body.length : indent
+    const key = KEY_NAME.exec(body)
+    let kind: 'empty' | 'block' | 'closed' | null
+    let owner: number
+    if (key) {
+      kind = valueKind(body.slice(key[0].length))
+      owner = column
+    } else if (item) {
+      kind = valueKind(body === '' ? '' : ` ${body}`)
+      owner = indent
+    } else return false
+    if (kind === null) return false
+    if (indent === 0) {
+      // An item at column 0 belongs to the key with no value just above it, or follows another item.
+      if (item && !(top === 'item' || (top === 'open' && !deeper))) return false
+      if (key) {
+        if (!item && keys.has(key[0])) return false
+        if (!item) keys.add(key[0])
+      }
+      top = item ? 'item' : kind === 'empty' ? 'open' : 'other'
+      deeper = false
+    } else deeper = true
+    if (kind === 'block') scalar = { owner, indent: null, blank: 0 }
+    if (kind === 'closed') ended = owner
+  }
+  return true
+}
+
 type Analysis = { refusal: TaskNoteRefusal } | { parts: Parts; at: Partial<Record<Key, number>>; status: string | undefined }
 
 /** Reads the block into the lines of the three keys, or says why it cannot be read. The checks run in the order of the plan's contract. */
 function analyse(block: string | null | undefined, onlyLf: boolean): Analysis {
   if (typeof block !== 'string') return { refusal: 'tasknote_front_matter' }
   // A line end that is not a line feed anywhere in the note, the body too, is refused: `onlyLf` is the answer of `onlyLineFeeds` for the whole text.
-  if (!onlyLf || block.startsWith('﻿') || block.includes('\r')) return { refusal: 'tasknote_line_ends' }
+  if (!onlyLf || block.startsWith('\ufeff') || block.includes('\r') || OTHER_LINE_END.test(block)) return { refusal: 'tasknote_line_ends' }
   const trail = block.endsWith('\n')
   const lines = (trail ? block.slice(0, -1) : block).split('\n')
   if (lines.length < 2 || lines[0] !== '---' || !/^---[ \t]*$/.test(lines[lines.length - 1])) return { refusal: 'tasknote_front_matter' }
@@ -82,8 +247,8 @@ function analyse(block: string | null | undefined, onlyLf: boolean): Analysis {
   // The keys are read at the start of a line only: a key nested under another is neither counted nor written.
   const content = lines.slice(1, -1)
   if (content.some((line) => RECURRENCE_LINE.test(line))) return { refusal: 'tasknote_recurs' }
-  // Every top-level line is a plain key, a list item, a comment, or blank; an indented line belongs to the line above.
-  if (content.some((line) => line.trim() !== '' && !/^[ \t#]/.test(line) && !/^- /.test(line) && line !== '-' && !PLAIN_KEY.test(line))) return { refusal: 'tasknote_key_shape' }
+  // Every line is one the reader is sure of (the module's comment says which), so a line at column 0 is a top-level key.
+  if (content.some((line) => ODD_CHARACTER.test(line)) || !sureLines(content)) return { refusal: 'tasknote_key_shape' }
   const at: Partial<Record<Key, number>> = {}
   for (const key of KEYS) {
     // The name in another case counts too: two keys that read as one to a person are refused.

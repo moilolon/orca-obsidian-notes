@@ -169,6 +169,44 @@ test('refuses a key written in another YAML form, writing nothing, with the code
   })
 })
 
+test('refuses a front matter line the reader is not sure of, writing nothing: a value that goes on to the next line and the rest', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Lines.md')
+    // The second review's reproductions (Q1 to Q5: YAML before, broken by a write) and its look-alike keys, then a form of each kind.
+    const forms: [string, string, string[], boolean][] = [
+      ['Q1', 'open', ['list: [a,', 'dateModified: x]'], true],
+      ['Q2', 'open', ['m: {a: 1,', 'dateModified: x}'], true],
+      ['Q3', 'open', ["title: 'it", "dateModified: x'"], true],
+      ['Q4', 'done', ['title: "a', 'completedDate: x"'], false],
+      ['Q5', 'done', ['list: [a,', 'completedDate: x]'], false],
+      ['N3', 'open', ['﻿completedDate: 2026-12-01'], true],
+      ['N4', 'open', ['completedDate​: 2026-12-01'], true],
+      ['N5', 'open', ['сompletedDate: 2026-12-01'], true],
+      ['a plain value continued', 'done', ['title: one', '  completedDate: x'], false],
+      ['a block scalar with an indentation indicator', 'open', ['notes: |2', '  dateModified: x'], true],
+      ['an alias', 'open', ['copy: *base'], true],
+      ['a tab', 'open', ['title: a\tb'], true],
+      ['a key with a space', 'open', ['my key: x'], true]
+    ]
+    for (const [name, status, lines, done] of forms) {
+      const text = `---\ntags: [task]\nstatus: ${status}\n${lines.join('\n')}\n---\nBody\n`
+      writeFileSync(file, text)
+      assert.equal(await refused(completeTaskNote(file, blockOf(Buffer.from(text)), done, at('2026-12-10T21:50:49.756Z'), ZONE)), 'tasknote_key_shape', name)
+      assert.equal(readFileSync(file, 'utf8'), text, name)
+    }
+  })
+})
+
+test('a block scalar, a closed flow collection and a quoted value are kept, byte for byte, around the lines written', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Kept.md')
+    const kept = ['notes: |', '  status: nested', '', '  "a [b', 'list: [a, "b, c", {d: e}]', "quip: 'it''s: fine'", 'projects:', '- "[[Garden shed]]"']
+    writeFileSync(file, `---\ntags: [task]\nstatus: open\n${kept.join('\n')}\n---\nBody\n`)
+    await complete(file, true, '2026-12-10T21:50:49.756Z')
+    assert.equal(readFileSync(file, 'utf8'), `---\ntags: [task]\nstatus: done\n${kept.join('\n')}\ncompletedDate: 2026-12-10\n---\nBody\n`)
+  })
+})
+
 test('refuses a note that recurs (S5’s C, D and E) and leaves it unchanged', async () => {
   await inFolder(async (folder) => {
     for (const name of ['C Water the beds', 'D Empty the water butt', 'E Check the traps']) {

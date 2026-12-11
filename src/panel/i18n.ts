@@ -170,7 +170,7 @@ const en = {
   taskNoteFrontMatter: 'This note’s properties are not a block at the very start of the file, so it cannot be completed here',
   taskNoteNotTask: 'That note is no longer a task note, so nothing was written',
   taskNoteRecurs: 'A task note that repeats cannot be completed here',
-  taskNoteKeyShape: 'The status, dateModified or completedDate property of this note is repeated or written in a form this panel does not change, so nothing was written',
+  taskNoteKeyShape: 'A line of this note’s properties is written in a form this panel does not read with certainty, or status, dateModified or completedDate is repeated, so nothing was written',
   taskNoteStatus: 'This note’s status does not allow that change, so nothing was written: it is read again',
   taskNoteCompletedThere: 'This note already has a completedDate, so nothing was written'
 }
@@ -340,7 +340,7 @@ const es: Record<MessageKey, string> = {
   taskNoteFrontMatter: 'Las propiedades de esta nota no son un bloque al principio del fichero, así que no se puede completar aquí',
   taskNoteNotTask: 'Esa nota ya no es una nota de tarea, así que no se escribió nada',
   taskNoteRecurs: 'Una nota de tarea que se repite no se puede completar aquí',
-  taskNoteKeyShape: 'La propiedad status, dateModified o completedDate de esta nota está repetida o escrita de una forma que este panel no cambia, así que no se escribió nada',
+  taskNoteKeyShape: 'Una línea de las propiedades de esta nota está escrita de una forma que este panel no lee con certeza, o status, dateModified o completedDate está repetida, así que no se escribió nada',
   taskNoteStatus: 'El estado de esta nota no permite ese cambio, así que no se escribió nada: se lee de nuevo',
   taskNoteCompletedThere: 'Esta nota ya tiene un completedDate, así que no se escribió nada'
 }
@@ -508,7 +508,7 @@ const ko: Record<MessageKey, string> = {
   taskNoteFrontMatter: '이 노트의 속성이 파일 맨 앞의 블록이 아니어서 여기서 완료할 수 없습니다',
   taskNoteNotTask: '이 노트는 더 이상 작업 노트가 아니어서 아무것도 쓰지 않았습니다',
   taskNoteRecurs: '반복되는 작업 노트는 여기서 완료할 수 없습니다',
-  taskNoteKeyShape: '이 노트의 status, dateModified 또는 completedDate 속성이 중복되었거나 이 패널이 바꾸지 않는 형태여서 아무것도 쓰지 않았습니다',
+  taskNoteKeyShape: '이 노트의 속성 중 한 줄이 이 패널이 확실히 읽지 못하는 형태이거나 status, dateModified 또는 completedDate가 중복되어 아무것도 쓰지 않았습니다',
   taskNoteStatus: '이 노트의 상태로는 그 변경을 할 수 없어 아무것도 쓰지 않았습니다. 다시 읽었습니다',
   taskNoteCompletedThere: '이 노트에는 이미 completedDate가 있어 아무것도 쓰지 않았습니다'
 }
@@ -676,7 +676,7 @@ const ja: Record<MessageKey, string> = {
   taskNoteFrontMatter: 'このノートのプロパティがファイルの先頭のブロックではないため、ここでは完了できません',
   taskNoteNotTask: 'このノートはタスクノートではなくなったため、何も書き込みませんでした',
   taskNoteRecurs: '繰り返すタスクノートはここでは完了できません',
-  taskNoteKeyShape: 'このノートの status、dateModified、completedDate のいずれかが重複しているか、このパネルが変更しない形式のため、何も書き込みませんでした',
+  taskNoteKeyShape: 'このノートのプロパティの行にこのパネルが確実に読めない形式のものがあるか、status、dateModified、completedDate のいずれかが重複しているため、何も書き込みませんでした',
   taskNoteStatus: 'このノートのステータスではその変更はできないため、何も書き込みませんでした。読み直しました',
   taskNoteCompletedThere: 'このノートにはすでに completedDate があるため、何も書き込みませんでした'
 }

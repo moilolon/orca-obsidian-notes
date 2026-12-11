@@ -74,8 +74,9 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   note has it, and `completedDate` with today's day as the last line; reopening puts `status: open`
   back and removes `completedDate`. It does this only from `open`, `in-progress`, `on-hold`,
   `planned`, `deferred`, `blocked`, `someday` or `ready`, never for a note that repeats or one whose
-  properties it does not read with certainty (a quoted or repeated `status`, a comment after it, CRLF
-  line ends, a byte-order mark), and with the same guards as a tick. Nothing else of a vault is ever
+  properties it does not read with certainty (a quoted or repeated `status`, a comment after it, a
+  value that runs on to another line, a property name with a space or an accent, CRLF line ends, a
+  byte-order mark), and with the same guards as a tick. Nothing else of a vault is ever
   written.
   It also keeps the list of vaults and, when it runs from a development folder, a copy of the images it shows and the pictures it draws in
   its `cache/` folder (up to 200 MB). Installed, it writes nothing there: images, badges and
