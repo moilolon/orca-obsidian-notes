@@ -86,6 +86,22 @@ export type Task = {
   /** The number of the task's line in the file, counted from 1 over the front matter and the comments left out, and that line as the file has it (without its line end): both or neither. */
   line?: number
   raw?: string
+  /** A numbered task's marker as written (`1.`, `1)`); a bullet task has none. */
+  marker?: string
+  /**
+   * Set on a numbered task: whether ticking it may renumber its list, as `renumberable` works it out
+   * from the lines after it. Only a task that recurs needs it; any other ticks wherever it is.
+   */
+  renumber?: boolean
+  /**
+   * Set on an item of a numbered list that holds a task, which is no task itself: `text` is all it
+   * has, and the panel draws it with its `marker` and no box, so Orca's Markdown numbers none of the list again.
+   */
+  plain?: true
+  /** On a `plain` item that links to a note or a file: its text as runs the panel draws, so the links can be pressed. */
+  runs?: Inline[]
+  /** On a `plain` item with vault images in its text: the panel points them at their copies. */
+  images?: InlineImage[]
 }
 
 /** A note the text links to: what the button reads and the target the worker resolves. */

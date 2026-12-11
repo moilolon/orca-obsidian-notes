@@ -51,3 +51,59 @@ test('draws the other fields as chips in the language of Orca, and no chip for a
   const spanish = await shown('2026-03-04', 'es-ES')
   for (const word of ['Vencida: 2026-03-03', 'Vence hoy', 'Prioridad máxima', 'Se repite: every week']) assert.ok(spanish.includes(word), spanish)
 })
+
+// Phase 10: numbered tasks.
+
+const NUMBERED_NOTE = ['1. [ ] Rinse', '2. [ ] Fill 🔁 every week 📅 2026-03-06', '9. [x] Coil ✅ 2026-03-01', '10. Not a task 🔁 here', '    1) [ ] Deep'].join('\n')
+
+test('draws a numbered task with its marker as written before the box, and an item that is no task with its marker and no box or chip', async () => {
+  const [segment] = noteSegments(NUMBERED_NOTE)
+  assert.equal(segment.kind, 'tasks')
+  if (segment.kind !== 'tasks') throw new Error('no tasks')
+  const view = await mount(() => TasksView(segment, '2026-03-04'), { locale: 'en-US' })
+  for (const marker of ['1.', '2.', '9.', '10.', '1)']) assert.equal(view.findAll({ type: 'Text', text: marker }).length, 1, marker)
+  // Three open tasks have a box and the one that is no task none. The recurring one is in a list that cannot be renumbered
+  // (9. does not follow 2.), so its box is text; the other two can be pressed.
+  assert.equal(view.findAll({ type: 'Text', text: '⬜' }).length, 1)
+  assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 2)
+  assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 1)
+  assert.ok(view.find({ text: /Not a task/ }))
+  // The item that is no task has no chip of its own, whatever its text holds.
+  assert.equal(view.findAll({ text: /rule not read|Repeats/ }).length, 1)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('an item that is no task draws its link to a note as a button, and a numbered task that recurs in a list that cannot be renumbered says why it is not pressable', async () => {
+  // The wrapped line splits the segments, but the list is the panel's throughout: the item after it is the panel's.
+  const [first, second] = noteSegments('1. [ ] Wash 🔁 every week 📅 2026-03-06\nstray\n2. see [[Other]]\n').filter((segment) => segment.kind === 'tasks')
+  assert.equal(first.kind, 'tasks')
+  assert.equal(second.kind, 'tasks')
+  if (first.kind !== 'tasks' || second.kind !== 'tasks') throw new Error('no tasks')
+  for (const [locale, words] of [['en-US', 'cannot be renumbered safely'], ['es-ES', 'no se puede renumerar con seguridad']] as const) {
+    const view = await mount(() => TasksView(first, '2026-03-04'), { locale })
+    assert.ok(view.find({ text: new RegExp(words) }), view.summary().join(' | '))
+    assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 0)
+    await view.unmount()
+  }
+  const view = await mount(() => TasksView(second, '2026-03-04'), { locale: 'en-US' })
+  assert.ok(view.find({ type: 'Button', text: 'Other' }), view.summary().join(' | '))
+  await view.unmount()
+})
+
+test('the chip about the numbered list shows only when the list is the reason the box cannot be pressed', async () => {
+  // A wrapped line, a deeper one: the list. An id or a created day: the Tasks plugin acts on the field, so no chip about the list.
+  const shown = async (text: string): Promise<boolean> => {
+    const [segment] = noteSegments(text)
+    if (segment.kind !== 'tasks') throw new Error('no tasks')
+    const view = await mount(() => TasksView(segment, '2026-03-04'), { locale: 'en-US' })
+    const found = view.find({ text: /cannot be renumbered safely/ }) !== null
+    await view.unmount()
+    return found
+  }
+  assert.equal(await shown('1. [ ] Wash 🔁 every week\n    - sub\n'), true)
+  assert.equal(await shown('1. [ ] Wash 🔁 every week\n   wrapped\n'), true)
+  assert.equal(await shown('1. [ ] Wash 🔁 every week 🆔 abc\nstray\n'), false)
+  assert.equal(await shown('1. [ ] Wash 🔁 every week ➕ 2026-03-01\nstray\n'), false)
+  assert.equal(await shown('1. [ ] Wash 🔁 every week\n2. B\n'), false)
+})

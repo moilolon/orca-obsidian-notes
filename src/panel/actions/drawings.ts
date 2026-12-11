@@ -17,7 +17,9 @@ export async function loadImages(segments: readonly Segment[]): Promise<void> {
         ? [segment.icon]
         : segment.kind === 'markdown' && segment.images
           ? segment.images.flatMap((image) => (image.target ? [image.target] : []))
-          : []
+          : segment.kind === 'tasks'
+            ? segment.items.flatMap((task) => (task.images || []).flatMap((image) => (image.target ? [image.target] : [])))
+            : []
   )
   for (const target of targets) {
     if (target in read(imageSources)) continue

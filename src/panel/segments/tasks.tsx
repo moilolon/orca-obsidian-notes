@@ -4,12 +4,14 @@
  * @module
  */
 import { Badge, Box, Button, Markdown, Row, Stack, Text } from 'orca'
-import { repeatNotRead, taskTickable } from '../../markdown/segments'
+import { repeatNotRead, taskTickable, tickable } from '../../markdown/segments'
 import { dueState } from '../../markdown/task-fields'
 import type { Segment, Task, TaskPriority, TaskStatus } from '../../markdown/types'
 import { tickTask } from '../actions/note'
 import { guarded, text } from '../state'
+import { MarkdownView } from './markdown'
 import { TASK_BOX_WIDTH } from './layout'
+import { Runs } from './runs'
 
 /** The box each task status shows. */
 const TASK_BOXES: Record<TaskStatus, string> = { todo: '⬜', done: '✅', cancelled: '❌', doing: '🔄' }
@@ -32,6 +34,8 @@ function chips(task: Task, today: string): { label: string; tone: Tone }[] {
   const unread = repeatNotRead(task)
   if (task.recurrence) out.push({ label: text(unread ? 'repeatsNotRead' : 'repeats', { rule: task.recurrence }), tone: 'neutral' })
   else if (unread) out.push({ label: text('repeatsUnread'), tone: 'neutral' })
+  // A numbered task that recurs, in a list that cannot be renumbered: why its box cannot be pressed, when the list is the only reason (its fields and rule would let it).
+  if (task.renumber === false && task.recurrence !== undefined && task.status === 'todo' && task.raw !== undefined && tickable(task.raw)) out.push({ label: text('renumberHeld'), tone: 'neutral' })
   if (task.start) out.push({ label: text('startsOn', { day: task.start }), tone: 'neutral' })
   if (task.scheduled) out.push({ label: text('scheduledOn', { day: task.scheduled }), tone: 'neutral' })
   if (task.due) {
@@ -48,18 +52,25 @@ function chips(task: Task, today: string): { label: string; tone: Tone }[] {
 /**
  * Tasks a line each: the box in a column as wide as a list bullet's, the text beside it, nested
  * tasks one column further in, and the fields under the text as chips. Done and cancelled tasks
- * are struck through, as Obsidian shows them. `today` is the panel's local day.
+ * are struck through, as Obsidian shows them. A numbered task has its marker as written before the box,
+ * as muted text, and an item of its list that is no task has the marker and its text and no box.
+ * `today` is the panel's local day.
  */
 export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: string) {
   return (
     <Stack gap="xs">
       {segment.items.map((task) => {
-        const fields = chips(task, today)
+        const fields = task.plain ? [] : chips(task, today)
         return (
           <Box direction="row" align="start">
             {task.level ? <Box width={task.level * TASK_BOX_WIDTH} shrink={false} /> : null}
+            {task.marker !== undefined ? (
+              <Box shrink={false} align="center">
+                <Text muted>{task.marker}</Text>
+              </Box>
+            ) : null}
             <Box width={TASK_BOX_WIDTH} shrink={false} align="center">
-              {taskTickable(task) ? (
+              {task.plain ? null : taskTickable(task) ? (
                 <Button variant="ghost" size="xs" tooltip={text(task.status === 'done' ? 'untickTask' : 'tickTask')} onPress={() => guarded(() => tickTask(task, task.status !== 'done'))}>
                   {TASK_BOXES[task.status]}
                 </Button>
@@ -69,7 +80,8 @@ export function TasksView(segment: Extract<Segment, { kind: 'tasks' }>, today: s
             </Box>
             <Box grow>
               <Stack gap="xs">
-                {task.text ? <Markdown content={task.status === 'done' || task.status === 'cancelled' ? `~~${task.text}~~` : task.text} /> : null}
+                {task.runs ? Runs(task.runs) : task.images ? MarkdownView({ kind: 'markdown', text: task.text, images: task.images }) : null}
+                {task.runs || task.images ? null : task.text ? <Markdown content={task.status === 'done' || task.status === 'cancelled' ? `~~${task.text}~~` : task.text} /> : null}
                 {fields.length ? (
                   <Row gap="xs" wrap>
                     {fields.map((field) => (

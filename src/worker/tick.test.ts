@@ -4,7 +4,7 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { noteSegments } from '../markdown/segments'
+import { noteSegments, taskTickable } from '../markdown/segments'
 import { MAX_NOTE_BYTES } from './notes'
 import { seams, tickedLine, tickNote } from './tick'
 import * as main from './worker'
@@ -308,8 +308,8 @@ test('notes.tick writes through the guard, at the real path of a link, and refus
 })
 
 // Phase 5: a task that recurs. The golden lines are what Obsidian's Tasks plugin (8.7.0) wrote to an
-// invented note on 2026-12-10, ticking each task top to bottom. Its numbered lists are not built: a
-// numbered line is no task for the reader, so the worker refuses it.
+// invented note on 2026-12-10, ticking each task top to bottom. Its one numbered task (E10) is a task
+// since phase 10, whose golden lines are further down.
 
 const GOLDEN_DAY = '2026-12-10'
 const GOLDEN_BEFORE = readFileSync(fileURLToPath(new URL('./fixtures/golden-before.md', import.meta.url)), 'utf8').split('\n')
@@ -336,7 +336,7 @@ test('golden lines: ticking each task of the note writes what the Tasks plugin w
     let asserted = 0
     let refusedNotRead = 0
     for (const text of GOLDEN_BEFORE) {
-      const id = /^[ \t]*[-*+] \[ \] ([A-G]\d\d) /.exec(text)?.[1]
+      const id = /^[ \t]*(?:[-*+]|\d+[.)]) \[ \] ([A-G]\d\d) /.exec(text)?.[1]
       if (!id || id === 'F01') continue
       const task = golden(id)
       writeFileSync(file, GOLDEN_BEFORE.join('\n'))
@@ -353,14 +353,10 @@ test('golden lines: ticking each task of the note writes what the Tasks plugin w
       assert.equal(readFileSync(file, 'utf8'), task.instead(expected), id)
       asserted++
     }
-    // 41 tasks of the note, but F01 (its own test), G01 and G03 (rules not read) and the numbered E10
-    // (no task for the reader, so the worker refuses it): the rest are expected values.
-    assert.equal(asserted, 37)
+    // 41 tasks of the note, but F01 (its own test) and G01 and G03 (rules not read): the rest are expected
+    // values, the numbered E10 among them (a single numbered task, followed by a bullet).
+    assert.equal(asserted, 38)
     assert.equal(refusedNotRead, 2)
-    const numbered = golden('E10')
-    writeFileSync(file, GOLDEN_BEFORE.join('\n'))
-    assert.equal(await refused(tickNote(file, numbered.line, numbered.raw, true, GOLDEN_DAY)), 'task_not_a_task')
-    assert.equal(readFileSync(file, 'utf8'), GOLDEN_BEFORE.join('\n'))
   })
 })
 
@@ -437,7 +433,7 @@ test('a ticked last line with no line end gets the first line end of the note, o
   })
 })
 
-test('refuses, writing nothing, a rule not read, the fields the Tasks plugin acts on, a quote and a numbered line', async () => {
+test('refuses, writing nothing, a rule not read, the fields the Tasks plugin acts on, a quote and a numbered line with a rule not read', async () => {
   await inFolder(async (folder) => {
     const file = join(folder, 'Note.md')
     const lines = [
@@ -459,13 +455,14 @@ test('refuses, writing nothing, a rule not read, the fields the Tasks plugin act
       '- [ ] P 🔁 every 2 years 📅 2028-02-29',
       '- [ ] Q 🔁 every 2 months on the 31st 📅 2026-12-31',
       '- [ ] R 🔁 every month on the last when done',
-      '- [ ] S 🔁 every 1 week 📅 2026-12-14'
+      '- [ ] S 🔁 every 1 week 📅 2026-12-14',
+      '1. [ ] V 🔁 every month on the 2nd Tuesday 📅 2026-12-14',
+      '2) [ ] W 🔁 every week 🆔 abc 📅 2026-12-14'
     ]
-    const text = `${lines.join('\n')}\n> - [ ] T 🔁 every week 📅 2026-12-14\n1. [ ] U 🔁 every week 📅 2026-12-14\n`
+    const text = `${lines.join('\n')}\n> - [ ] T 🔁 every week 📅 2026-12-14\n`
     writeFileSync(file, text)
     for (const [index, line] of lines.entries()) assert.equal(await refused(tickNote(file, index + 1, line, true, GOLDEN_DAY)), 'task_recurs', line)
     assert.equal(await refused(tickNote(file, lines.length + 1, '> - [ ] T 🔁 every week 📅 2026-12-14', true, GOLDEN_DAY)), 'task_not_a_task')
-    assert.equal(await refused(tickNote(file, lines.length + 2, '1. [ ] U 🔁 every week 📅 2026-12-14', true, GOLDEN_DAY)), 'task_not_a_task')
     assert.equal(readFileSync(file, 'utf8'), text)
   })
 })
@@ -565,5 +562,140 @@ test('refuses, writing nothing, a 🔁 the reader does not take as the rule, sev
     writeFileSync(file, `${ticked}\n`)
     assert.equal(await refused(tickNote(file, 1, ticked, false, GOLDEN_DAY)), 'task_recurs')
     assert.equal(readFileSync(file, 'utf8'), `${ticked}\n`)
+  })
+})
+
+// Phase 10: numbered tasks. The golden lines are what the Tasks plugin (8.7.0) wrote to an invented note on
+// 2026-12-10 with five numbered lists, ticking H02, J01, K03, L02 and M01. Their fixtures are kept byte for byte.
+
+const NUMBERED_BEFORE = readFileSync(fileURLToPath(new URL('./fixtures/golden-numbered-before.md', import.meta.url)), 'utf8')
+const NUMBERED_TICKED = readFileSync(fileURLToPath(new URL('./fixtures/golden-numbered-ticked.md', import.meta.url)), 'utf8')
+
+/** The task of a numbered golden note by its id: its line (from 1) and text. */
+function numberedTask(text: string, id: string): { line: number; raw: string } {
+  const lines = text.split('\n')
+  const index = lines.findIndex((line) => /^[ \t]*\d+[.)] \[ \] /.test(line) && line.includes(` ${id} `))
+  return { line: index + 1, raw: lines[index] }
+}
+
+test('golden lines: ticking a numbered task that recurs writes what the Tasks plugin wrote, the numbers after it included', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Numbered.md')
+    const ids = ['H02', 'J01', 'K03', 'L02', 'M01']
+    // From the top down, each tick has the lines of the ones above it written already: one line more each.
+    writeFileSync(file, NUMBERED_BEFORE)
+    for (const [index, id] of ids.entries()) {
+      const task = numberedTask(NUMBERED_BEFORE, id)
+      await tickNote(file, task.line + index, task.raw, true, GOLDEN_DAY)
+    }
+    assert.equal(readFileSync(file, 'utf8'), NUMBERED_TICKED)
+    // From the bottom up, the lines of the others have not moved: the five ticks make the golden note, byte for byte.
+    writeFileSync(file, NUMBERED_BEFORE)
+    for (const id of [...ids].reverse()) {
+      const task = numberedTask(NUMBERED_BEFORE, id)
+      await tickNote(file, task.line, task.raw, true, GOLDEN_DAY)
+    }
+    assert.equal(readFileSync(file, 'utf8'), NUMBERED_TICKED)
+  })
+})
+
+test('golden lines: the reader says each of the five tasks can be pressed, and their lists are the ones the worker renumbered', () => {
+  const tasks = noteSegments(NUMBERED_BEFORE).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+  for (const id of ['H02', 'J01', 'K03', 'L02', 'M01']) {
+    const task = tasks.find((other) => other.raw?.includes(` ${id} `))!
+    assert.equal(task.renumber, true, id)
+    assert.equal(taskTickable(task), true, id)
+  }
+})
+
+test('a numbered task that does not recur ticks and unticks, and no number changes', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const text = '# T\n1. [ ] One\n2. [ ] Two 📅 2026-12-14\n3. Three\n    1) [ ] Deep\n'
+    writeFileSync(file, text)
+    await tickNote(file, 3, '2. [ ] Two 📅 2026-12-14', true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '# T\n1. [ ] One\n2. [x] Two 📅 2026-12-14 ✅ 2026-12-10\n3. Three\n    1) [ ] Deep\n')
+    await tickNote(file, 3, '2. [x] Two 📅 2026-12-14 ✅ 2026-12-10', false, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), text)
+    await tickNote(file, 5, '    1) [ ] Deep', true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '# T\n1. [ ] One\n2. [ ] Two 📅 2026-12-14\n3. Three\n    1) [x] Deep ✅ 2026-12-10\n')
+    // Where a recurring one cannot be renumbered, one that does not recur still ticks.
+    const odd = '9. [ ] Nine\nstray text\n10. [ ] Ten\n'
+    writeFileSync(file, odd)
+    await tickNote(file, 1, '9. [ ] Nine', true, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '9. [x] Nine ✅ 2026-12-10\nstray text\n10. [ ] Ten\n')
+  })
+})
+
+test('unticking a numbered task that recurs leaves the numbers as they are, wherever it is', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const text = '4. [ ] Wash 🔁 every week 📅 2026-12-21\n5. [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10\nstray\n'
+    writeFileSync(file, text)
+    await tickNote(file, 2, '5. [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10', false, GOLDEN_DAY)
+    assert.equal(readFileSync(file, 'utf8'), '4. [ ] Wash 🔁 every week 📅 2026-12-21\n5. [ ] Wash 🔁 every week 📅 2026-12-14\nstray\n')
+  })
+})
+
+const WASH = (marker: string, indent = ''): string => `${indent}${marker} [ ] Wash 🔁 every week 📅 2026-12-14`
+const WASH_NEXT = (marker: string, indent = ''): string => `${indent}${marker} [ ] Wash 🔁 every week 📅 2026-12-21`
+const WASH_DONE = (marker: string, indent = ''): string => `${indent}${marker} [x] Wash 🔁 every week 📅 2026-12-14 ✅ 2026-12-10`
+
+test('a numbered task that recurs is renumbered in the shapes the golden lines hold, and in no other: the reader and the worker agree', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    // [name, the lines of the note (the task is the first), the lines that follow the new and the ticked line, or null when the shape is not held].
+    const shapes: [string, string[], string[] | null][] = [
+      ['alone', [WASH('3.')], []],
+      ['a numbered item after it', [WASH('3.'), '4. Plain'], ['5. Plain']],
+      ['a run of tasks and items', [WASH('3.'), '4. [ ] B', '5. C', '6. [x] D'], ['5. [ ] B', '6. C', '7. [x] D']],
+      ['a blank line ends the run', [WASH('3.'), '4. B', '', 'stray', '9. X'], ['5. B', '', 'stray', '9. X']],
+      ['a bullet at its indentation ends the run', [WASH('3.'), '4. B', '- bullet', 'stray'], ['5. B', '- bullet', 'stray']],
+      ['a less indented line ends the run', [WASH('3.', '    '), '    4. B', '5. C', 'stray'], ['    5. B', '5. C', 'stray']],
+      ['a heading ends the run', [WASH('3.'), '4. B', '', '# Next', '1. Z'], ['5. B', '', '# Next', '1. Z']],
+      ['the other delimiter, throughout', [WASH('3)'), '4) B'], ['5) B']],
+      ['tabs, as the task has them', [WASH('3.', '\t'), '\t4. B'], ['\t5. B']],
+      ['digits that do not grow', [WASH('7.'), '8. B'], ['9. B']],
+      ['a line of text at its indentation', [WASH('3.'), 'stray'], null],
+      ['a wrapped line, deeper', [WASH('3.'), '   wrapped'], null],
+      ['a sub-list, deeper', [WASH('3.'), '    - sub'], null],
+      ['a sub-list after an item', [WASH('3.'), '4. B', '    - sub'], null],
+      ['a number that is not the next', [WASH('3.'), '5. B'], null],
+      ['the same number again', [WASH('3.'), '3. B'], null],
+      ['the other delimiter after it', [WASH('3.'), '4) B'], null],
+      ['an item that gains a digit', [WASH('8.'), '9. B', '10. C'], null],
+      ['the task itself gains a digit', [WASH('9.')], null],
+      ['an indentation of other characters', [WASH('3.', '    '), '\t4. B'], null],
+      ['an indentation of other width, deeper', [WASH('3.', '  '), '    4. B'], null],
+      ['a code fence at its indentation', [WASH('3.'), '```', 'code', '```'], null],
+      ['a number with a leading zero', [WASH('03.')], null],
+      ['a comment line', [WASH('3.'), '%% note %%', 'x'], null]
+    ]
+    for (const [name, lines, rest] of shapes) {
+      for (const eol of ['\n', '\r\n']) {
+        // The last line has its end in one note and none in the other.
+        for (const end of [eol, '']) {
+          const text = lines.join(eol) + end
+          writeFileSync(file, text)
+          const raw = lines[0]
+          const tasks = noteSegments(text).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+          const task = tasks.find((other) => other.raw === raw)
+          assert.ok(task, `${name}: ${JSON.stringify(noteSegments(text))}`)
+          assert.equal(task.renumber, rest !== null, name)
+          assert.equal(taskTickable(task), rest !== null, name)
+          if (rest === null) {
+            assert.equal(await refused(tickNote(file, 1, raw, true, GOLDEN_DAY)), 'task_renumber', name)
+            assert.equal(readFileSync(file, 'utf8'), text, name)
+            continue
+          }
+          await tickNote(file, 1, raw, true, GOLDEN_DAY)
+          const marker = /^([ \t]*)(\d+)([.)])/.exec(raw)!
+          const expected = [WASH_NEXT(`${marker[2]}${marker[3]}`, marker[1]), WASH_DONE(`${Number(marker[2]) + 1}${marker[3]}`, marker[1]), ...rest]
+          // A note of one line and no line end has none to copy: the new line is above with a line feed.
+          const joined = lines.length === 1 && end === '' ? expected.join('\n') : expected.join(eol) + end
+          assert.equal(readFileSync(file, 'utf8'), joined, `${name} ${JSON.stringify(eol)} ${JSON.stringify(end)}`)
+        }
+      }
+    }
   })
 })
