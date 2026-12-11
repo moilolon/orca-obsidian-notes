@@ -186,7 +186,9 @@ test('refuses a front matter line the reader is not sure of, writing nothing: a 
       ['a block scalar with an indentation indicator', 'open', ['notes: |2', '  dateModified: x'], true],
       ['an alias', 'open', ['copy: *base'], true],
       ['a tab', 'open', ['title: a\tb'], true],
-      ['a key with a space', 'open', ['my key: x'], true]
+      ['a space before the colon', 'open', ['título : x'], true],
+      ['a no-break space in a key', 'open', ['mi\u00a0clave: x'], true],
+      ['a look-alike of completedDate', 'open', ['completedDátе: x'], true]
     ]
     for (const [name, status, lines, done] of forms) {
       const text = `---\ntags: [task]\nstatus: ${status}\n${lines.join('\n')}\n---\nBody\n`

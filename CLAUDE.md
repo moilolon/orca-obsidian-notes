@@ -37,7 +37,8 @@ code.
   as chips; also pure and clock-free), `task-note-edit.ts` (whether a task note's front matter can
   be completed or undone, and its lines after: `status` in place, `dateModified` moved when there,
   `completedDate` last; it takes only a block each of whose lines it reads as YAML does, the rule
-  in its module comment, and refuses the rest; `taskNotePressable` is the one answer for the panel and the worker, as
+  in its module comment, and refuses the rest (a key may hold any Unicode letter and single inner
+  spaces, but not pass for one of the four names it acts on: `lookAlike`); `taskNotePressable` is the one answer for the panel and the worker, as
   `tickable` is for a task line, and it reads no clock and no zone: the moment and the day are
   arguments),
   `refs.ts` (the issues and pull requests a line refers to, as `owner/repo#123` or a GitHub or

@@ -165,10 +165,37 @@ test('anchors, aliases, tags, merge and complex keys, markers and directives ref
     assert.equal(after(...lines), 'tasknote_key_shape', lines.join(' / '))
 })
 
-test('a key of any character but ASCII letters, digits, underscore and hyphen refuses the note', () => {
-  for (const name of ['my key', 'título', 'a.b', '$k', '"k"', "'k'", '-k', 'k ', ' k', 'k‍'])
-    assert.equal(after(`${name}: x`), 'tasknote_key_shape', JSON.stringify(name))
+test('a key of Unicode letters, digits, marks, underscore, hyphen and single inner spaces is taken', () => {
+  for (const name of ['título', 'mi clave', 'fecha límite', 'año', 'niño_2', '名前', '締め切り 日', 'статус', 'Ελληνικά', 'ステータス', 'ID番号', 'término', 'x²', 'a-b c_d'])
+    assert.equal(after(`${name}: x`), null, JSON.stringify(name))
   assert.equal(after('notes_for_me: x', 'kebab-key: x', 'k2: x', '_k: x', '2026: x'), null)
+  assert.equal(after('título:', '  - a', 'mi clave: b'), null, 'with lines of its own')
+  // Two names YAML tells apart are taken, even when they differ only by how the accent is written.
+  assert.equal(after('título: a', 'título: b'), null)
+})
+
+test('a key with a space before the colon or twice, a sign of YAML, an invisible or a non-ASCII space refuses the note', () => {
+  const names = ['título ', 'mi  clave', ' k', 'k ', 'a.b', '$k', '"k"', "'k'", '-k', '́k', 'a #b', 'a,b', 'a[b]', 'a{b}', 'a&b', 'a*b', 'a!b', 'a|b', 'a>b', 'a%b', 'a@b', 'a`b', 'a?b',
+    'k ', ' k', 'mi clave', 'mi　clave', 'mi clave', 'k‍', 'k​', 'k⁠', 'k­', 'k͏', 'k️', 'kㅤ', 'ㅤ', 'k‮', 'k']
+  for (const name of names) assert.equal(after(`${name}: x`), 'tasknote_key_shape', JSON.stringify(name))
+})
+
+test('a top-level key that could pass for one of the four names without being it refuses the note', () => {
+  const names = [
+    // The case.
+    'Status', 'STATUS', 'datemodified', 'CompletedDate',
+    // Compatibility forms and accents.
+    'ｓｔａｔｕｓ', '\u{1d42c}\u{1d42d}\u{1d41a}\u{1d42d}\u{1d42e}\u{1d42c}', 'ſtatus', 'completedDaté', 'státus', 'dateMödified',
+    // Letters of another script in place of ASCII ones.
+    'stаtus', 'ѕtatus', 'сompletedDate', 'dateΜodified', 'recurrеnce', 'statuꜱ'
+  ]
+  for (const name of names) assert.equal(after(`${name}: x`), 'tasknote_key_shape', JSON.stringify(name))
+  // `recurrence` in another case is taken for one, and the note for one that recurs.
+  assert.equal(after('Recurrence: FREQ=DAILY'), 'tasknote_recurs')
+  // Nested, the same names are another property's: nothing is written there.
+  assert.equal(after('meta:', '  státus: x', '  Status: y'), null)
+  // A name of another script that keeps none of the ASCII letters is its own, and so is a longer one.
+  assert.equal(after('статус: x', 'statuses: x', 'my status: x', 'státuses: x'), null)
 })
 
 test('the structure around the lines: items, the first line, a key twice', () => {

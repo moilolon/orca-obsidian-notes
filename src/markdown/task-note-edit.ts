@@ -8,17 +8,19 @@
  *
  * The rule. This is not a YAML parser: it reads the block line by line, so it takes a note only when
  * every line of the block is one it reads as YAML does, and refuses the note otherwise, never guessing.
- * A line is complete on its own: a key (ASCII letters, digits, `_` and `-`, then `:` and a space or
- * the end of the line) or a `- ` item, holding a plain value, a quoted one that closes on that line or
+ * A line is complete on its own: a key (Unicode letters and digits, `_`, `-` and single spaces
+ * between them, then `:` and a space or the end of the line) or a `- ` item, holding a plain value, a quoted one that closes on that line or
  * a flow collection (`[…]`, `{…}`) that closes on it, with at most a comment after; or a comment, or
  * blank. Only two things reach past a line: a key or item with no value, whose deeper lines (or `- `
  * items at column 0) are its own, and a block scalar (`|` or `>`, with a `+` or `-` at most), whose
  * text is the lines deeper than it, none less deep than the first. Refused, then: a line deeper than a
  * value that ended above it, a value that does not close on its line, an anchor, alias, tag, merge or
- * complex key, a document marker or directive, a top-level key there twice, a tab or a control
- * character anywhere, and a key with any other character (a space, a quote, a byte-order mark, a
- * letter outside ASCII). So a line at column 0 is a key of the top-level mapping, and nothing above it
- * can make it part of another value. The nested lines are not checked against each other (their
+ * complex key, a document marker or directive, a top-level key there twice (byte for byte), a tab or
+ * a control character anywhere, a key with any other character (a space before the colon, a quote, a
+ * no-break or other space, a byte-order mark or another invisible one), and a top-level key that
+ * could pass for `status`, `dateModified`, `completedDate` or `recurrence` without being it
+ * (`lookAlike`). So a line at column 0 is a key of the top-level mapping, and nothing above it can
+ * make it part of another value. The nested lines are not checked against each other (their
  * indentation, a nested key twice): a block that is not YAML for that alone is not YAML before the
  * write or after it, since the write changes top-level lines only.
  *
@@ -52,8 +54,36 @@ type Key = (typeof KEYS)[number]
 
 /** `key: value` with a plain value after one or more spaces: no quote, list, block, anchor, tag or comment sign leads it. */
 const KEY_LINE = /^[A-Za-z]+: +(\S(?:.*\S)?)[ \t]*$/
-/** A key the reader takes, and what follows it: ASCII letters, digits, `_` and `-`, then `:` and a space or the end of the line. */
-const KEY_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*:(?= |$)/
+/**
+ * A key the reader takes, and what follows it: a letter, a digit or `_` first, then letters, digits,
+ * marks (an accent written apart), `_`, `-` and single spaces between them, then `:` and a space or
+ * the end of the line. Letters, digits and marks are Unicode's; none of them is a space, a quote, a
+ * sign of YAML or a control or format character.
+ */
+const KEY_NAME = /^[\p{L}\p{N}_](?:[\p{L}\p{N}\p{M}_-]| (?=[\p{L}\p{N}_-]))*:(?= |$)/u
+/** Characters Unicode lets a reader draw as nothing (the Hangul fillers are letters, the variation selectors marks): never in a key. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u
+/** The four names the module acts on, as the file must hold them. */
+const NAMES = ['status', 'dateModified', 'completedDate', 'recurrence'] as const
+
+/**
+ * Whether a key that is not one of the four names could pass for one: the same once its compatibility
+ * forms (full-width, mathematical letters) and accents are taken off and the case is folded, or the
+ * same length, some of its letters in place and every one that differs written outside ASCII
+ * (`сompletedDate` with a Cyrillic `с`). To YAML it is another key, so a write would leave the person two that read as one.
+ */
+function lookAlike(name: string): boolean {
+  if ((NAMES as readonly string[]).includes(name)) return false
+  const skeleton = Array.from(name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase())
+  return NAMES.some((known) => {
+    const target = Array.from(known.toLowerCase())
+    if (skeleton.join('') === target.join('')) return true
+    // A name of another script (`статус`) keeps none of the ASCII letters in place, and is its own.
+    const chars = Array.from(name)
+    const kept = chars.filter((char, at) => char.toLowerCase() === target[at]).length
+    return chars.length === target.length && kept > 0 && chars.every((char, at) => char.toLowerCase() === target[at] || char > '\u007f')
+  })
+}
 /** A tab, or a control or format character no front matter of TaskNotes holds: refused anywhere in the block. */
 const ODD_CHARACTER = /[\u0000-\u0008\u0009\u000b-\u001f\u007f-\u0084\u0086-\u009f\ufeff]/
 /** A line end to a YAML 1.1 reader (next line, line and paragraph separators), which this reader does not split on. */
@@ -207,6 +237,7 @@ function sureLines(content: readonly string[]): boolean {
     const body = item ? rest.slice(1).replace(/^ +/, '') : rest
     const column = item ? line.length - body.length : indent
     const key = KEY_NAME.exec(body)
+    if (key && INVISIBLE.test(key[0])) return false
     let kind: 'empty' | 'block' | 'closed' | null
     let owner: number
     if (key) {
@@ -221,7 +252,7 @@ function sureLines(content: readonly string[]): boolean {
       // An item at column 0 belongs to the key with no value just above it, or follows another item.
       if (item && !(top === 'item' || (top === 'open' && !deeper))) return false
       if (key) {
-        if (!item && keys.has(key[0])) return false
+        if (!item && (keys.has(key[0]) || lookAlike(key[0].slice(0, -1)))) return false
         if (!item) keys.add(key[0])
       }
       top = item ? 'item' : kind === 'empty' ? 'open' : 'other'
