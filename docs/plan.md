@@ -23,8 +23,9 @@ phases here first, and who reads and approves them before any worker is sent, is
    reopening a task note that does not recur changes the three lines of its front matter
    phase 9 names. A later phase may add an action that
    writes more, with its contract in this plan and the owner's yes to it.
-   Its other writes are the vault list and what the panel remembers (the persisted atoms of
-   `src/panel/state.ts`), in the plugin's own storage, and, in a development folder only, the
+   Its other writes are the vault list, in the plugin's own storage, what the panel
+   remembers (the persisted atoms of `src/panel/state.ts`), which the components runtime
+   keeps for the plugin until phase H1b moves it to that storage, and, in a development folder only, the
    pictures of its own `cache/` folder: an installed copy writes nothing there.
 3. Nothing is downloaded: a README badge is drawn from its address, never fetched. A note's
    text reaches an agent in a single case: the person sends it to one of their Orca (phase 6),
@@ -129,9 +130,14 @@ told again.
   whose entry is a `.ts` file is transpiled and resolves extensionless imports, as Orca's
   authoring guide says. Seen and not in the guide: a `.ts` file named in a page's `<script>`
   or imported with its extension from a `.js` file loads; an extensionless `import()` from a
-  `.js` file fails. From an installed copy (S7, once, on Windows) the same loaded, and a `.ts`
-  entry importing `.js` modules with their extension or without; whether that copy is checked
-  on mount was not seen.
+  `.js` file fails. From an installed copy (S7, once, on Windows) these loaded: module scripts that import
+  each other, an inline module, dynamic `import()`, a `.ts` entry with the reader, and a
+  `.ts` entry importing `.js` modules with their extension or without. Not run there: an
+  import map, a `.ts` file named in a page's `<script>`, a `.ts` imported with its extension
+  from `.js`. Whether that copy is checked on mount was not seen. The frame's own
+  `Content-Security-Policy` was never read; an inline script and an inline module ran in it.
+  What the components runtime keeps for a plugin (`persist: 'plugin'`) is not the plugin's
+  storage, and Orca's types give a page only the storage.
 - Orca's worker host (S7, once, Node 24.23 on Windows) loads `.js` modules beside a worker's
   `.ts` ones, imported statically and by `import()`.
 - Node strips the types of a `.ts` file with `module.stripTypeScriptTypes`, marked
@@ -269,7 +275,9 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 ### Open
 
-None.
+| Id | Question | Before | If no |
+| --- | --- | --- | --- |
+| S8 | What does Orca's frame do with the page's mechanics? On one throwaway plugin with a `.ts` entry, loaded once by the owner from a development folder and, in the same sitting, installed from its folder: (a) does a module that imports nothing, filled by the entry before the state is read, give the unchanged `state.ts` its atoms; (b) does a picture of a plugin file, given by a relative address, show, one written after the page loaded included; (c) do `Mod+Alt+O` and Orca's own shortcuts work while the focus is inside the page; (d) does opening an `https` address from a press ask the person first, and does a components `Link` ask the same; (e) does an `<img onerror>` put in on purpose run, and does the frame still work when the page carries its own `Content-Security-Policy`; (f) what shape has the rejection of a request the worker refused; (g) does the page read and write the plugin's storage before its first draw? | H2 | Each no is written into *The move to an HTML panel* before H2: (a) the entry hands the filling another way; (b) pictures go as bytes; (c) and (d) become exceptions for the owner to accept or the move stops; (e) the page relies on its own rules alone; (f) the stand-in copies what was seen; (g) the move stops until what the panel remembers has another home. |
 
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
@@ -764,7 +772,7 @@ releases nothing, so the catalog shows them with the next version a later reques
 
 **Out.** A new cover or icon.
 
-**Files.** `assets/screenshots/*`, `orca-plugin.json`, scenarios in `src/panel/panel.check.ts`,
+**Files.** `assets/screenshots/*`, `orca-plugin.json`, scenarios in `src/page/scenarios.ts`,
 `CLAUDE.md` (how they are redrawn; by hand, where the owner took them).
 
 **Accepted when.** `npm run validate` passes; each picture was opened and shows what its `alt`
@@ -1003,225 +1011,326 @@ own list to the panel's tasks.
 
 The owner wants the panel to be an HTML page, with what the checks rest on today kept
 (S1, S4, S6 and S7, section 5). Phases 0 to 6 and 8 to 10 are built on components and merged.
-The move is phases H1 to H8, built one after another: each is one pull request, and none runs
-beside another, since they share the page, its styles and its tooling. Phase 7 comes after.
+The move is spike S8 and phases H1 to H9. They are built one after another, but H4, which may
+run beside H5 and H6: the others share the page, its start and its tooling. Phase 7 comes
+after.
 
 **What every phase of the move holds.**
 
 - The move adds nothing and takes nothing away: when it ends the panel does what it did on
-  components, view by view, and what an HTML page could do besides (the search box taking the
+  components, view by view. What an HTML page could do besides (the search box taking the
   focus, pictures in an installed copy, colors of its own) is left for phases written after
-  it. The one thing given up is named in H4.
+  it. Two exceptions, each the owner's to accept before its phase is built: what the page's
+  Markdown reads less than Orca's (H4), and the tree drawn with no limit of entries (H5).
+  If S8 finds a third (the shortcut with the focus in the page, a question before a web
+  link opens), it is written here before H2.
 - The move can be undone, as the owner asked on 2026-12-10: only the views change with the
   kind of panel. The worker, the protocol, the readers, the state and the actions do not know
-  which kind draws them, and no rule of the plugin lives in a view. H1 makes that so and holds
-  it with an import test. The components views are not kept alive beside the HTML ones after
-  the switch: they stay in the history at the commit H7 names, and H8 proves the way back
-  once. What the HTML views gain after the move has no components form, so going back later
-  costs writing that too.
+  which kind draws them, and no rule of the plugin lives in a view: H1 moves out of the
+  views what they hold of it today, and an import test keeps it so. The components views
+  are not kept alive beside the page after the switch: they stay in the history at the
+  commit H8 names, and H9 proves the way back once. Until H9 has run, no phase removes an
+  atom, an action or a shared module the components views use. What the page gains after
+  the move has no components form, so going back later costs writing that too.
 - The code stays TypeScript, with no build step and no dependency. Orca's frame and its
-  worker host load `.ts` as it is (S6, S7), and `tsc` checks it as today. A view of the page
-  holds no JSX: it is a function that takes what it draws and returns HTML text, so Node's
-  own type stripper can load it in the tooling (S7). The readers stay in `src/markdown/`
-  as `.ts`, shared by the panel and the worker.
-- Every value that comes from a note, a path, the vault or the worker reaches the page
-  through one escaping function, and no view builds HTML from such a value any other way.
-  A link is followed only by the plugin's own code: `http`, `https` and `mailto` through the
-  host, a note or a file through the actions, as today; nothing else is an address the page
-  opens. The page loads nothing from the network (rule 3) and holds no inline event handler.
-- Until H7 the manifest names the components panel, which is what the person runs: the HTML
+  worker host load `.ts` as it is (S6, S7), and `tsc` checks it as today, with
+  `verbatimModuleSyntax` and `erasableSyntaxOnly` on from H2, so that what `tsc` passes the
+  tooling can load. A view of the page holds no JSX: it is a function that takes what it
+  draws and returns HTML. The page's entry is a `.ts` file, the way Orca's guide documents
+  and the one seen from a development folder and from an installed copy; the stylesheet is
+  added by the entry. The readers stay in `src/markdown/` as `.ts`, shared with the worker.
+- A page built from a person's notes is held safe by where a value may go, not by escaping
+  alone. HTML is made only by one tagged template, which escapes every value it is given
+  and whose result has a type of its own, so `tsc` refuses a plain text where HTML is
+  drawn. A value from a note, a path, the vault or the worker goes only into text or into a
+  quoted attribute that is not an address, a `style`, an event handler, an `id`, a `name` or
+  a `for`. The page has no `href`: a link is a button, and only the plugin's code follows
+  it (`http`, `https` and `mailto` through the host, a note or a file through the actions).
+  An `src` is only a picture the worker answered (a file of `cache/` or `assets/sections/`,
+  by its pattern) or a `data:` picture the page made from bytes; never an address of the
+  web (rule 3). A `style` holds only values the plugin worked out and checked (a section's
+  color by its pattern, an alignment of its list). The page has no inline handler, and a
+  press reaches an action through one listener. A source test holds each of these, and a
+  test with a note made to break out finds no element with an `on…` attribute, no `script`,
+  `iframe`, `object` or `base`, and no `javascript:` anywhere. Orca's own guard on the frame
+  was never read (section 2): the page carries its own `Content-Security-Policy` if S8 shows
+  Orca's frame works under one.
+- Until H8 the manifest names the components panel, which is what the person runs: the
   page grows in `src/page/` and is seen through the tooling only. A phase's proof is the
-  tooling's tests and its captures, which the coordinator opens (section 4); the owner looks
-  at the page in Orca once, at H7, before it is merged.
-- Each view of the page has, in the tooling, the scenarios and the tests its components view
-  has in `panel.check.ts` and `panel.test.tsx`: a test is carried over, not dropped. A test
-  that cannot be carried over is named in the phase's report with the reason.
+  tooling's tests and its captures, which the coordinator opens (section 4); the owner
+  looks at the page in Orca once, at H8, before it is merged.
+- Each view of the page has, in the tooling, the scenarios and the tests its components
+  view has in `panel.check.ts` and `panel.test.tsx`. Before a phase is built its brief lists
+  which tests it carries over and which it cannot, with the reason; the reviewer checks the
+  list against `main`.
+- H1b releases a version; H2 to H7 change nothing the person runs, and are `refactor`,
+  `test` or `chore` pull requests the coordinator merges; H8 releases the page.
 
-#### Phase H1. One door to Orca's runtime
+#### Spike S8, before H2
 
-**Scope.** What the state and the actions take from Orca's components runtime (`atom`,
-`derived`, `read`, `set`, `plugin`, `env`) comes through one module of the plugin's own,
-`src/panel/host.ts`, which today hands on Orca's. Nothing the person sees changes.
+S8 is in section 5. It is one throwaway plugin the owner loads once; H1 does not wait for it.
 
-**Out.** Any view. Any change to what the state or an action does.
+#### Phase H1. The panel ready to be drawn by either kind
 
-**Files.** New `src/panel/host.ts` and `src/panel/imports.test.ts`. The import lines of
-`src/panel/state.ts`, `src/panel/i18n.ts` and `src/panel/actions/*.ts`. `CLAUDE.md`.
+Two pull requests.
 
-**Accepted when.** `imports.test.ts` fails if a file of the state or the actions imports
-`orca` other than through `host.ts`, if one of them imports a view, or if a view imports
-anything but the state, the actions, the readers and what draws; the tests of `main` pass
-unchanged; the four checks pass.
+**H1a. Scope.** What the state and the actions take from Orca's components runtime comes
+through one module of the plugin's own, `src/panel/host.ts`, which imports nothing: each
+kind of panel fills it before the state is read (the components entry does, with Orca's).
+It holds `atom` with its persistence, `derived`, `read`, `set`, `env` with its theme,
+`plugin.request` with its options, `plugin.on` for the worker's three posts
+(`notes.changed`, `notes.searchCommand`, `agents.noteNotSent`), the panel's end as a signal,
+and opening a web address. The panel's start (the vault list and its retries, the order of
+the start and the search command, following the disk) moves from `panel.tsx` to an action
+both kinds call. The rules the views hold today move to modules beside the state, with
+their tests: the tree's filter, counts, limit and what is drawn (`views/notes.tsx`), the
+grouping of results and the recent notes (`views/search.tsx`), the tones, lists and
+recurrence text of the header (`views/note-header.tsx`), a task's chips and boxes
+(`segments/tasks.tsx`), an image's size (`segments/layout.tsx`); and each `set` a view calls
+from a handler becomes an action. Nothing the person sees changes.
+
+**H1a. Files.** New `src/panel/host.ts`, `src/panel/imports.test.ts`, `src/panel/actions/start.ts`
+and the modules that take the views' rules, with the tests moved with them. Lines in
+`src/panel/state.ts`, `src/panel/actions/*.ts`, `src/panel/panel.tsx`, the views and the
+segments that lose those rules. The type `TreeItem` moves to `src/protocol.ts`. `CLAUDE.md`.
+
+**H1a. Accepted when.** `imports.test.ts` fails if a file of the state or the actions imports
+`orca`, a type included, or a view; if a view imports anything but the state, the actions,
+the modules of rules, the readers and what draws; and if a view holds a `set`. Every test
+of `main` passes, moved or not, none dropped; the four checks pass.
+
+**H1b. Scope.** What the panel remembers (the vault, the last note, the trail, the recent
+notes, the open folders, the tag order, the two switches and the last kind of agent) moves
+from the components runtime's own keeping, which a page cannot read, to the plugin's
+storage (`storage:own`), under keys no key of the worker's equals. The components panel
+copies each value once, the first time it finds the storage empty of it. This is a
+`feature` pull request: it must reach whoever has the plugin before H8 does.
+
+**H1b. Files.** Lines in `src/panel/host.ts`, `src/panel/state.ts`, the components entry and
+their tests. `README.md` if it says where this is kept. Rule 2's sentence on it in this plan
+is corrected with this change.
+
+**H1b. Accepted when.** A test for each remembered value: kept in the old place and not in
+the storage, it is read once and written to the storage; found in both, the storage wins;
+a test that no key is one the worker stores; live, by the coordinator on the clean copy,
+that the vault and the last note are still there after the update; the four checks pass.
+
+**H1b. Risks.** Whoever updates from a version before this one straight to H8's starts with
+the panel's defaults; the vault list itself is the worker's and stays.
 
 #### Phase H2. The tooling
 
 **Scope.** The repo's own stand-in for `orca plugin check`, `shot` and the testing kit, from
 S4 and S7: a loopback server that answers the page's files (a `.ts` file with its types
 stripped by Node), a browser the machine already has run with no window, a stand-in for the
-host (the requests answered by the real worker's handlers over the invented vault, the theme
-variables of section 2 in light and dark), and three commands over them: tests that mount the
-page, press and read it; a check that renders every scenario once in both themes and fails on
-anything the page throws; and a capture of a scenario at the sidebar's width. With it, the
-page's skeleton: `src/page/index.html`, its entry, and `host.ts`'s second filling, the page's
-own (`atom`, `read` and `set` that redraw, `plugin` and `env` from what Orca gives a page).
+host, and three commands over them: tests that mount the page, press and read it; a check
+that renders every scenario once in both themes; and a capture of a scenario. With it, the
+page's skeleton: its entry, its filling of `host.ts` (atoms that redraw, kept in the
+storage and read before the first draw, `derived`, the theme and its changes, the worker's
+posts, the signal on the page's end), and a placeholder view.
 
-**Out.** Any view beyond a placeholder. The manifest. A new package: the tooling is Node and
-the browser, as S4's was. A change to `checks.yml` (the check runs inside `npm test`, as S6
-saw it do on the Linux job).
+**Out.** Any view beyond the placeholder. The manifest. A new package. A change to
+`checks.yml` (the check runs inside `npm test`, as S6 saw on the Linux job).
 
 **Files.** New `tools/page/` (the server, the browser driver, the stand-in host, `check`,
-`shot`) with its tests. New `src/page/index.html`, `src/page/main.ts`, `src/page/host.ts`,
-`src/page/scenarios.ts`. `package.json` (scripts `check:page` and `shot:page`, and
-`engines.node` with the lowest Node the stripper was run on). `CLAUDE.md`.
+`shot`) with its tests. New `src/page/main.ts`, `src/page/host.ts`, `src/page/scenarios.ts`.
+`package.json` (scripts `check:page` and `shot:page`; `engines.node` with the lowest Node
+the stripper was run on). `tsconfig.json` (the two flags). `CLAUDE.md`.
 
 **Contract.**
+- The stand-in host answers the page's requests. The requests that only read (the vault's
+  tree, a note, the search, the tags, the backlinks, the drawings) are answered by the
+  worker's own handlers over a copy of the invented vault in a temporary folder, with the
+  pictures written to a temporary folder too, if the tooling can load them (through
+  `orca plugin test`'s `mountWorker`, which is where the tooling's tests run); if it cannot,
+  by functions that read the same vault, as S4's did, and the report says so. Every other
+  request (a folder dialog, opening an app, the launcher, the agents, a write to a note) is
+  a stand-in that records what it was asked and touches nothing. It posts the worker's
+  three events when a scenario says so, refuses a request over 64 KiB and an answer over
+  1 MiB, and rejects as Orca's frame does, in the shape S8 recorded.
+- A scenario names the text it must show; the day is pinned in the page before its code
+  runs, as `panel.check.ts` does; what was remembered is given as the storage.
 - The server answers only files of the repository's folder, on the loopback address, on a
   port the system picks, and refuses what Orca's frame refuses (an extensionless `import()`
-  from a `.js` file, section 2), so a test cannot pass where Orca fails.
-- The call to Node's type stripper, which Node marks experimental, sits in one function.
-- A run has a time limit and ends its browser, whatever happens.
-- A capture is of the page on a scenario of the invented vault and nothing else: it cannot
-  show the owner's Orca, which it never touches.
+  from a `.js` file, section 2).
+- The check fails on anything the page throws, on a scenario that draws nothing or lacks
+  its text, and on any request the page makes to an address that is not the server's.
+- The call to Node's type stripper, marked experimental, sits in one function. If Node
+  changes it, `tsc`, already here, can write the same files to a temporary folder.
+- A run has a time limit and leaves no browser running, whatever happens.
+- A capture is 556 pixels wide, the frame's width S6 measured, of the page on a scenario
+  and nothing else: it cannot show the owner's Orca, which it never touches.
+- `tools/` holds scripts for the repo's checks, which the plugin never runs: it is no
+  executable the plugin ships (rule 1).
 
 **Accepted when.** The tooling's tests pass under `orca plugin test` on Windows and on the
-Linux job; the check fails on a scenario made to throw and on one made to draw nothing; a
-capture of the placeholder in light and in dark is opened by the coordinator; the four checks
-pass and `npm run check:page` exits 0.
+Linux job; tests show the check failing on a scenario that throws, one that draws nothing,
+one that lacks its text and one that asks the network; that the server refuses the
+extensionless `import()`; that a run past its limit ends with no browser left; a capture of
+the placeholder in light and in dark is opened by the coordinator; the four checks pass
+and `npm run check:page` exits 0.
 
-**Risks.** The tooling shows the page's logic, not Orca's loader: what Orca's frame does with
-the page is seen only at H7. Node may change its stripper: one function to change.
+**Risks.** The tooling shows the page's logic, not Orca's loader: S8 says what the frame
+does, and the whole page meets it only at H8.
 
 #### Phase H3. What draws
 
-**Scope.** The blocks every view of the page is made of, as functions that return HTML text,
-and their one stylesheet on Orca's theme variables: text and heads, a row and a stack, a
-button and an icon button, a badge, a callout, a rule, a selector, a text box, a switch, a
-spinner, the empty state, a list and its rows, the band of segments, and the icons the views
-use, drawn in the repo as inline SVG. With them, the escaping function, the way a press
-reaches an action (one listener on the page, an action named on the element), and the redraw
-(a change of an atom draws the view again and keeps the scroll and the focus).
+**Scope.** The blocks every view of the page is made of, as functions that return HTML,
+and their styles on Orca's theme variables, a file per block: text, a heading, a row and a
+stack, a button and an icon button with its tooltip, a link drawn as a button, a badge, a
+callout, a rule, a selector, a text box, a switch, a spinner, a placeholder for what loads,
+the empty state, a list and its rows, a tree with its keyboard, a table of keys and values,
+a picture, inline code, a group of tools with its name, the band of views, and the icons,
+drawn in the repo as inline SVG constants. With them: the tagged template and its type, the
+one listener that takes a press to an action named on the element, and the redraw (a change
+of an atom or of the theme draws the view again and keeps the scroll, the focus, the caret
+and a text being composed).
 
 **Out.** Any view. A look of its own: the blocks follow Orca's values (section 2).
 
-**Files.** New `src/page/draw/` (one file per block, `escape.ts`, `events.ts`, `style.css`,
-`icons.ts`) with its tests, and a scenario that shows every block.
+**Files.** New `src/page/draw/` with its tests, a scenario that shows every block, and the
+texts the blocks need in `src/panel/i18n.ts`, in every language (rule 6): Orca's components
+brought their own labels, and the page supplies them.
 
-**Accepted when.** A test per block; a test that the escaping function leaves no way out of
-a text or an attribute for a value made to try (`<`, `"`, `'`, a backtick, `&`, a
-`javascript:` address, a line end); a test that every block can be reached and pressed with
-the keyboard and names itself to a screen reader; captures of the scenario of every block in
-light and dark, opened; the four checks pass.
+**Accepted when.** A test per block. The source tests and the test of a note made to break
+out that the rules above name. A test that each block that can be pressed is reached and
+pressed with the keyboard, and that the browser's accessibility tree gives it a name. A
+test that a redraw keeps the caret and the selection of a text box, and does not break a
+text typed through an input method. Captures of the scenario in light and dark, opened.
+The four checks pass.
 
 **Risks.** The keyboard and the screen reader were Orca's work and are now the plugin's.
 
 #### Phase H4. Markdown on the page
 
-**Scope.** The text Orca's `Markdown` draws today (the `markdown` segments, callout bodies,
-and the cells the reader leaves as Markdown) drawn by the plugin: paragraphs, emphasis,
-inline code, links, bullet and numbered lists with their nesting, quotes, code blocks, tables
-and rules.
+**Scope.** What Orca's `Markdown` draws for the panel today, drawn by the plugin: the
+`markdown` segments with the vault's pictures inside their text, the bodies of callouts,
+the text of a heading and of a task (struck through when done or cancelled), and a
+diagram's fallback as code. Paragraphs and lists are drawn from what the reader already
+makes of them (its runs and its list lines); new are emphasis, strikethrough, quotes, code
+blocks, tables and rules. An alignment comes from the segment, never from HTML.
 
-**Out.** Anything else of Markdown: it shows as its text. Raw HTML in a note, which shows as
-text, as the reader already hands the HTML it reads as segments of its own. Coloring code.
-Math. Footnotes.
+**Out.** Anything else of Markdown, which shows as its text: raw HTML in a note, coloring
+code, math, footnotes. The list is agreed with the owner before the phase is built, from a
+capture of one invented note that holds everything, taken on components, which shows what
+Orca's `Markdown` draws of each.
 
-**Files.** New `src/markdown/blocks.ts` (pure: a Markdown text into a small tree of blocks
-and runs, reusing `inline.ts`) with its test; new `src/page/draw/markdown.ts` with its test.
+**Files.** New `src/markdown/blocks.ts` (pure: a text into blocks and runs, over `inline.ts`)
+with its test; new `src/page/draw/markdown.ts` with its test; invented notes in the
+fixture vault for each kind, nested lists and quotes, a callout whose body holds a list and
+a table, the inline HTML READMEs use, and a note of a few hundred KiB.
 
-**Contract.** The tree holds text and kinds, never HTML: the page's function draws it through
-the escaping function. A link's address is kept only if it is `http`, `https` or `mailto`;
-any other is drawn as its text. A text the module does not read is one paragraph of that
-text, whole: nothing of a note is dropped.
+**Contract.** The module's tree holds text and kinds, never HTML: the page draws it through
+the tagged template. A web address is kept only if it is `http`, `https` or `mailto`; any
+other is drawn as its text. What the module does not read is drawn as its text, whole.
 
-**Accepted when.** A test per kind, with its nesting; a test that every character of each
-note of the invented vault is in what is drawn, in order; a test with addresses and HTML made
-to break out; the scenarios of the invented vault's notes captured and opened beside the same
-note on components, and what differs listed in the report; the four checks pass.
+**Accepted when.** A test per kind, with its nesting. For every block of every note of the
+fixture vault, the text drawn is the block's text with its marks taken out by one
+reference function of the test's own, and a construct not read appears whole. The test of
+addresses and HTML made to break out. The long note drawn within a time the brief names,
+on the Linux job. The captures opened, and the list of what differs from components, by the
+owner's look at the same notes in Orca where no capture of components counts (section 4).
+The four checks pass.
 
-**Risks.** This is the largest piece of the move, and where the page will differ from
-components: Orca's `Markdown` reads more of Markdown than this module will. What a note
-shows differently is the one thing the move gives up, and the report lists it.
+**Risks.** This is the largest piece of the move and where the page differs from
+components.
 
 #### Phase H5. The shell, the vaults page and the tree
 
 **Scope.** The page's shell (the head with back, forward and "back to top", the vault and
-its actions, the band of views) and two views: the vaults page and the tree of notes with its
-filter.
+its actions, the band of views, the error above them) with its first states (the spinner
+while the vault list loads, the error with its retry, the page that adds a vault), and two
+views: the vaults page and the tree of notes with its filter.
 
 **Out.** The search and the reading view, which show a placeholder.
 
 **Files.** New `src/page/shell.ts`, `src/page/views/vaults.ts`, `src/page/views/notes.ts`
 with their tests and scenarios.
 
-**Contract.** The page scrolls by itself, so the box keyed by `toTop` goes and "back to top"
-scrolls. The tree draws only the rows of the open folders, as `notes.tsx` does past 2,000
-entries, at every size: the note about the limit and the folders that cannot open go, since
-the limit was Orca's `Tree`.
+**Contract.** The page scrolls by itself: it has no box keyed by `toTop`, and scrolls to its
+top when that atom changes, which stays. The tree draws the rows of the open folders at
+every size, with no limit of entries: the note about the limit and the folders that cannot
+open are not drawn (the second exception above). The modules that work the limit out stay
+for the components views.
 
-**Accepted when.** The tests and scenarios `panel.test.tsx` and `panel.check.ts` hold for
-these views pass on the page; a vault of 5,000 invented entries opens every folder and draws
-in the time the test sets; captures opened; the four checks pass.
+**Accepted when.** The tests the brief lists as carried over pass on the page; those about
+the limit are listed as not carried, with this contract as the reason. A vault of 5,000
+invented entries, on the Linux job: every folder opened draws within a time the brief
+names, and so does each key typed in the filter. Captures opened. The four checks pass.
 
 #### Phase H6. The search
 
-**Scope.** The search view: the box, the results by name and by content, the tags.
+**Scope.** The search view: the box, the results by name and by content in their folded
+groups, the note that the list was cut, the tags, the recent notes and their clearing.
 
 **Out.** The search box taking the focus by itself.
 
 **Files.** New `src/page/views/search.ts` with its tests and scenarios.
 
 **Accepted when.** As H5, for this view; the command "Obsidian: Search notes" shows it, on
-the post and on the question at mount.
+the post and on the question at the start.
 
-#### Phase H7. The reading view, and the switch
+#### Phase H7. The reading view
 
 Two pull requests, in this order.
 
-**H7a. Scope.** The reading view: the note's header (the folders, the title, the properties,
-the task note's chips and its control, the menu that sends the note to an agent) and every
-kind of segment (headings with their lines, tasks with their boxes and chips, runs with
-their buttons, callouts, images, badges, diagrams, files, references), with the ticks and the
-sends working as on components. Pictures are shown as on components, from the files the
-worker writes or ships.
+**H7a. Scope.** The reading view and every kind of segment: headings with their lines,
+tasks with their boxes and chips and their ticks, runs with their buttons, callouts,
+pictures, badges, diagrams, files and references. Pictures are shown as on components,
+from the files the worker writes or ships, asked again when the theme changes.
 
-**H7a. Files.** New `src/page/views/reading.ts`, `src/page/views/note-header.ts`,
-`src/page/segments/` (one file per kind) with their tests and scenarios.
+**H7a. Files.** New `src/page/views/reading.ts` and `src/page/segments/` (a file per kind)
+with their tests and scenarios.
 
-**H7a. Accepted when.** As H5, for this view and every kind of segment; a tick, a completion
-and a send reach the worker with the same request as on components (a test per request,
-against `src/protocol.ts`); captures of every scenario of `panel.check.ts`, in light and
-dark, opened beside the components ones.
+**H7b. Scope.** The note's header: the folders, the title, the properties, a task note's
+chips and its control, the menu that sends the note to an agent and its error.
 
-**H7b. Scope.** The manifest names the page; the components views, their tests,
-`panel.check.ts` and the components filling of `host.ts` are removed; `npm run check` runs the
-page's check. The pull request's body names the last commit that holds the components panel.
+**H7b. Files.** New `src/page/views/note-header.ts` with its tests and scenarios.
 
-**H7b. Files.** `orca-plugin.json`, `package.json`, the removal of `src/panel/panel.tsx`,
+**Accepted when,** each for its part. The tests the brief lists as carried over pass on
+the page. A tick, a completion and a send reach the worker with the same request as on
+components (a test per request, against `src/protocol.ts`). Captures of every scenario,
+in light and dark, opened. The four checks pass.
+
+#### Phase H8. The switch
+
+**Scope.** The manifest names the page. The components views, their tests,
+`panel.check.ts` and the components entry are removed; the state, the actions and the
+modules of rules stay whole. `npm run check` runs the page's check. The pull request's
+body names the last commit that holds the components panel. It is a `feature` pull
+request.
+
+**Files.** `orca-plugin.json`, `package.json`, the removal of `src/panel/panel.tsx`,
 `src/panel/views/`, `src/panel/segments/`, `src/panel/ui.tsx`, their tests and
 `panel.check.ts`; `README.md`, `CLAUDE.md` (the structure, the captures, how a view is
-checked).
+checked). The sentences of sections 2 and 3 of this plan that describe components are
+changed with it, which needs the owner's yes.
 
-**H7b. Accepted when.** Live, by the owner, on the clean copy, after approving the manifest
-if Orca asks: the tree, the search, a note with tasks, a tick, a completion, a note sent to
-an agent, the command and its shortcut, in light and in dark; an installed copy made from
-the branch's folder shows the panel (the frame checks an installed copy otherwise than a
-development folder, section 2); the four checks pass; `npm run validate` shows no warning.
+**Accepted when.**
+- Live, by the owner, on the clean copy, after approving it if Orca asks, only what Orca
+  alone shows: the page loads; its look in light and in dark; a note with pictures; the
+  shortcut with the focus inside the panel; a web link opened; what the panel remembered
+  is still there. A tick, if any, on the invented vault.
+- An installed copy, once: the coordinator unloads the development copy (two copies would
+  ask for the same shortcut and the second would not load, section 2), the owner installs
+  the branch's folder and approves it, the panel is seen to load, the copy is removed and
+  the development copy loaded again.
+- The four checks pass; `npm run validate` shows no warning.
 
-**H7b. Risks.** Orca's frame is first seen with the whole page here. A panel of another kind
-may ask the owner for a new approval. A catalog version already installed moves to the page
-on its next update, with no way to choose.
+**Risks.** Orca's frame meets the whole page here. A catalog version already installed
+moves to the page on its next update, with no way to choose.
 
-#### Phase H8. The way back, proven once
+#### Phase H9. The way back, proven once
 
-**Scope.** On a throwaway branch from `main` after H7b, the components views come back from
-the commit H7b named, over today's state, actions, readers and worker, and the manifest
-names them again.
+**Scope.** On a throwaway branch from `main` after H8, the files H8 removed come back from
+the commit it named, and the manifest and the `check` script name them again.
 
-**Out.** Merging it. Anything the page gained after H7b.
+**Out.** Merging it. Anything the page gained after H8.
 
-**Accepted when.** The four checks pass on that branch as they did at the commit H7b named,
-with the tests of that commit; the coordinator reports what had to change besides the views,
-which should be nothing but `host.ts`'s filling and the manifest; the branch is deleted.
+**Accepted when.** The four checks pass on that branch with the tests of that commit, and
+`git diff` between `main` and the branch shows only the files H8 removed, the manifest and
+`package.json`'s scripts. Anything else that had to change is a fault the coordinator
+reports to the owner. The branch is deleted.
 
 ## 7. Task graph
 
@@ -1249,15 +1358,19 @@ graph TD
   P6 --> HTML
   P8 --> HTML
   I[Issues 59 to 62] --> HTML
-  HTML --> H1[H1 One door to the runtime]
+  HTML --> H1[H1 Ready for either kind]
+  HTML --> S8[S8 The frame and the page]
   H1 --> H2[H2 The tooling]
+  S8 --> H2
   H2 --> H3[H3 What draws]
   H3 --> H4[H4 Markdown on the page]
-  H4 --> H5[H5 Shell, vaults, tree]
+  H3 --> H5[H5 Shell, vaults, tree]
   H5 --> H6[H6 The search]
-  H6 --> H7[H7 The reading view, the switch]
-  H7 --> H8[H8 The way back]
-  H7 --> P7[7 Screenshots]
+  H4 --> H7[H7 The reading view]
+  H6 --> H7
+  H7 --> H8[H8 The switch]
+  H8 --> H9[H9 The way back]
+  H8 --> P7[7 Screenshots]
   S1 --> S4[S4 Tooling for an HTML panel]
   S4 --> S6[S6 Loading the reader, Linux]
   S6 --> S7[S7 The reader in the tooling, an installed copy]
@@ -1273,8 +1386,9 @@ Phase 2 waits for 1 for the invented vault its scenario uses. Phase 4 rewrites t
 Phase 5 adds to phase 4's `tick.ts`. Phase 6 waits for 3 because both add to the manifest and
 to the worker's start. Phase 8 touches neither `segments.ts` nor `inline.ts`, so it runs beside
 2 and 3. Phase 9 builds on the write of `tick.ts`, which 5 adds to, and adds to the header
-lines 6 adds to, so it follows both. The plan for the HTML panel waits for phases 5, 6, 9 and 10; S5, S6 and S7 are answered and issues 59 to 62 are closed. The phases of the move, H1 to H8, run one after another: they share the page, its styles and
-its tooling. Phase 7 draws the panel in its final form, so it follows H7.
+lines 6 adds to, so it follows both. The plan for the HTML panel waits for phases 5, 6, 9 and 10; S5, S6 and S7 are answered and issues 59 to 62 are closed. The phases of the move run one after another, but H4, which touches only its own module
+and its own block and may run beside H5 and H6. S8 runs beside H1. Phase 7 draws the panel
+in its final form, so it follows H8.
 
 Every phase node stands for the same chain: implementer, reviewer, fixer until the reviewer
 approves, live check, merge, report.
@@ -1282,9 +1396,10 @@ approves, live check, merge, report.
 | Wave | In parallel (at most four workers) | Waits for the owner |
 | --- | --- | --- |
 | Done | 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, S1 to S7, the plan for the HTML panel | |
-| 6 | H1, then H2, H3, H4, H5, H6 and H7a, one at a time | nothing: none releases a version or changes what runs |
-| 7 | H7b | the look at the page in Orca; a new approval if Orca asks; merging it |
-| 8 | H8, and 7 | the font of the screenshots |
+| 6 | H1a then H1b, and S8 beside them | loading S8's throwaway plugin once, and installing it; H1b releases a version |
+| 7 | H2, H3, then H4 beside H5 and H6, then H7a and H7b | the list of what H4 gives up, and the tree with no limit, before each is built |
+| 8 | H8 | the look at the page in Orca; installing a copy once; a new approval if Orca asks |
+| 9 | H9, and 7 | the font of the screenshots |
 | Any | The captures owed by phases 1, 2, 3, 4, 5, 6, 8, 9 and 10, by the coordinator | a look, where no capture counts |
 
 At the end of each phase the owner gets: what went in, the proof (check output and the capture, or the owner's look where none counted),
