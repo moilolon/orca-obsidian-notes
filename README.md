@@ -122,7 +122,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | Name | What it is |
 |---|---|
 | Orca `>=1.4.248` | The version the plugin needs (`engines.orca` in the manifest) |
-| Access | `trusted-worker`, `storage:own` for the list of vaults, and, to send a note to an agent, `workspace:read` and `agent:read` (list your workspaces and agents), `agent:launch` (start an agent) and `terminal:send` (type into a terminal). Orca words the last two as starting agents and typing into terminals, local and SSH: the plugin keeps to this machine itself. Orca asks for the approval on install |
+| Access | `trusted-worker`, `storage:own` for the list of vaults and what the panel remembers (the open note, the trail, the open folders and its switches), and, to send a note to an agent, `workspace:read` and `agent:read` (list your workspaces and agents), `agent:launch` (start an agent) and `terminal:send` (type into a terminal). Orca words the last two as starting agents and typing into terminals, local and SSH: the plugin keeps to this machine itself. Orca asks for the approval on install |
 | Vaults | Added in the panel's settings with the folder picker or by pasting the path; no environment variables |
 | Limits | Notes up to 1 MiB, 4000 entries in the tree (2000 rows drawn at once), 50 search results, 50 backlinks, images up to 10 MiB and a 200 MB image cache |
 

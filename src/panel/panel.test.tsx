@@ -1828,3 +1828,20 @@ test('every key the panel keeps in the storage starts with panel., which no key 
   for (const key of keys) assert.ok(key.startsWith('panel.'), key)
   await view.unmount()
 })
+
+test('the copy runs once: a value changed after it survives a start that finds the same old copy', async () => {
+  const shared = host()
+  const options = { host: shared, locale: 'en', persisted: { plugin: { vault: VAULT, tagOrder: 'az' } } }
+  const first = await mount(panel, options)
+  await first.settled()
+  assert.equal(shared.data().storage['panel.tagOrder'], 'az')
+  await first.press({ type: 'Button', text: 'Search' })
+  await first.settled()
+  await first.press({ type: 'Button', text: 'Most used' })
+  assert.equal(shared.data().storage['panel.tagOrder'], 'used')
+  await first.unmount()
+  const second = await mount(panel, options)
+  await second.settled()
+  assert.equal(shared.data().storage['panel.tagOrder'], 'used', 'the old copy did not come back over it')
+  await second.unmount()
+})
