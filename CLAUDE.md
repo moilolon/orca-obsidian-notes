@@ -60,7 +60,14 @@ code.
       kind of panel fills it with `fillHost` before the state is read, and it throws if it is
       used before. `components-host.ts` fills it with Orca's, and `panel.tsx` imports that module
       first, as does a test that reaches the state without the panel (`state.ts` makes its atoms
-      when it is first imported, and imports run in the order they are written). `plugin.ts` types
+      when it is first imported, and imports run in the order they are written). What the panel remembers (the atoms with a key and `persist`) is kept in the plugin's
+      storage (`storage:own`, reached by the panel itself, no request of the worker) under `panel.`
+      and the atom's key, which no key of the worker's (`vaults`) equals; Orca loads them before the
+      first draw. An earlier version kept them in the components runtime's own place: `components-host.ts`
+      holds each atom's old copy too, and `settled` (`whenStored` in `host.ts`, awaited first by
+      `actions/start.ts`) copies it to the storage once, only when the storage has no value of its
+      own (found in both, the storage wins), and never erases it, so a panel closed mid-start loses
+      nothing. `plugin.ts` types
       the worker's requests and posts by the protocol on top of it. The state, the actions and the
       rules import `orca` nowhere, types included, and `imports.test.ts` fails if they do.
     - `state.ts`: every atom, the persisted ones with their keys (a renamed key loses what the

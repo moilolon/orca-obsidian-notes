@@ -1,9 +1,10 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
+import { VAULTS_KEY as vaultsKey } from './vault-list'
 
 function makeVault(): string {
   const root = mkdtempSync(join(tmpdir(), 'obsidian-notes-'))
@@ -252,4 +253,17 @@ test('one launcher runs at a time: a press while it runs joins it, and its failu
   await third
   assert.deepEqual(await worker.request('notes.searchPending'), { pending: true })
   await worker.deactivate()
+})
+
+test("the worker's storage keys are the one vault list, and none starts with panel., where the panel keeps what it remembers", () => {
+  const dir = new URL('.', import.meta.url)
+  const keys = new Set<string>()
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.ts') || file.includes('.test.')) continue
+    const source = readFileSync(new URL(file, dir), 'utf8')
+    for (const [, key] of source.matchAll(/storage\.(?:get|set|delete)\(\s*([^,)\s]+)/g)) keys.add(key)
+  }
+  assert.deepEqual([...keys], ['VAULTS_KEY'])
+  assert.equal(vaultsKey, 'vaults')
+  assert.ok(!vaultsKey.startsWith('panel.'))
 })

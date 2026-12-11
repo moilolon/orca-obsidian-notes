@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { bindPanelEnd, panelEnd, read, set, type Disposable } from '../host'
+import { bindPanelEnd, panelEnd, read, set, whenStored, type Disposable } from '../host'
 import { plugin } from '../plugin'
 import { errorText, guarded, lastNote, noteNotSent, problem, vault, vaults, vaultsLoaded, view } from '../state'
 import { searchFromCommand, searchIfCommanded, recordStep } from './navigation'
@@ -51,10 +51,12 @@ async function listVaults(): Promise<string[] | null> {
 }
 
 /**
- * The vault list, the tree and the note open last time. Until the list arrives the panel shows
+ * What the panel remembers, settled first, then the vault list, the tree and the note open last time. Until the list arrives the panel shows
  * no vault page: while it cannot be read, the error and a button to try again at once.
  */
 async function start(): Promise<void> {
+  // What the panel remembers is read from the storage first: until then the atoms hold their defaults.
+  await whenStored()
   const list = await listVaults()
   if (!list) return
   set(vaults, list)
