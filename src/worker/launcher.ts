@@ -1,12 +1,15 @@
 /**
- * Orca's own launcher, for the worker: the one command it runs, `plugin open`, to show the panel.
+ * Orca's own launcher, for the worker: the two commands it runs, `plugin open`, to show the panel,
+ * and `terminal send`, to type one line into the terminal of an agent the host does not reach.
  *
- * No host call shows a plugin's panel, only the CLI does. The command is fixed: `plugin open`
+ * No host call shows a plugin's panel, only the CLI does. That command is fixed: `plugin open`
  * with one of this plugin's two keys, `local.notes` (a development folder) or `moilolon.notes`
  * (installed from the catalog), and its panel, run without a shell. The keys are constants, tried
  * in turn (the one that worked first, next time), and nothing of a vault, the panel or the
- * person reaches the arguments. The launcher is the one under Orca's own resources: with none
- * there, nothing runs, and no `orca` of the PATH is tried in its place.
+ * person reaches the arguments. The second, `terminal send --terminal <id> --text <line>
+ * --enter`, gets the line as one argument and a terminal id from the host's own list, which
+ * holds nothing a program could take for a flag. The launcher is the one under Orca's own
+ * resources: with none there, nothing runs, and no `orca` of the PATH is tried in its place.
  *
  * @module
  */
@@ -82,6 +85,41 @@ export function launcherEnv(machine: Pick<Machine, 'platform' | 'env' | 'home'>)
     LOCALAPPDATA: machine.env.LOCALAPPDATA || join(machine.home, 'AppData', 'Local')
   }
 }
+
+/** The shape of a terminal id the launcher is given: what the host lists, never a flag. */
+const TERMINAL_ID = /^[A-Za-z0-9][A-Za-z0-9_:.@-]*$/
+
+/** Why a line did not reach a terminal by the launcher: no launcher, a bad id, a failed or silent command. */
+export class LauncherError extends Error {}
+
+/**
+ * Types `line` into the terminal `terminalId` and presses Enter, by `orca terminal send`: the
+ * line is one argument, no shell reads it, and the command is limited in time. Rejects with a
+ * `LauncherError` when there is no launcher, the id is not one the host lists, the command exits
+ * non-zero or times out, or its JSON is missing or says it did not send.
+ */
+export async function sendToTerminal(terminalId: string, line: string, machine: Machine = realMachine(), signal?: AbortSignal): Promise<void> {
+  if (!TERMINAL_ID.test(terminalId)) throw new LauncherError('terminal id not accepted')
+  const launcher = launcherPath(machine)
+  if (!launcher) throw new LauncherError('Orca launcher not found under its resources')
+  let out: string
+  try {
+    out = await machine.run(launcher, ['terminal', 'send', '--terminal', terminalId, '--text', line, '--enter', '--json'], launcherEnv(machine), signal)
+  } catch (error) {
+    throw new LauncherError(`terminal send failed: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  let answer: unknown
+  try {
+    answer = JSON.parse(out)
+  } catch {
+    throw new LauncherError('terminal send answered with no JSON')
+  }
+  const object = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : null
+  if (!object || object.ok === false || object.error) throw new LauncherError('terminal send reported an error')
+}
+
+/** Stands for the machine in the worker's modules: the tests replace `value`. */
+export const launcherMachine = { value: realMachine }
 
 /**
  * Shows the panel in Orca's right sidebar, opening it if it is closed. Rejects with why it could

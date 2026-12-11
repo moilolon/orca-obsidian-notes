@@ -8,13 +8,13 @@ import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
 import { folderCrumbs, splitTitle } from '../../markdown/sections'
 import { completedOn, taskDayText, taskDueState, taskNote, type Recurrence, type TaskNote } from '../../markdown/task-note'
 import type { Property } from '../../markdown/types'
-import { cancelPick, chooseKind, chooseWorkspace, closeSend, confirmSend, pickTarget, runningAgent, shownKind, toggleSend, workspaceName } from '../actions/agents'
+import { chooseKind, chooseWorkspace, closeSend, sendTo, shownKind, toggleSend } from '../actions/agents'
 import { followLink } from '../actions/note'
 import { showInTree } from '../actions/navigation'
 import type { MessageKey } from '../i18n'
 import { FilesView } from '../segments/files'
-import { agentTargets, folderName, guarded, imageSources, propertiesOpen, sendDone, sendFor, sendKey, sendPick, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
-import { TagChip } from '../ui'
+import { agentTargets, folderName, guarded, imageSources, propertiesOpen, sendError, sendFor, sendKey, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
+import { SectionHeader, TagChip } from '../ui'
 
 /**
  * The files a property links to, a row each that opens it, under the list of properties: its
@@ -149,21 +149,13 @@ function TaskChips(task: TaskNote, day: string, links: readonly ResolvedLink[]) 
  */
 function SendPanel() {
   const targets = read(agentTargets)
-  const pick = read(sendPick)
+  const busy = read(sending)
   const header = (
     <Row gap="sm" align="center" justify="between">
       <Text weight="semibold" size="sm">{text('sendTitle')}</Text>
       <IconButton icon="close" label={text('sendClose')} variant="ghost" size="xs" onPress={closeSend} />
     </Row>
   )
-  if (read(sendDone)) {
-    return (
-      <Stack gap="xs">
-        {header}
-        <Callout tone="success">{read(sendDone)}</Callout>
-      </Stack>
-    )
-  }
   if (!targets) {
     return (
       <Stack gap="xs">
@@ -172,78 +164,77 @@ function SendPanel() {
       </Stack>
     )
   }
-  if (pick) {
-    const where = workspaceName(pick.workspaceId)
-    const running = pick.kind === 'running' ? runningAgent(pick.terminalId) : undefined
-    const agent = (pick.kind === 'running' ? running?.agent : pick.agent) || text('sendAnAgent')
-    return (
-      <Stack gap="xs">
-        {header}
-        <Callout tone="warning">{text(pick.kind === 'running' ? (running?.state === 'working' ? 'sendConfirmWorking' : 'sendConfirmRunning') : 'sendConfirmNew', { agent, workspace: where })}</Callout>
-        <Row gap="xs" align="center">
-          <Button size="xs" icon="agent" disabled={read(sending)} onPress={() => guarded(confirmSend)}>
-            {read(sending) ? text('sendSending') : text('sendConfirm')}
-          </Button>
-          <Button size="xs" variant="outline" disabled={read(sending)} onPress={cancelPick}>{text('sendCancel')}</Button>
-        </Row>
-      </Stack>
-    )
-  }
   const workspace = read(sendWorkspace)
+  const kind = shownKind(targets.kinds)
   return (
     <Stack gap="sm">
       {header}
-      <Text muted size="xs">{text('sendNothingYet')}</Text>
+      {read(sendError) ? <Callout tone="danger">{read(sendError)}</Callout> : null}
+      {busy ? <Spinner label={text('sendSending')} /> : null}
+      {/* Each group is a small-capital head over what belongs to it, and a rule sets the two apart. */}
       <Stack gap="xs">
-        <Text muted size="xs">{text('sendRunningHead')}</Text>
+        {SectionHeader(text('sendRunningHead'), targets.running.length)}
         {targets.shellPath ? <Text muted size="xs">{text('sendShellPath')}</Text> : null}
-        {targets.elsewhere && !targets.shellPath && !targets.oldHost ? <Text muted size="xs">{text('sendElsewhere')}</Text> : null}
         {targets.oldHost ? <Text muted size="xs">{text('sendOldHost')}</Text> : null}
-        {!targets.shellPath && !targets.oldHost && !targets.elsewhere && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
+        {!targets.shellPath && !targets.oldHost && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
         {targets.running.length ? (
           <List label={text('sendRunningHead')}>
+            {/* The row is the button: the agent's title, then its kind and workspace, and that it works when it does. */}
             {targets.running.map((agent) => (
               <ListItem
                 icon="terminal"
                 title={agent.title || agent.agent || text('sendAnAgent')}
                 description={`${text('sendRunningAgent', { agent: agent.agent || text('sendAnAgent'), workspace: agent.workspace })}${agent.state === 'working' ? ` · ${text('sendWorkingMark')}` : ''}`}
-                onPress={() => pickTarget({ kind: 'running', terminalId: agent.terminalId, workspaceId: agent.workspaceId })}
+                disabled={busy}
+                onPress={() => guarded(() => sendTo({ kind: 'running', terminalId: agent.terminalId, workspaceId: agent.workspaceId }))}
               />
             ))}
           </List>
         ) : null}
       </Stack>
+      <Separator />
       <Stack gap="xs">
-        <Text muted size="xs">{text('sendNewHead')}</Text>
+        {SectionHeader(text('sendNewHead'))}
         {targets.workspaces.length ? (
-          <Select
-            label={text('sendWorkspace')}
-            value={workspace ?? undefined}
-            placeholder={text('sendWorkspace')}
-            options={targets.workspaces.map((w) => ({ value: w.id, label: w.name }))}
-            onChange={chooseWorkspace}
-          />
+          // The kind first, the workspace beside it: in a narrow panel the second goes under. The
+          // labels stay for screen readers and are not drawn: the value of each is plain enough.
+          <Box direction="row" gap="xs" wrap>
+            <Box grow minWidth={120}>
+              <Select
+                label={text('sendKind')}
+                labelHidden
+                value={kind ?? undefined}
+                options={targets.kinds.map((name) => ({ value: name, label: name }))}
+                disabled={busy}
+                onChange={chooseKind}
+              />
+            </Box>
+            <Box grow minWidth={120}>
+              <Select
+                label={text('sendWorkspace')}
+                labelHidden
+                value={workspace ?? undefined}
+                placeholder={text('sendWorkspace')}
+                options={targets.workspaces.map((w) => ({ value: w.id, label: w.name }))}
+                disabled={busy}
+                onChange={chooseWorkspace}
+              />
+            </Box>
+          </Box>
         ) : (
           <Text muted size="xs">{text('sendNoWorkspace')}</Text>
         )}
-        <Select
-          label={text('sendKind')}
-          value={shownKind(targets.kinds) ?? undefined}
-          options={targets.kinds.map((kind) => ({ value: kind, label: kind }))}
-          onChange={chooseKind}
-        />
         <Row gap="xs">
           <Button
             variant="outline"
             size="xs"
             icon="agent"
-            disabled={workspace === null || shownKind(targets.kinds) === null}
+            disabled={busy || workspace === null || kind === null}
             onPress={() => {
-              const kind = shownKind(targets.kinds)
-              if (workspace !== null && kind !== null) pickTarget({ kind: 'new', agent: kind, workspaceId: workspace })
+              if (workspace !== null && kind !== null) guarded(() => sendTo({ kind: 'new', agent: kind, workspaceId: workspace }))
             }}
           >
-            {text('sendNewAgent', { agent: shownKind(targets.kinds) ?? '' })}
+            {text('sendNewAgent', { agent: kind ?? '' })}
           </Button>
         </Row>
       </Stack>

@@ -11,6 +11,7 @@ import { readdir } from 'node:fs/promises'
 import { delimiter, sep } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { AgentTargets, RunningAgent, SendTarget } from '../protocol'
+import { LauncherError, launcherMachine, sendToTerminal, type Machine as LauncherMachine } from './launcher'
 import { invalid } from './vault-list'
 
 /** The most characters Orca takes as the prompt of a new agent. */
@@ -217,7 +218,7 @@ const TARGET_STATES: readonly string[] = ['waiting', 'done', 'working']
 
 /**
  * The workspace focused in Orca when `workspace.list` holds it on this machine, else null. Orca's
- * `terminal.send` refuses a terminal outside it, so only its agents can be written to.
+ * `terminal.send` refuses a terminal outside it: an agent there is written to by the launcher.
  */
 async function focusedOf(orca: OrcaWorkerApi, workspaces: readonly LocalWorkspace[]): Promise<string | null> {
   const context = await orca.host.call('workspace.readContext').catch(() => null)
@@ -257,7 +258,6 @@ export async function agentTargets(orca: OrcaWorkerApi, file: string, machine: M
   const shellPath = hasUnsafeChar(file)
   const oldHost = !canListByWorkspace(orca)
   const running: RunningAgent[] = []
-  let elsewhere = false
   // Before host API 1.10 the list answers for the focused workspace whatever is asked: none is read.
   const lists = oldHost ? [] : await Promise.all(workspaces.map(async (w) => ({ w, agents: await agentsOrNone(orca, w.id) })))
   const kinds = await kindsOf(machine, lists.flatMap(({ agents }) => agents))
@@ -265,15 +265,10 @@ export async function agentTargets(orca: OrcaWorkerApi, file: string, machine: M
     for (const row of agents) {
       // One blocked on a question reads keys, and one in Orca's chat has no terminal.
       if (shellPath || !row.terminalId || !TARGET_STATES.includes(row.state)) continue
-      // Only the focused workspace's terminals can be written to: the others are counted, not offered.
-      if (w.id !== focused) {
-        elsewhere = true
-        continue
-      }
       running.push({ terminalId: row.terminalId, workspaceId: w.id, workspace: w.name, agent: row.agent, title: row.title, state: row.state as RunningAgent['state'] })
     }
   }
-  return { workspaces, focused, kinds, running, shellPath, oldHost, elsewhere }
+  return { workspaces, focused, kinds, running, shellPath, oldHost }
 }
 
 /**
@@ -286,7 +281,8 @@ export async function sendNote(
   file: string,
   read: () => Promise<string | null>,
   target: SendTarget,
-  machine: Machine = hostMachine.value()
+  machine: Machine = hostMachine.value(),
+  launcher: LauncherMachine = launcherMachine.value()
 ): Promise<{ terminalId: string; whole: boolean }> {
   if (typeof target !== 'object' || target === null) throw invalid('agent_target_invalid')
   const workspaces = await localWorkspaces(orca)
@@ -303,13 +299,21 @@ export async function sendNote(
   if (target.kind !== 'running' || typeof target.terminalId !== 'string') throw invalid('agent_gone')
   if (!canListByWorkspace(orca)) throw invalid('agent_list_unsupported')
   if (hasUnsafeChar(file)) throw invalid('agent_path_unsafe')
-  // Orca refuses a terminal outside the focused workspace: not asked of it.
-  if (target.workspaceId !== (await focusedOf(orca, workspaces))) throw invalid('agent_not_focused')
   const still = (await agentsOf(orca, target.workspaceId)).some(
     (row) => row.terminalId === target.terminalId && TARGET_STATES.includes(row.state)
   )
   if (!still) throw invalid('agent_gone')
-  const { accepted } = await orca.host.call('terminal.sendText', { terminalId: target.terminalId, text: runningLine(file), enter: true })
-  if (!accepted) throw invalid('agent_refused')
+  if (target.workspaceId === (await focusedOf(orca, workspaces))) {
+    const { accepted } = await orca.host.call('terminal.sendText', { terminalId: target.terminalId, text: runningLine(file), enter: true })
+    if (!accepted) throw invalid('agent_refused')
+  } else {
+    // The host types only into the focused workspace's terminals: Orca's own launcher does the rest.
+    try {
+      await sendToTerminal(target.terminalId, runningLine(file), launcher)
+    } catch (error) {
+      if (error instanceof LauncherError) throw invalid('agent_launcher_failed')
+      throw error
+    }
+  }
   return { terminalId: target.terminalId, whole: false }
 }

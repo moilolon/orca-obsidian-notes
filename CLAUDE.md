@@ -54,8 +54,9 @@ code.
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
       links), `vaults.ts` (the vault list, the tree, the panel's start and its retries),
       `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker),
-      `agents.ts` (sending the open note to an agent: the targets, the pick and the confirming
-      press; picking asks the worker nothing, only `confirmSend` asks `agents.send`).
+      `agents.ts` (sending the open note to an agent: the targets and the press that sends;
+      picking a kind or a workspace asks the worker nothing, only `sendTo`, from a press on a
+      running agent's row or on the new agent's button, asks `agents.send`).
       They import `state.ts` and each other, never a view.
     - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
       `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
@@ -102,10 +103,14 @@ code.
       that could run code), `folder-picker.ts` (PowerShell on Windows, `osascript` on macOS,
       `zenity` on Linux), `launcher.ts` (Orca's own launcher, `bin/orca.exe` under
       `process.resourcesPath` on Windows and `bin/orca` elsewhere, with no `orca` of the PATH as a
-      fallback, which runs the one command the worker has outside its access list: `plugin open
+      fallback, which runs the two commands the worker has outside its access list: `plugin open
       <key> --panel=notes`, no shell, with `local.notes` or `moilolon.notes`, the two constants
-      the plugin can have, the one that worked first next time; nothing from a vault or the
-      person). It serves the command "Obsidian: Search notes" (`notes.search`,
+      the plugin can have, the one that worked first next time, nothing from a vault or the
+      person; and `terminal send --terminal <id> --text <line> --enter --json`, for a running agent
+      outside the focused workspace (`sendToTerminal`): no shell, the line as one argument, an id
+      from the host's list that cannot pass for a flag, a time limit, and a non-zero exit, a
+      time-out or an error in the JSON is `agent_launcher_failed`). It serves the command
+      "Obsidian: Search notes" (`notes.search`,
       default shortcut `Mod+Alt+O`, both in the manifest): the worker keeps a flag, posts
       `notes.searchCommand` to an open panel and runs the launcher; the panel shows the search
       view on the post or on asking `notes.searchPending` when it mounts, both after the panel's
@@ -115,10 +120,10 @@ code.
       takes the vault, the note and a target of `agents.targets`, never a text: the worker reads
       the note itself through the guard of `vault-list.ts`. The targets are this machine's
       (`hostId` local): a running agent is one with a `terminalId` and a state of `waiting`,
-      `done` or `working` (not `blocked`), and only in the workspace focused in Orca (its
-      `terminal.send` refuses a terminal outside it; the worker refuses such a target at the send,
-      `agent_not_focused`, before asking the host, and `elsewhere` tells the panel there are
-      agents it could not offer), and only when the note's full path holds no character a shell
+      `done` or `working` (not `blocked`), in any workspace of this machine (the host's
+      `terminal.send` takes only a terminal of the focused workspace: there the line goes by the
+      host, elsewhere by the launcher), and only when the note's full path holds no character a
+      shell
       acts on, no control character and no invisible format one (the joiners U+200C and U+200D
       excepted). A new agent gets the opening lines (English, fixed), the path and the note's text
       as its prompt (over 4,096 characters, the lines and the path only), in the focused workspace
@@ -132,9 +137,13 @@ code.
       running; with no `claude` found the PATH is taken as not the person's, and the kinds are
       `claude` and those running. The session history would tell more but needs `history:read`,
       which the plugin does not ask for. A kind not offered at the send is refused. The panel
-      shows it in the note's header (`views/note-header.tsx`): the running agents as rows, then a
-      selector of kind (the last picked is remembered), one of workspace and a button, which leads
-      to the confirmation. The four accesses it needs (`workspace:read`, `agent:read`,
+      shows it in the note's header (`views/note-header.tsx`): two groups under small-capital heads
+      with a rule between: the running agents as rows, each the button that sends (title, then
+      kind and workspace muted, and that it works), then the selectors of kind (the last picked is
+      remembered) and workspace side by side, their labels kept for screen readers and not drawn,
+      and one button, "Start <kind>". A press sends at once, with no confirmation and no result
+      text: the menu closes, or on a failure stays open with the error; another press while a
+      send is under way does nothing. The four accesses it needs (`workspace:read`, `agent:read`,
       `agent:launch`, `terminal:send`) are in the manifest, and `engines.orca` is 1.4.248. Before
       host API 1.10 (`orca.api`; a missing or odd one counts as older), `agents.list` cannot be
       asked per workspace: no running agent is offered, and a running target is refused. Its tests

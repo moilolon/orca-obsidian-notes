@@ -5,7 +5,24 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { agentTargets, countsAsFile, forgetSlowFolders, hostMachine, realMachine, hasShellChar, type Machine, PROGRAMS, programsFound, hasUnsafeChar, MAX_PROMPT, newAgentPrompt, openingLines, runningLine, sendNote, withoutControls } from './agents'
+import { launcherMachine, type Machine as LauncherMachine } from './launcher'
 import * as main from './worker'
+
+/** What the launcher was asked to run, and what it answers: a stand-in, so no test runs the real `orca`. */
+const launched: { file: string; args: string[] }[] = []
+let launcherAnswer: string | Error = '{"ok":true}'
+launcherMachine.value = (): LauncherMachine => ({
+  platform: 'linux',
+  resourcesPath: '/orca/resources',
+  env: {},
+  home: '/home/person',
+  exists: () => true,
+  run: async (file, args) => {
+    launched.push({ file, args })
+    if (launcherAnswer instanceof Error) throw launcherAnswer
+    return launcherAnswer
+  }
+})
 
 /** A machine with the programs given in one folder of its PATH; `claude` alone by default. */
 function machineWith(programs: string[], options: Partial<Machine> = {}): Machine {
@@ -82,9 +99,8 @@ test('an agent that is blocked is no target and one that works is; the kinds are
   const { root, host, worker, done } = await setup({ agents: { 'ws-a': [row('t1', 'claude', 'working'), row('t2', 'gemini', 'blocked'), row('t3', 'codex', 'waiting')], 'ws-b': [row('t4', 'bad kind!', 'waiting')] } })
   try {
     const found = await worker.request('agents.targets', { vault: root, path: 'Docs/Plan.md' })
-    assert.deepEqual(found.running.map((agent) => [agent.terminalId, agent.state]), [['t1', 'working'], ['t3', 'waiting']])
-    // t4 waits in a workspace that is not the focused one: counted, not offered.
-    assert.equal(found.elsewhere, true)
+    // t4 waits in another workspace of this machine: it is offered too, by the launcher.
+    assert.deepEqual(found.running.map((agent) => [agent.terminalId, agent.state]), [['t1', 'working'], ['t3', 'waiting'], ['t4', 'waiting']])
     // A kind the host writes as anything but a plain name is not offered; a running kind that is plain is.
     assert.deepEqual(found.kinds, ['claude', 'gemini', 'codex'])
     // One blocked is refused at the send though it was sent anyway; one that works gets the line, as it is.
@@ -219,7 +235,7 @@ test('a terminal of another workspace or host, or one the list never had, gets n
   try {
     const running = (terminalId: string, workspaceId: string) => ({ kind: 'running', terminalId, workspaceId }) as const
     await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('t-far', 'ws-far') }), /workspace_unknown/)
-    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('t1', 'ws-b') }), /agent_not_focused/)
+    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('t1', 'ws-b') }), /agent_gone/)
     await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: running('nope', 'ws-a') }), /agent_gone/)
     await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'new', agent: 'claude', workspaceId: 'ws-far' } }), /workspace_unknown/)
     assert.deepEqual(host.callsOf('terminal.sendText'), [])
@@ -526,29 +542,66 @@ test('the fixed words of the line are only letters, spaces, a comma and a colon'
   assert.match(words, /^[A-Za-z ,:]+$/)
 })
 
-test('a running agent outside the focused workspace is no target, and a send to one is refused before the host is asked', async () => {
-  const { root, host, worker, done } = await setup({ focused: 'ws-a', agents: { 'ws-a': [row('t1', 'claude')], 'ws-b': [row('t2', 'claude')] } })
+test('an agent of the focused workspace is sent by the host, one of another workspace by the launcher with the line as one argument', async () => {
+  launched.length = 0
+  launcherAnswer = '{"ok":true}'
+  const { root, host, worker, done } = await setup({ focused: 'ws-a', agents: { 'ws-a': [row('t1', 'claude')], 'ws-b': [row('t2', 'claude', 'working')] } })
   try {
     const found = await worker.request('agents.targets', { vault: root, path: 'Docs/Plan.md' })
-    assert.deepEqual(found.running.map((agent) => agent.terminalId), ['t1'])
-    assert.equal(found.elsewhere, true)
-    const before = host.calls.length
-    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 't2', workspaceId: 'ws-b' } }), /agent_not_focused/)
-    // Nothing of the agent list or the terminal was asked for it.
-    assert.deepEqual(host.calls.slice(before).map((call) => call.method).filter((method) => method === 'agents.list' || method === 'terminal.sendText'), [])
-    assert.deepEqual(host.callsOf('terminal.sendText'), [])
+    assert.deepEqual(found.running.map((agent) => agent.terminalId), ['t1', 't2'])
+    const send = (terminalId: string, workspaceId: string) => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId, workspaceId } })
+    await send('t1', 'ws-a')
+    assert.equal(host.callsOf('terminal.sendText').length, 1)
+    assert.equal(launched.length, 0)
+    await send('t2', 'ws-b')
+    // The host was not asked again: the launcher got the command, no shell, the line as one argument.
+    assert.equal(host.callsOf('terminal.sendText').length, 1)
+    assert.equal(launched.length, 1)
+    const line = runningLine(join(root, 'Docs', 'Plan.md'))
+    assert.deepEqual(launched[0].args, ['terminal', 'send', '--terminal', 't2', '--text', line, '--enter', '--json'])
+    assert.ok(launched[0].file.endsWith('orca'))
   } finally {
     await done()
   }
-  // With no focused workspace on this machine, no running agent is offered at all.
+  // With no focused workspace on this machine, every agent is of another workspace: the launcher.
+  launched.length = 0
   const none = await setup({ focused: 'ws-far', agents: { 'ws-a': [row('t1', 'claude')] } })
   try {
-    const found = await none.worker.request('agents.targets', { vault: none.root, path: 'Docs/Plan.md' })
-    assert.deepEqual(found.running, [])
-    assert.equal(found.elsewhere, true)
-    await assert.rejects(() => none.worker.request('agents.send', { vault: none.root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-a' } }), /agent_not_focused/)
+    await none.worker.request('agents.send', { vault: none.root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 't1', workspaceId: 'ws-a' } })
+    assert.equal(launched.length, 1)
+    assert.equal(none.host.callsOf('terminal.sendText').length, 0)
   } finally {
     await none.done()
+  }
+})
+
+test('the launcher failing, timing out or reporting an error is a failed send, and an agent gone is not sent to', async () => {
+  const { root, worker, done } = await setup({ focused: 'ws-a', agents: { 'ws-b': [row('t2', 'claude')] } })
+  try {
+    const send = () => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 't2', workspaceId: 'ws-b' } })
+    for (const answer of [new Error('exit 1'), new Error('timed out'), '{"ok":false,"error":{"message":"no terminal"}}', '{"error":"x"}', 'not json']) {
+      launcherAnswer = answer
+      await assert.rejects(send, /agent_launcher_failed/)
+    }
+    // A target that is gone is refused before the launcher runs.
+    launched.length = 0
+    launcherAnswer = '{"ok":true}'
+    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Plan.md', target: { kind: 'running', terminalId: 'nope', workspaceId: 'ws-b' } }), /agent_gone/)
+    assert.equal(launched.length, 0)
+  } finally {
+    launcherAnswer = '{"ok":true}'
+    await done()
+  }
+})
+
+test('a path with a shell character is never typed by the launcher either', async () => {
+  launched.length = 0
+  const { root, worker, done } = await setup({ focused: 'ws-a', agents: { 'ws-b': [row('t2', 'claude')] } }, { 'Docs/Odd;Note.md': 'x' })
+  try {
+    await assert.rejects(() => worker.request('agents.send', { vault: root, path: 'Docs/Odd;Note.md', target: { kind: 'running', terminalId: 't2', workspaceId: 'ws-b' } }), /agent_path_unsafe/)
+    assert.equal(launched.length, 0)
+  } finally {
+    await done()
   }
 })
 
