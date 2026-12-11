@@ -87,7 +87,13 @@ code.
       and calls actions; it never awaits and never calls `set`. A view (this, `segments/`,
       `ui.tsx` and `panel.tsx`) imports only the state, the actions, `rules/`, the readers, the
       protocol's types and what draws (`orca` and the panel's own drawing files); `imports.test.ts`
-      holds it.
+      holds it. That test reads each file with a tokenizer of its own, so no spelling or spacing
+      of an import gets past it, and a file it cannot be sure of (a `/` right after a `}`, a
+      `<T>(` in a `.tsx` file) fails rather than being read wrong. It also fails if a module a
+      view may import, or one it re-exports from, hands on the host's `set`, `atom`, `request`…
+      or the plugin in any way but calling them, and it loads those modules to compare their
+      exports with them. An `import()` or `require()` of anything but a string, `eval` and the
+      global `orca` fail it too.
     - Orca draws no tree past 2,000 items in one `Tree`, every level counted: when the vault has
       more, `notes.tsx` hands the Tree (the rules are in `rules/tree.ts`) only the rows of the open folders (closed ones are one row
       that loads when it opens), a folder opens with the rows that still fit, and a note above
@@ -99,16 +105,13 @@ code.
       Expand all and the note come from one pass over the tree (`walkTree`), never a `canOpen`
       per folder, so their cost grows with the entries, not with their square.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
-      the file of its kind: a new kind is a new file and a line there. what they share
-      (alignment, the bullet column) is in `ui.tsx`.
+      the file of its kind: a new kind is a file and a line there, within the 64 files below.
+      What they share (alignment, the bullet column) is in `ui.tsx`.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. The check file
       pins `new Date()` to one day so a task due today looks the same in every run; the panel's
       `today` (`state.ts`) is that day, worked out again each time a note is read.
     - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip, alignment and the bullet column).
-      Orca checks a plugin's host calls against its access list in the first 64 files its entries
-      load and warns of the rest (`validate`, `check`): the files of the worker and the panel come
-      to exactly 64, so a new module needs another merged or removed.
     - `panel.check.ts` (the scenarios of `orca plugin check`) and `i18n.ts` (texts per language
       and the worker's error codes; a new language is a table with every key of the English
       one).
@@ -213,6 +216,11 @@ code.
       line under a section, a pixel of its color) make a scene that `raster.ts` draws into a
       PNG with the system's TrueType fonts read by `font.ts` (color emojis from COLR on
       Windows).
+- Orca checks a plugin's host calls against its access list in the first 64 files its entries
+  load, and warns of the rest (`validate`, `check`). The files of all the manifest's entries
+  count together, each once, those reached only by `import type` included; a test, or a file no
+  entry loads, does not count. The worker and the panel come to exactly 64: a new module needs
+  another merged or removed.
 - The line under a `###` or `####` heading is as long as its text by layout, not by measuring:
   the worker cannot know the font Orca is set to. A `Box` in a `Row` is as wide as the heading
   it holds, and under it a `Box` 3 pixels tall holds an `Image` (`size="full"`, `fit="cover"`,
