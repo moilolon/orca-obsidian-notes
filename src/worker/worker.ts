@@ -1,9 +1,10 @@
 /**
  * The worker answers the panel: each request of src/protocol.ts has its handler here.
  *
- * The handlers use what the modules beside it read. It writes to a vault in a single case: the
- * person ticks or unticks a task (`notes.tick`, `tick.ts`), which changes that task's line of the
- * note and nothing else of it. A note leaves the plugin in a single case: the person sends it to an
+ * The handlers use what the modules beside it read. It writes to a vault in two cases, each a press
+ * of the person's: ticking or unticking a task (`notes.tick`, `tick.ts`), which changes that task's
+ * line of the note and nothing else of it, and completing or reopening a task note that does not
+ * recur (`notes.completeTask`, `task-note-write.ts`), which changes up to three lines of its front matter. A note leaves the plugin in a single case: the person sends it to an
  * agent of their Orca (`agents.send`, `agents.ts`). Its other writes are the vault list, in the plugin's own storage,
  * and the pictures of its `cache/` folder. Every disk read is asynchronous, so a long search never
  * holds up the panel's other requests.
@@ -23,6 +24,7 @@ import { flowchartScene } from './mermaid'
 import { backlinks, forgetLinks, readNote, searchVault, vaultTags } from './notes'
 import { openFile, openUrl } from './open'
 import { measure, ruleScene, swatchScene } from './scenes'
+import { completeTaskNote } from './task-note-write'
 import { tickNote } from './tick'
 import { isInside, isRunnable, noteTitle, obsidianUrl, resolveAttachment, resolveWikilink, toKey } from './vault'
 import { forget, forgetAll, MAX_TREE_ENTRIES, vaultIndex } from './vault-index'
@@ -108,6 +110,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { root } = await knownVault(orca, vault)
     // The note's real path, after following links: the write goes into the file itself.
     await tickNote(await realpath(await noteInVault(root, path)), line, raw, done, localDay(new Date()))
+    return { done }
+  })
+
+  orca.panels.handle('notes.completeTask', async ({ vault, path, frontMatter, done }) => {
+    if (typeof done !== 'boolean') throw invalid('tasknote_status')
+    if (frontMatter !== null && typeof frontMatter !== 'string') throw invalid('tasknote_front_changed')
+    const { root } = await knownVault(orca, vault)
+    await completeTaskNote(await realpath(await noteInVault(root, path)), frontMatter, done)
     return { done }
   })
 

@@ -1,5 +1,5 @@
 /**
- * Ticks or unticks one task of a note, in the file itself: the only write the worker makes to a vault.
+ * Ticks or unticks one task of a note, in the file itself, and the guarded write every change to a note goes through.
  *
  * It changes the task's line, the mark between the brackets and the `✅` day, and keeps every other
  * byte: line ends, a byte-order mark, the spaces that end a line. Ticking a task that recurs also
@@ -126,45 +126,37 @@ function diskError(error: unknown, fallback: string): Error {
   return invalid(code === 'ENOENT' ? 'note_missing' : fallback)
 }
 
-/** The ticks waiting their turn: one runs at a time, so a second reads the file after the first has written it. */
+/** The writes waiting their turn: one runs at a time, so a second reads the file after the first has written it. */
 let queue: Promise<unknown> = Promise.resolve()
+
+/** What a write changes: the bytes from `start` to the end of the file become `rewritten`. */
+export type Rewrite = { start: number; rewritten: Buffer }
+
+/**
+ * The guarded write every change to a note goes through: the size and time, the bytes, the check
+ * that they are UTF-8, then `plan` (which throws the refusals of the change and answers what to
+ * write), the size and time again, and the write in place, the bytes put back if it fails.
+ * Writes run one after another, whatever note they are for; one that fails does not hold back the next.
+ */
+export function guardedWrite(file: string, plan: (bytes: Buffer, text: string) => Rewrite): Promise<void> {
+  const turn = queue.then(() => writeOne(file, plan))
+  queue = turn.catch(() => undefined)
+  return turn
+}
 
 /**
  * Ticks (`done`) or unticks the task on line `line` (from 1) of the note at `file`, a real path the
  * guard of `vault-list.ts` has passed. `raw` is the line as the panel read it, `day` the local day.
  * Writes only when the line is still `raw` and the file did not change under the worker; otherwise
- * it answers an error code and leaves the file as it was. Ticks run one after another, whatever
- * note they are for; one that fails does not hold back the next.
+ * it answers an error code and leaves the file as it was.
  */
 export function tickNote(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
-  const turn = queue.then(() => tickOne(file, line, raw, done, day))
-  queue = turn.catch(() => undefined)
-  return turn
+  return guardedWrite(file, (bytes) => planTick(bytes, line, raw, done, day))
 }
 
-async function tickOne(file: string, line: number, raw: string, done: boolean, day: string): Promise<void> {
+function planTick(bytes: Buffer, line: number, raw: string, done: boolean, day: string): Rewrite {
   if (!Number.isSafeInteger(line) || line < 1) throw invalid('task_line_missing')
   if (typeof raw !== 'string') throw invalid('task_line_changed')
-  let before
-  try {
-    before = await stat(file)
-  } catch (error) {
-    throw diskError(error, 'note_unreadable')
-  }
-  if (before.size > MAX_NOTE_BYTES) throw invalid('note_too_large')
-  let bytes: Buffer
-  try {
-    bytes = await readFile(file)
-  } catch (error) {
-    throw diskError(error, 'note_unreadable')
-  }
-  if (bytes.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
-  await seams.afterRead?.()
-  try {
-    new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  } catch {
-    throw invalid('note_not_utf8')
-  }
   // The line, as `\r?\n` ends it: the last one has no end, and a `\r` alone is text.
   let start = 0
   for (let at = 1; at < line; at++) {
@@ -189,8 +181,33 @@ async function tickOne(file: string, line: number, raw: string, done: boolean, d
     lines.push(Buffer.from(next, 'utf8'), lineEnd(bytes, end, newline))
   }
   lines.push(Buffer.from(tickedLine(raw, done, day), 'utf8'), bytes.subarray(end))
-  const rewritten = Buffer.concat(lines)
-  // A note the tick makes too large to read again is not written.
+  return { start, rewritten: Buffer.concat(lines) }
+}
+
+async function writeOne(file: string, plan: (bytes: Buffer, text: string) => Rewrite): Promise<void> {
+  let before
+  try {
+    before = await stat(file)
+  } catch (error) {
+    throw diskError(error, 'note_unreadable')
+  }
+  if (before.size > MAX_NOTE_BYTES) throw invalid('note_too_large')
+  let bytes: Buffer
+  try {
+    bytes = await readFile(file)
+  } catch (error) {
+    throw diskError(error, 'note_unreadable')
+  }
+  if (bytes.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
+  await seams.afterRead?.()
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    throw invalid('note_not_utf8')
+  }
+  const { start, rewritten } = plan(bytes, text)
+  // A note the change makes too large to read again is not written.
   if (start + rewritten.length > MAX_NOTE_BYTES) throw invalid('note_too_large')
   let handle: FileHandle
   try {

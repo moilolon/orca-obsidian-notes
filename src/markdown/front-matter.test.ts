@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { frontMatterProperties, noteTags, splitTags, stripFrontMatter } from './front-matter'
+import { frontMatterBlock, frontMatterProperties, noteTags, splitTags, stripFrontMatter } from './front-matter'
 
 test('drops the YAML front matter and keeps the body', () => {
   assert.equal(stripFrontMatter('---\ntags:\n  - todo\n---\n# TODO\n'), '# TODO\n')
@@ -45,4 +45,15 @@ test('carries the notes a property links to beside its value, which stays as it 
     ['file', 'plan.docx', undefined],
     ['plain', 'a, b', undefined]
   ])
+})
+
+test('frontMatterBlock gives the block as the file has it, its closing line and line end included', () => {
+  assert.equal(frontMatterBlock('---\na: 1\n---\nBody\n'), '---\na: 1\n---\n')
+  assert.equal(frontMatterBlock('---\r\na: 1\r\n---  \r\nBody'), '---\r\na: 1\r\n---  \r\n')
+  assert.equal(frontMatterBlock('---\na: 1\n---'), '---\na: 1\n---')
+  // A byte-order mark is kept, for the caller to refuse; an open block, or one not at the start, is none.
+  assert.equal(frontMatterBlock('﻿---\na: 1\n---\n'), '﻿---\na: 1\n---\n')
+  assert.equal(frontMatterBlock('---\na: 1\n'), null)
+  assert.equal(frontMatterBlock('\n---\na: 1\n---\n'), null)
+  assert.equal(frontMatterBlock('# Plain\n'), null)
 })

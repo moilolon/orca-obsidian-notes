@@ -162,7 +162,17 @@ const en = {
   agentStartedWithoutNote: "The agent may have started without the note: it was not ready in time, or the line could not be confirmed. Check its terminal before giving it the note",
   sendOldHost: 'No running agent is offered: this version of Orca cannot list the agents of each workspace. A new agent can still be started.',
   agentListUnsupported: 'This version of Orca cannot list the agents of each workspace: nothing was sent to a running agent',
-  agentTargetInvalid: 'That target is not valid'
+  agentTargetInvalid: 'That target is not valid',
+  completeTaskNote: 'Mark task as done',
+  reopenTaskNote: 'Reopen: sets the status to open',
+  taskNoteFrontChanged: 'The note’s properties changed on disk, so nothing was written: it is read again, press once more',
+  taskNoteLineEnds: 'This note has a byte-order mark or line ends other than LF, so it cannot be completed here',
+  taskNoteFrontMatter: 'This note’s properties are not a block at the very start of the file, so it cannot be completed here',
+  taskNoteNotTask: 'That note is no longer a task note, so nothing was written',
+  taskNoteRecurs: 'A task note that repeats cannot be completed here',
+  taskNoteKeyShape: 'A line of this note’s properties is written in a form this panel does not read with certainty, or status, dateModified or completedDate is repeated, so nothing was written',
+  taskNoteStatus: 'This note’s status does not allow that change, so nothing was written: it is read again',
+  taskNoteCompletedThere: 'This note already has a completedDate, so nothing was written'
 }
 
 export type MessageKey = keyof typeof en
@@ -322,7 +332,17 @@ const es: Record<MessageKey, string> = {
   agentStartedWithoutNote: "Puede que el agente se haya iniciado sin la nota: no estuvo listo a tiempo, o no se pudo confirmar la línea. Mira su terminal antes de pasarle la nota",
   sendOldHost: 'No se ofrece ningún agente en marcha: esta versión de Orca no puede listar los agentes de cada espacio de trabajo. Se puede iniciar un agente nuevo.',
   agentListUnsupported: 'Esta versión de Orca no puede listar los agentes de cada espacio de trabajo: no se envió nada a un agente en marcha',
-  agentTargetInvalid: 'Ese destino no es válido'
+  agentTargetInvalid: 'Ese destino no es válido',
+  completeTaskNote: 'Marcar tarea como hecha',
+  reopenTaskNote: 'Reabrir: pone el estado en open',
+  taskNoteFrontChanged: 'Las propiedades de la nota cambiaron en el disco, así que no se escribió nada: se lee de nuevo, pulsa otra vez',
+  taskNoteLineEnds: 'Esta nota tiene una marca de orden de bytes o finales de línea distintos de LF, así que no se puede completar aquí',
+  taskNoteFrontMatter: 'Las propiedades de esta nota no son un bloque al principio del fichero, así que no se puede completar aquí',
+  taskNoteNotTask: 'Esa nota ya no es una nota de tarea, así que no se escribió nada',
+  taskNoteRecurs: 'Una nota de tarea que se repite no se puede completar aquí',
+  taskNoteKeyShape: 'Una línea de las propiedades de esta nota está escrita de una forma que este panel no lee con certeza, o status, dateModified o completedDate está repetida, así que no se escribió nada',
+  taskNoteStatus: 'El estado de esta nota no permite ese cambio, así que no se escribió nada: se lee de nuevo',
+  taskNoteCompletedThere: 'Esta nota ya tiene un completedDate, así que no se escribió nada'
 }
 
 const ko: Record<MessageKey, string> = {
@@ -480,7 +500,17 @@ const ko: Record<MessageKey, string> = {
   agentStartedWithoutNote: "에이전트가 노트 없이 시작되었을 수 있습니다. 제때 준비되지 않았거나 줄을 확인하지 못했습니다. 노트를 전달하기 전에 터미널을 확인하세요",
   sendOldHost: '실행 중인 에이전트는 표시하지 않습니다. 이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없습니다. 새 에이전트는 시작할 수 있습니다.',
   agentListUnsupported: '이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없어 실행 중인 에이전트에는 아무것도 보내지 않았습니다',
-  agentTargetInvalid: '올바르지 않은 대상입니다'
+  agentTargetInvalid: '올바르지 않은 대상입니다',
+  completeTaskNote: '작업을 완료로 표시',
+  reopenTaskNote: '다시 열기: 상태를 open으로 바꿉니다',
+  taskNoteFrontChanged: '디스크에서 노트의 속성이 바뀌어 아무것도 쓰지 않았습니다. 다시 읽었으니 한 번 더 누르세요',
+  taskNoteLineEnds: '이 노트에는 바이트 순서 표시나 LF 이외의 줄 끝이 있어 여기서 완료할 수 없습니다',
+  taskNoteFrontMatter: '이 노트의 속성이 파일 맨 앞의 블록이 아니어서 여기서 완료할 수 없습니다',
+  taskNoteNotTask: '이 노트는 더 이상 작업 노트가 아니어서 아무것도 쓰지 않았습니다',
+  taskNoteRecurs: '반복되는 작업 노트는 여기서 완료할 수 없습니다',
+  taskNoteKeyShape: '이 노트의 속성 중 한 줄이 이 패널이 확실히 읽지 못하는 형태이거나 status, dateModified 또는 completedDate가 중복되어 아무것도 쓰지 않았습니다',
+  taskNoteStatus: '이 노트의 상태로는 그 변경을 할 수 없어 아무것도 쓰지 않았습니다. 다시 읽었습니다',
+  taskNoteCompletedThere: '이 노트에는 이미 completedDate가 있어 아무것도 쓰지 않았습니다'
 }
 
 const ja: Record<MessageKey, string> = {
@@ -638,7 +668,17 @@ const ja: Record<MessageKey, string> = {
   agentStartedWithoutNote: "エージェントはノートなしで起動した可能性があります。時間内に準備できなかったか、行を確認できませんでした。ノートを渡す前にターミナルを確認してください",
   sendOldHost: '実行中のエージェントは表示されません。この版の Orca はワークスペースごとのエージェント一覧を取得できません。新しいエージェントは起動できます。',
   agentListUnsupported: 'この版の Orca はワークスペースごとのエージェント一覧を取得できないため、実行中のエージェントには何も送りませんでした',
-  agentTargetInvalid: 'その送信先は無効です'
+  agentTargetInvalid: 'その送信先は無効です',
+  completeTaskNote: 'タスクを完了にする',
+  reopenTaskNote: '再開: ステータスを open にします',
+  taskNoteFrontChanged: 'ディスク上でノートのプロパティが変わったため、何も書き込みませんでした。読み直したので、もう一度押してください',
+  taskNoteLineEnds: 'このノートにはバイトオーダーマークまたは LF 以外の改行があるため、ここでは完了できません',
+  taskNoteFrontMatter: 'このノートのプロパティがファイルの先頭のブロックではないため、ここでは完了できません',
+  taskNoteNotTask: 'このノートはタスクノートではなくなったため、何も書き込みませんでした',
+  taskNoteRecurs: '繰り返すタスクノートはここでは完了できません',
+  taskNoteKeyShape: 'このノートのプロパティの行にこのパネルが確実に読めない形式のものがあるか、status、dateModified、completedDate のいずれかが重複しているため、何も書き込みませんでした',
+  taskNoteStatus: 'このノートのステータスではその変更はできないため、何も書き込みませんでした。読み直しました',
+  taskNoteCompletedThere: 'このノートにはすでに completedDate があるため、何も書き込みませんでした'
 }
 
 const TABLES: Record<string, Record<MessageKey, string>> = { en, es, ko, ja }
@@ -673,6 +713,14 @@ export const WORKER_ERRORS: Record<string, MessageKey> = {
   note_write_failed: 'noteWriteFailed',
   note_restore_failed: 'noteRestoreFailed',
   note_unreadable: 'noteUnreadable',
+  tasknote_front_changed: 'taskNoteFrontChanged',
+  tasknote_line_ends: 'taskNoteLineEnds',
+  tasknote_front_matter: 'taskNoteFrontMatter',
+  tasknote_not_task: 'taskNoteNotTask',
+  tasknote_recurs: 'taskNoteRecurs',
+  tasknote_key_shape: 'taskNoteKeyShape',
+  tasknote_status: 'taskNoteStatus',
+  tasknote_completed_there: 'taskNoteCompletedThere',
   picker_unavailable: 'pickerUnavailable',
   file_missing: 'fileMissing',
   file_not_openable: 'fileNotOpenable',

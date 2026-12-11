@@ -16,7 +16,19 @@ export type View = 'notes' | 'search' | 'vaults' | 'reading'
 /** A link of the open note: `path` is the note it leads to, null when there is none, undefined when unknown. */
 export type ResolvedLink = NoteLink & { path?: string | null }
 /** `files`: the files the text mentions, listed below it; `placed`: those on lines of their own, drawn where they are. */
-export type OpenNote = { path: string; title: string; segments: Segment[]; links: ResolvedLink[]; files: ResolvedLink[]; placed: ResolvedLink[]; properties: Property[] }
+export type OpenNote = {
+  path: string
+  title: string
+  segments: Segment[]
+  links: ResolvedLink[]
+  files: ResolvedLink[]
+  placed: ResolvedLink[]
+  properties: Property[]
+  /** The front matter's lines exactly as the file has them, or null when the note has none: what completing a task note sends back, so the worker refuses when the file no longer starts with it. */
+  frontMatter: string | null
+  /** The whole note has no line end but a line feed (`onlyLineFeeds`): a note with another is not completed here. */
+  onlyLf: boolean
+}
 
 export const vaults = atom<string[]>([])
 /** False until the worker has answered with the vault list: until then, no "add a vault". */

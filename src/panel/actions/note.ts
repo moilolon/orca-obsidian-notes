@@ -4,8 +4,9 @@
  * @module
  */
 import { plugin, read, set } from 'orca'
-import { frontMatterProperties } from '../../markdown/front-matter'
+import { frontMatterBlock, frontMatterProperties } from '../../markdown/front-matter'
 import { fileLinks, noteLinks } from '../../markdown/links'
+import { onlyLineFeeds } from '../../markdown/task-note-edit'
 import { taskNote } from '../../markdown/task-note'
 import { folderCrumbs } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
@@ -83,7 +84,9 @@ export async function openNote(path: string, show: boolean = true, record: boole
     links,
     files,
     placed,
-    properties
+    properties,
+    frontMatter: frontMatterBlock(answer.text),
+    onlyLf: onlyLineFeeds(answer.text)
   })
   set(lastNote, answer.path)
   // The tree is open down to the note read, so it is in sight there.
@@ -120,7 +123,7 @@ export async function followLink(link: ResolvedLink): Promise<void> {
   await openNote(path)
 }
 
-/** Whether a tick is in flight. */
+/** Whether a write (a tick, or completing a task note) is in flight. */
 let ticking = false
 
 /**
@@ -130,7 +133,7 @@ let ticking = false
  */
 export async function tickTask(task: Task, done: boolean): Promise<void> {
   const open = read(note)
-  // A press while a tick is in flight is ignored: the box it was on is about to be drawn again.
+  // A press while a write is in flight is ignored: the box it was on is about to be drawn again.
   if (ticking || !open || task.line === undefined || task.raw === undefined) return
   ticking = true
   let failure: unknown
@@ -141,6 +144,31 @@ export async function tickTask(task: Task, done: boolean): Promise<void> {
   }
   try {
     // Only if the note shown is still this one: one opened meanwhile is not replaced.
+    if (read(note)?.path === open.path) await openNote(open.path, false, false)
+  } catch (error) {
+    failure = failure ?? error
+  } finally {
+    ticking = false
+  }
+  if (failure) throw failure
+}
+
+/**
+ * Completes (`done`) or reopens the open task note: the worker rewrites its front matter lines, and
+ * the note is read again, whether it wrote or refused. It sends the front matter block the panel was
+ * shown, which the worker compares with the file's.
+ */
+export async function completeTaskNote(done: boolean): Promise<void> {
+  const open = read(note)
+  if (ticking || !open) return
+  ticking = true
+  let failure: unknown
+  try {
+    await plugin.request('notes.completeTask', { vault: read(vault), path: open.path, frontMatter: open.frontMatter, done })
+  } catch (error) {
+    failure = error
+  }
+  try {
     if (read(note)?.path === open.path) await openNote(open.path, false, false)
   } catch (error) {
     failure = failure ?? error
