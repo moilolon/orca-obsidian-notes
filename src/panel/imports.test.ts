@@ -643,7 +643,7 @@ function calls(tokens: Token[], k: number): boolean {
   return is(k, '(') || (is(k, '?.') && is(k + 1, '('))
 }
 
-/** The global objects, among them the `orca` a page is given, which reach the runtime with no import. */
+/** The global objects, among them the `orca` the panel is given, which reach the runtime with no import. */
 const GLOBALS = new Set(['orca', 'globalThis', 'window', 'self'])
 /** What may stand before a `function` or `class` that declares a name, back to the start of its statement. */
 const DECLARATION_WORDS = new Set(['async', 'export', 'default'])
@@ -719,7 +719,7 @@ function bypasses(reading: Reading): string[] {
 
 const isOrca = (from: string): boolean => from === 'orca' || from.startsWith('orca/')
 const isRelative = (from: string): boolean => from.startsWith('./') || from.startsWith('../')
-/** What draws: the shell, the views, the segments and the blocks they share. A kind of panel has its own. */
+/** What draws: the shell, the views, the segments and the blocks they share. */
 const isView = (file: string): boolean => /^panel\/(panel|ui|views\/.+|segments\/.+)$/.test(file)
 /** What a view may import, but for `components-host`, which it may import only for its effect. */
 const viewMayImport = (target: string): boolean =>
@@ -987,7 +987,7 @@ test('the checks read a string, a name and an import however they are written', 
   fails(passOn(`export { set as assign } from './nowhere'`), 'a re-export of nothing')
   fails(state(`const f = new Function('return import("orca")')`), 'the Function constructor')
   fails(state(`eval('import("orca")')`), 'eval')
-  fails(view(`orca.plugin.request('vaults.list')`), "the frame's global orca")
+  fails(view(`orca.plugin.request('vaults.list')`), "the global orca")
   fails(view(`function f() { const self = 1 }\nself.orca.plugin.request('vaults.list')`), 'the global self beside a local in another block')
   fails(view(`declare const window: { orca: never }\nwindow.orca`), 'a declared window')
   fails(view(`const f = function self() {}\nself.orca`), 'self after a function expression of that name')

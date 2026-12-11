@@ -7,7 +7,7 @@
  *
  * What the panel remembers is kept in the plugin's storage (`storage:own`) under `panel.` and the
  * atom's key, which no key of the worker's equals. Orca loads those values before the first draw.
- * An earlier version kept them in the runtime's own place, which a page cannot read: each atom
+ * Earlier versions kept them in the runtime's own place: each atom
  * also holds that old copy, and `settled` copies it to the storage once, only when the storage
  * has no value of its own (a value found in both is the storage's), and never erases it.
  *
