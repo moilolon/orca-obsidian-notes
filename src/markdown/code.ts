@@ -28,6 +28,13 @@ const COMMENT_OPEN = /(`+)|%%|<!--/g
 /** The inline code that starts where `lastIndex` is: a copy of `INLINE_CODE` of its own, since `matchAll` reads the lastIndex of the one it is given. */
 const CODE_HERE = /(`+)[\s\S]*?\1/y
 
+/** Whether a `-->` comes after `from` in the line, or in the lines after it up to a blank one. */
+function closesAhead(lines: readonly string[], at: number, from: number): boolean {
+  if (lines[at].includes('-->', from)) return true
+  for (let next = at + 1; next < lines.length && lines[next].trim(); next++) if (lines[next].includes('-->')) return true
+  return false
+}
+
 /**
  * The text without Obsidian's `%% comments %%` and HTML's `<!-- comments -->`, inline or over
  * several lines; code, in a fence or between backticks, keeps them. `origins`, when given, gets for
@@ -87,6 +94,10 @@ export function stripComments(text: string, origins?: number[]): string {
         const span = CODE_HERE.exec(line)?.[0] ?? open[0]
         out += span
         from = open.index + span.length
+      } else if (open[0] === '<!--' && line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)) {
+        // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
+        out += open[0]
+        from = open.index + 4
       } else {
         inComment = open[0] === '%%' ? 'obsidian' : 'html'
         from = open.index + open[0].length
@@ -182,6 +193,20 @@ export function mathBlocksAsCode(lines: readonly string[]): string[] {
     }
   }
   return out
+}
+
+/** What an address is, in prose: a link's destination, `](address)`, or a bare `https://` or `www.` one. */
+const ADDRESS = /\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)|(?:https?:\/\/|www\.)[^\s<>)\]]+/gi
+
+/** Runs `change` over the parts of prose that are not an address, which stay as written: `==` and `$` in one are part of it. */
+export function mapOutsideAddresses(prose: string, change: (text: string) => string): string {
+  let out = ''
+  let last = 0
+  for (const match of prose.matchAll(ADDRESS)) {
+    out += change(prose.slice(last, match.index)) + match[0]
+    last = (match.index || 0) + match[0].length
+  }
+  return out + change(prose.slice(last))
 }
 
 /** Every line's prose, code fences and inline code left out: where links and marks count. */

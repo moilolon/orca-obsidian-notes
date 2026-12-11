@@ -30,7 +30,7 @@ code.
   show as written or mangle is made what it means before it gets it: reference links written out and
   their definitions blanked, an embedded image in a line a Markdown image, math as code (display
   math a fence, inline `$x$` inline code: it cannot be typeset), a highlight bold, an inline
-  footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden; a
+  footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden, `<www.…>` without its brackets; an embedded image is a Markdown image only in the `Markdown` that has its images mapped, never in a callout, a task, a plain numbered item or a heading; `==` and `$` are never read inside an address; an inline `<!--` that never closes is text; a reference definition is only a line `isReferenceDefinition` says so that does not go on a paragraph or list item; a
   callout inside a callout is one of `nested` and drawn as a `Callout` inside the outer one),
   `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
@@ -127,7 +127,7 @@ code.
       per folder, so their cost grows with the entries, not with their square.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a file and a line there, within the 64 files below.
-      What they share (alignment, the bullet column) is in `ui.tsx`.
+      What they share (alignment, the bullet column) is in `ui.tsx`. `markdown.tsx` points a text's vault images at their copies; an image that cannot be drawn (a web one, a missing one, one not ready) leaves its alt text, in italics and parentheses, where it was.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. Beside it,
       `fixtures/markdown/` is a second one, kept in its own folder so those scenarios never read it: an

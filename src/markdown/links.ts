@@ -154,6 +154,16 @@ export function imageEmbedsAsMarkdown(text: string): string {
 
 /** A link reference definition, `[label]: address "title"`: the label, the address and the title. */
 const DEFINITION = /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+
+/**
+ * Whether a line is a link reference definition by itself: `[label]: address`, an optional quoted
+ * title after it and nothing else, so that prose like `[Note]: this matters` is none. The one test
+ * of the reader. A line that goes on a paragraph or a list item is not one either, which only the
+ * lines before it tell: see `resolveReferenceLinks` and `joinWrappedLines`.
+ */
+export function isReferenceDefinition(line: string): boolean {
+  return DEFINITION.test(line.replace(/\r$/, ''))
+}
 /** `[text][ref]` and `[text][]`, with the `!` of an image if there is one. */
 const REFERENCE_LINK = /(!?)\[([^\]]+)\]\[([^\]]*)\]/g
 /** `[shortcut]`, alone: not after `!`, `]` or `\`, not before `[`, `(` or `:`, not `[[`, a footnote or a task box. */
@@ -180,6 +190,9 @@ export function resolveReferenceLinks(lines: readonly string[]): string[] {
     }
     const found = DEFINITION.exec(line.replace(/\r$/, ''))
     if (!found) return
+    // Right after a line of text it goes on that paragraph or list item: it is text.
+    const before = at > 0 ? lines[at - 1].replace(/\r$/, '') : ''
+    if (before.trim() && !where.has(at - 1) && !/^\s*(?:#{1,6}\s|`{3,}|~{3,})/.test(before)) return
     const key = referenceKey(found[1])
     if (!defined.has(key)) defined.set(key, { address: found[2] ?? found[3], title: found[4] ?? found[5] ?? found[6] })
     where.add(at)

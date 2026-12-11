@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { stripComments } from './code'
-import { fileLinks, noteLinks, replaceWikilinks } from './links'
+import { fileLinks, isReferenceDefinition, noteLinks, replaceWikilinks } from './links'
 import { joinWrappedLines, noteSegments } from './segments'
 import type { Segment } from './types'
 
@@ -277,4 +277,63 @@ test('an inline footnote becomes a reference footnote, its text at the end of th
   assert.deepEqual(segments.map((segment) => (segment.kind === 'markdown' ? segment.text : segment.kind)), ['One.[^inline1]\n\n\n[^inline1]: First.', 'heading', '\nTwo.[^inline2]\n\n[^inline2]: Second.'])
   const fenced = '```\nx^[not a note]\n```'
   assert.equal(only(fenced), fenced)
+})
+
+test('a <!-- inside a line that never closes is text, and hides nothing after it', () => {
+  assert.equal(stripComments('Write <!-- to open a comment in HTML.\n\n- [ ] a task after it\n\nMore text.'), 'Write <!-- to open a comment in HTML.\n\n- [ ] a task after it\n\nMore text.')
+  assert.equal(stripComments('Use <!-- here\n- [ ] task'), 'Use <!-- here\n- [ ] task')
+  // One that closes, in the line or in the paragraph, is hidden; one that starts a line runs on.
+  assert.equal(stripComments('A <!-- c --> B'), 'A  B')
+  assert.equal(stripComments('A <!-- one\ntwo --> B'), 'A \n B')
+  assert.equal(stripComments('A\n<!-- never closes\n- [ ] gone'), 'A')
+  const segments = read('Write <!-- to open.\n\n- [ ] a task after it\n\nTag #later and [[Note]]')
+  assert.deepEqual(segments.map((segment) => segment.kind), ['markdown', 'tasks', 'rich'])
+  assert.equal(noteLinks('Write <!-- here [[Kept]]', 'N.md')[0]?.target, 'Kept')
+})
+
+test('an embedded image is an image only in the Markdown Orca draws with the images mapped', () => {
+  const callout = read('> [!note] T\n> ![[cover.png]]')[0]
+  assert.deepEqual(callout, { kind: 'callout', tone: 'accent', title: 'T', text: '*(cover.png)*' })
+  const [tasks] = read('- [ ] ![[icon.png]] do it\n')
+  assert.equal(tasks.kind === 'tasks' && tasks.items[0].text, '*(icon.png)* do it')
+  const numbered = read('1. [ ] a task\n2. ![[pic.png]] an item\n')[0]
+  assert.equal(numbered.kind === 'tasks' && numbered.items[1].text, '*(pic.png)* an item')
+  const [heading] = read('## Title ![[pic.png]]')
+  assert.deepEqual(heading, { kind: 'heading', level: 2, text: 'Title (pic.png)', markdown: '## Title *(pic.png)*' })
+  // In a list that Orca draws, it is an image.
+  assert.equal(only('- ![[pic.png]] item'), '- ![pic.png](<pic.png>) item')
+})
+
+test('a highlight or math is never read inside an address', () => {
+  assert.equal(only('Get https://e.com/a/abc==/def== now'), 'Get https://e.com/a/abc==/def== now')
+  assert.equal(only('See https://e.com/?a==b==c here and ==this=='), 'See https://e.com/?a==b==c here and **this**')
+  assert.equal(only('[q](https://e.com/?q=$x$&r=1) and $y$'), '[q](https://e.com/?q=$x$&r=1) and `y`')
+  assert.equal(only('[q](<https://e.com/a b?==x==>) and www.e.com/?a==b==c'), '[q](<https://e.com/a b?==x==>) and www.e.com/?a==b==c')
+})
+
+test('an inline footnote that holds a link is read whole', () => {
+  assert.equal(only('Text^[see [site](https://e.com) now] end'), 'Text[^inline1] end\n\n[^inline1]: see [site](https://e.com) now')
+  assert.equal(only('Text^[see [bracket] now] end'), 'Text[^inline1] end\n\n[^inline1]: see [bracket] now')
+})
+
+test('math that became code is left alone by the passes after it', () => {
+  assert.equal(only('$a==b==c$ and $[[x]]$'), '`a==b==c` and `[[x]]`')
+})
+
+test('a $$ that never closes does not stop the joining after it', () => {
+  assert.equal(only('Price $$5 today\nand more\n\nnext para\nwraps'), 'Price $$5 today and more\n\nnext para wraps')
+  assert.equal(only('$$ alone\nthen text\n\nnext\nwraps'), '$$ alone then text\n\nnext wraps')
+  assert.deepEqual(joinWrappedLines(['$$', 'x', '$$', 'a', 'b']), ['$$', 'x', '$$', 'a b'])
+})
+
+test('a reference definition is one test: a line that continues text, or prose that looks like one, is none', () => {
+  assert.ok(isReferenceDefinition('[ref]: https://e.com "T"'))
+  assert.ok(!isReferenceDefinition('[Note]: this matters'))
+  assert.ok(!isReferenceDefinition('[^1]: a footnote'))
+  assert.equal(only('[Note]: this matters\nand it wraps here'), '[Note]: this matters and it wraps here')
+  assert.equal(only('- item\n  [ref]: https://e.com\n- [ref]'), '- item [ref]: https://e.com\n- [ref]')
+  assert.equal(only('Some text\n[ref]: https://e.com\nand [ref] here'), 'Some text [ref]: https://e.com and [ref] here')
+  // Alone after a blank line or a heading, it is a definition.
+  const [, after] = read('# H\n[ref]: https://e.com\n\nSee [ref].')
+  assert.equal(after.kind === 'markdown' && after.text.includes('[ref]: https'), false)
 })

@@ -6,12 +6,12 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, stripBlockIds, stripComments } from './code'
+import { fenceAfter, inlineMathAsCode, mapOutsideAddresses, mapOutsideCode, mathBlocksAsCode, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, readInlineMarks, summaryAsBold, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
-import { fileLineLinks, imageEmbedsAsMarkdown, replaceNoteLinks, resolveReferenceLinks } from './links'
+import { fileLineLinks, imageEmbedsAsMarkdown, isReferenceDefinition, replaceNoteLinks, resolveReferenceLinks } from './links'
 import { headingText } from './plain'
 import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
 import type { CalloutSegment, CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
@@ -163,10 +163,12 @@ function headingLevel(hashes: string): HeadingLevel {
 
 /**
  * A prose line as Orca's Markdown shows it rightly: its note links as bold text, embedded images as
- * images, math as code, highlights as bold text; inline code and HTML stay as written.
+ * images (`images`: only where the line goes to a `Markdown` that has the images mapped), math as code, highlights as bold text; inline code and HTML stay as written.
  */
-function proseLine(line: string): string {
-  return mapOutsideCode(line, (prose) => replaceNoteLinks(readInlineMarks(inlineMathAsCode(imageEmbedsAsMarkdown(prose)))))
+function proseLine(line: string, images: boolean = false): string {
+  // Math first, so that what it became (code) is left alone by the passes after it; an address is no prose for either.
+  const math = mapOutsideCode(line, (prose) => mapOutsideAddresses(prose, (text) => inlineMathAsCode(images ? imageEmbedsAsMarkdown(text) : text)))
+  return mapOutsideCode(math, (prose) => replaceNoteLinks(mapOutsideAddresses(prose.replace(/<(www\.[^\s<>]+)>/gi, '$1'), readInlineMarks)))
 }
 
 /** The lines without the blank ones at either end. */
@@ -220,18 +222,16 @@ function tagDepth(line: string, tag: string): number {
 const INLINE_HTML = 'kbd|mark|b|strong|i|em|code|sub|sup|span|u|s|del|ins|small|abbr|q|cite|var|samp'
 /**
  * A line that starts a block rather than carrying a paragraph on: a list item, a quote, a table,
- * a heading, a fence, a setext underline (`===`, `---`), a footnote or link reference definition,
+ * a heading, a fence, a setext underline (`===`, `---`), a footnote definition,
  * a definition of a definition list (`: text`), display math, or a tag that is not inline HTML or an autolink.
  */
 const BLOCK_START = new RegExp(
-  `^\\s*(?:[-*+](?:\\s|$)|\\d+[.)](?:\\s|$)|>|\\||#{1,6}(?:\\s|$)|\`{3}|~{3}|=+\\s*$|-+\\s*$|\\[\\^|\\[[^\\]]+\\]:\\s*\\S|:\\s|\\$\\$|<(?!\\/?(?:${INLINE_HTML})\\b|(?:https?:\\/\\/|mailto:)|[^\\s<>@]+@[^\\s<>]+>))`
+  `^\\s*(?:[-*+](?:\\s|$)|\\d+[.)](?:\\s|$)|>|\\||#{1,6}(?:\\s|$)|\`{3}|~{3}|=+\\s*$|-+\\s*$|\\[\\^|:\\s|\\$\\$|<(?!\\/?(?:${INLINE_HTML})\\b|(?:https?:\\/\\/|mailto:)|[^\\s<>@]+@[^\\s<>]+>))`
 )
-/** A link reference definition, `[ref]: https://example.com`: a line of its own, which no line is joined to. */
-const REFERENCE_DEFINITION = /^\s*\[(?!\^)[^\]]+\]:\s*\S/
 
 /** A line a paragraph or list item can go on after: not a table, heading, rule, underline, definition or hard break. */
 function isOpenProse(line: string): boolean {
-  if (!line.trim() || TABLE_LINE.test(line) || HEADING.test(line) || REFERENCE_DEFINITION.test(line)) return false
+  if (!line.trim() || TABLE_LINE.test(line) || HEADING.test(line)) return false
   if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line) || /^\s*(?:=+|-+)\s*$/.test(line)) return false
   return !/( {2}|\\|<br\s*\/?>)$/i.test(line)
 }
@@ -253,7 +253,7 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
   let open = false
   let inList = false
   let math = false
-  for (const line of lines) {
+  for (const [at, line] of lines.entries()) {
     const next = fenceAfter(line, fence)
     const inCode = fence !== null || next !== null
     fence = next
@@ -275,11 +275,13 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
       }
       if (!open && !/^\s/.test(line)) inList = false
     } else if (line.trim()) inList = true
-    if (open && continuesProse(line)) out[out.length - 1] = `${out[out.length - 1]} ${line.trim()}`
+    const joins: boolean = open && continuesProse(line)
+    if (joins) out[out.length - 1] = `${out[out.length - 1]} ${line.trim()}`
     else out.push(line)
-    // A line with an odd number of `$$` opens display math, which runs to the line that closes it.
-    math = line.split('$$').length % 2 === 0
-    open = !math && isOpenProse(out[out.length - 1])
+    // A line with an odd number of `$$` opens display math, if a line after it closes it.
+    math = line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.includes('$$'))
+    // A reference definition that starts a line of its own is not prose another line goes on.
+    open = !math && !(!joins && isReferenceDefinition(line)) && isOpenProse(out[out.length - 1])
   }
   return out
 }
@@ -327,7 +329,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         code = next
         if (inCode || !line.includes('^[')) return line
         return mapOutsideCode(line, (prose) =>
-          prose.replace(/\^\[([^\]\n]+)\]/g, (_whole, note: string) => {
+          prose.replace(/\^\[((?:[^[\]\n]|\[[^\]\n]*\](?:\([^)\n]*\))?)+)\]/g, (_whole, note: string) => {
             notes.push(`[^inline${++inlineNotes}]: ${note.trim()}`)
             return `[^inline${inlineNotes}]`
           })
@@ -370,7 +372,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         if (block.some((item, index) => needsRuns(item, notePath, !indentedAfterBlank(gathered, at + index, fenceEnd)))) {
           flushPlain()
           segments.push({ kind: 'list', items: block.map((item) => listLine(item, notePath)!) })
-        } else plain.push(...block.map(proseLine))
+        } else plain.push(...block.map((item) => proseLine(item, true)))
         at = end
         continue
       }
@@ -379,7 +381,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         segments.push({ kind: 'rich', runs: inlineRuns(line.trim(), notePath) })
         continue
       }
-      plain.push(proseLine(line))
+      plain.push(proseLine(line, true))
     }
     flushPlain()
     pending = []
