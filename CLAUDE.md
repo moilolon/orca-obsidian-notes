@@ -15,8 +15,9 @@ code.
 - `orca-plugin.json`: the manifest (panel, worker, icon and cover; access `trusted-worker` and
   `storage:own`). The repo has the GitHub topic `orca-plugin`, so the Orca Community Plugins
   catalog lists each version tag (`vX.Y.Z`) on its own; a listed version never changes.
-- `src/protocol.ts`: the contract between panel and worker. The panel cannot import Node
-  modules: everything it reads from disk it asks the worker for.
+- `src/protocol.ts`: the contract between panel and worker, and the type `TreeItem` of the tree's
+  rows (a copy of Orca's, so the state can name it). The panel cannot import Node modules:
+  everything it reads from disk it asks the worker for.
 - `src/markdown/`: a note's text into what the panel draws. Pure: each module imports only the
   files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
   them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
@@ -53,22 +54,43 @@ code.
       button raises it, and so does a view switched to or a note opened from another (a
       followed link, back or forward), so each is read from its start. It costs one line of
       room for the note, and the pictures load again from the cache on each draw.
+    - `host.ts`: what the state and the actions take from the runtime that draws the panel: `atom`
+      with its persistence, `derived`, `read`, `set`, `env` (language and theme), `request` and
+      `on` for the worker, `openUrl`, and the panel's end as a signal. It imports nothing: each
+      kind of panel fills it with `fillHost` before the state is read, and it throws if it is
+      used before. `components-host.ts` fills it with Orca's, and `panel.tsx` imports that module
+      first, as does a test that reaches the state without the panel (`state.ts` makes its atoms
+      when it is first imported, and imports run in the order they are written). `plugin.ts` types
+      the worker's requests and posts by the protocol on top of it. The state, the actions and the
+      rules import `orca` nowhere, types included, and `imports.test.ts` fails if they do.
     - `state.ts`: every atom, the persisted ones with their keys (a renamed key loses what the
       person had), and the helpers every module uses (`text`, `guarded`, `errorText`). It asks
       the worker nothing.
+    - `rules/`: what the views used to decide, for either kind of panel to draw: `tree.ts` (the
+      filter, the counts, the limit of 2,000 rows and what is drawn, with `treeModel`; its
+      `tree.test.ts` holds the tests of the limit), `search.ts` (results by folder, the recent
+      notes, the tags), `note-header.ts` (tones, lists, a task note's chips, the recurrence in
+      words, which properties go where), `task-line.ts` (a task's chips and boxes) and `layout.ts`
+      (an image's size, the markdown an alignment wraps). They may read the state and the readers,
+      never `orca` or a view.
     - `actions/`: what the panel does, and the only modules that call `plugin.request`:
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
-      links), `vaults.ts` (the vault list, the tree, the panel's start and its retries),
-      `search.ts` (the search and the tags), `drawings.ts` (the pictures asked of the worker),
+      links), `vaults.ts` (the vault list and the tree), `start.ts` (the panel's start: the vault
+      list and its retries, the order of the start and the search command, following the disk;
+      each kind of panel calls `startPanel` once it is mounted), `tree.ts` (the filter and the
+      folding of the tree), `search.ts` (the search, the tags and the folding of the results), `drawings.ts` (the pictures asked of the worker),
       `agents.ts` (sending the open note to an agent: the targets and the press that sends;
       picking a kind or a workspace asks the worker nothing, only `sendTo`, from a press on a
       running agent's row or on the new agent's button, asks `agents.send`).
-      They import `state.ts` and each other, never a view.
+      They import `state.ts`, `host.ts`, `plugin.ts`, `rules/` and each other, never a view.
     - `views/`: one file per view (`notes.tsx` the tree with its filter, `search.tsx`,
       `reading.tsx` with `note-header.tsx`, `vaults.tsx` the vaults page). A render reads atoms
-      and calls actions; it never awaits.
+      and calls actions; it never awaits and never calls `set`. A view (this, `segments/`,
+      `ui.tsx` and `panel.tsx`) imports only the state, the actions, `rules/`, the readers, the
+      protocol's types and what draws (`orca` and the panel's own drawing files); `imports.test.ts`
+      holds it.
     - Orca draws no tree past 2,000 items in one `Tree`, every level counted: when the vault has
-      more, `notes.tsx` hands the Tree only the rows of the open folders (closed ones are one row
+      more, `notes.tsx` hands the Tree (the rules are in `rules/tree.ts`) only the rows of the open folders (closed ones are one row
       that loads when it opens), a folder opens with the rows that still fit, and a note above
       the tree says so. Its rows come from the last notes of its own level and its parents'
       levels, never from their folders; one that finds no row, or would close or shorten another
@@ -79,7 +101,7 @@ code.
       per folder, so their cost grows with the entries, not with their square.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
-      they share (alignment, image sizes, the bullet column).
+      they share (alignment, the bullet column).
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. The check file
       pins `new Date()` to one day so a task due today looks the same in every run; the panel's

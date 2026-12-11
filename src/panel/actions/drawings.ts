@@ -3,7 +3,8 @@
  *
  * @module
  */
-import { plugin, read, set } from 'orca'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
 import type { BadgeImage, Segment } from '../../markdown/types'
 import { badgeSources, diagramSources, imageSources, ruleSources, swatchSources, vault, type Drawing } from '../state'
 

@@ -6,7 +6,8 @@
  *
  * @module
  */
-import { plugin, read, set } from 'orca'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
 import type { SendTarget } from '../../protocol'
 import { agentTargets, errorText, note, noteNotSent, sendError, sendFor, sendKey, sendKind, sendWorkspace, sending, vault } from '../state'
 
@@ -78,4 +79,9 @@ export async function sendTo(target: SendTarget): Promise<void> {
   } finally {
     set(sending, false)
   }
+}
+
+/** Dismisses the note that a new agent started without. */
+export function dismissNoteNotSent(): void {
+  set(noteNotSent, '')
 }

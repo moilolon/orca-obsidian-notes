@@ -3,7 +3,8 @@
  *
  * @module
  */
-import { plugin, read, set } from 'orca'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
 import { frontMatterBlock, frontMatterProperties } from '../../markdown/front-matter'
 import { fileLinks, noteLinks } from '../../markdown/links'
 import { onlyLineFeeds } from '../../markdown/task-note-edit'
@@ -12,7 +13,7 @@ import { folderCrumbs } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
 import type { NoteLink, Task } from '../../markdown/types'
 import type { NoteFile } from '../../protocol'
-import { backlinks, expanded, lastNote, note, recent, steps, stepsAt, text, vault, view, type ResolvedLink, type View } from '../state'
+import { backlinks, expanded, lastNote, note, propertiesOpen, recent, steps, stepsAt, text, vault, view, type ResolvedLink, type View } from '../state'
 import { loadImages } from './drawings'
 import { NOTE_STEP, recordStep, scrollToTop } from './navigation'
 
@@ -180,4 +181,9 @@ export async function completeTaskNote(done: boolean): Promise<void> {
 
 export async function openInObsidian(path: string): Promise<void> {
   await plugin.request('notes.openInObsidian', { vault: read(vault), path })
+}
+
+/** Folds or unfolds the open note's properties; remembered from one note to the next. */
+export function togglePropertiesOpen(): void {
+  set(propertiesOpen, !read(propertiesOpen))
 }

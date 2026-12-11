@@ -1,6 +1,6 @@
-import type { TreeItem } from 'orca'
+import type { TreeItem } from '../../protocol'
 import { assert, test } from 'orca/testing'
-import { canOpen, closedFolders, expandAll, TREE_ROWS, treeToDraw, treeWork, visibleTree } from './notes'
+import { canOpen, closedFolders, expandAll, TREE_ROWS, treeToDraw, treeWork, visibleTree } from './tree'
 
 const notes = (folder: string, count: number): TreeItem[] => Array.from({ length: count }, (_unused, index) => ({ key: `${folder}/${index}.md`, label: String(index) }))
 const folder = (key: string, children: TreeItem[]): TreeItem => ({ key, label: key, icon: 'folder', children })
