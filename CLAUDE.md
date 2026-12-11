@@ -22,11 +22,14 @@ code.
   files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
   them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
   `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
-  wrapped lines joined because Orca's `Markdown` breaks wherever the file does, README HTML
-  blocks read like the rest of the note with their `align` kept), `front-matter.ts` (properties
+  wrapped lines joined because Orca's `Markdown` breaks wherever the file does (but never
+  indented code outside a list, display math, a setext underline, a link reference definition or a
+  line of a definition list), README HTML blocks read like the rest of the note with their `align`
+  kept: a `<details>` block's `<summary>` becomes a bold line, and a `<table>` a Markdown table when
+  it is one, else the whole block goes on as written, its tags with it), `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
   below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
-  (fences, inline code, comments), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
+  (fences, inline code, comments of Obsidian and of HTML, block ids), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
   the folders, and each section's own color, a hue no other section of the note has),
   `plain.ts`, `paths.ts`, `recurrence.ts` (a task's repeat rule, as the Tasks plugin writes it, and
   the days of the next occurrence: only the rules a golden line covers are read, the rest answer

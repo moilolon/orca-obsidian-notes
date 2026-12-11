@@ -6,9 +6,9 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { fenceAfter, mapOutsideCode, stripComments } from './code'
+import { fenceAfter, mapOutsideCode, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, summaryAsBold, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, replaceNoteLinks } from './links'
@@ -179,28 +179,43 @@ function tagDepth(line: string, tag: string): number {
   return opens - closes
 }
 
-/** A line a paragraph or list item can go on after: not a table, heading, rule or hard break. */
+/** HTML that sits inside a line of text, which does not start a block: what carries a paragraph on. */
+const INLINE_HTML = 'kbd|mark|b|strong|i|em|code|sub|sup|span|u|s|del|ins|small|abbr|q|cite|var|samp'
+/**
+ * A line that starts a block rather than carrying a paragraph on: a list item, a quote, a table,
+ * a heading, a fence, a setext underline (`===`, `---`), a footnote or link reference definition,
+ * a definition of a definition list (`: text`), display math, or a tag that is not inline HTML or an autolink.
+ */
+const BLOCK_START = new RegExp(
+  `^\\s*(?:[-*+](?:\\s|$)|\\d+[.)](?:\\s|$)|>|\\||#{1,6}(?:\\s|$)|\`{3}|~{3}|=+\\s*$|-+\\s*$|\\[\\^|\\[[^\\]]+\\]:\\s*\\S|:\\s|\\$\\$|<(?!\\/?(?:${INLINE_HTML})\\b|(?:https?:\\/\\/|mailto:)|[^\\s<>@]+@[^\\s<>]+>))`
+)
+/** A link reference definition, `[ref]: https://example.com`: a line of its own, which no line is joined to. */
+const REFERENCE_DEFINITION = /^\s*\[(?!\^)[^\]]+\]:\s*\S/
+
+/** A line a paragraph or list item can go on after: not a table, heading, rule, underline, definition or hard break. */
 function isOpenProse(line: string): boolean {
-  if (!line.trim() || TABLE_LINE.test(line) || HEADING.test(line)) return false
-  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) return false
+  if (!line.trim() || TABLE_LINE.test(line) || HEADING.test(line) || REFERENCE_DEFINITION.test(line)) return false
+  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line) || /^\s*(?:=+|-+)\s*$/.test(line)) return false
   return !/( {2}|\\|<br\s*\/?>)$/i.test(line)
 }
 
 /** A line that carries the paragraph before it on, rather than starting a block of its own. */
 function continuesProse(line: string): boolean {
-  if (!line.trim()) return false
-  return !/^\s*(?:[-*+](?:\s|$)|\d+[.)](?:\s|$)|>|\||#{1,6}(?:\s|$)|<|`{3}|~{3}|=+\s*$|\[\^|\$\$)/.test(line)
+  return Boolean(line.trim()) && !BLOCK_START.test(line)
 }
 
 /**
  * The lines with each paragraph's wrapped lines joined into one: Orca's Markdown breaks the line
  * wherever the file does, so text wrapped at 80 columns would be cut short in a narrow panel.
- * Code fences stay as written.
+ * Code fences, display math and indented code blocks (outside a list, whose items hold indented
+ * paragraphs) stay as written.
  */
 export function joinWrappedLines(lines: readonly string[]): string[] {
   const out: string[] = []
   let fence: string | null = null
   let open = false
+  let inList = false
+  let math = false
   for (const line of lines) {
     const next = fenceAfter(line, fence)
     const inCode = fence !== null || next !== null
@@ -210,9 +225,24 @@ export function joinWrappedLines(lines: readonly string[]): string[] {
       open = false
       continue
     }
+    if (math) {
+      out.push(line)
+      if (line.split('$$').length % 2 === 0) math = false
+      continue
+    }
+    if (line.trim() && !LIST_ITEM.test(line)) {
+      // Indented four columns where no paragraph is open and no list is: a block of code.
+      if (!inList && !open && /^(?: {4}|\t)/.test(line)) {
+        out.push(line)
+        continue
+      }
+      if (!open && !/^\s/.test(line)) inList = false
+    } else if (line.trim()) inList = true
     if (open && continuesProse(line)) out[out.length - 1] = `${out[out.length - 1]} ${line.trim()}`
     else out.push(line)
-    open = isOpenProse(out[out.length - 1])
+    // A line with an odd number of `$$` opens display math, which runs to the line that closes it.
+    math = line.split('$$').length % 2 === 0
+    open = !math && isOpenProse(out[out.length - 1])
   }
   return out
 }
@@ -245,7 +275,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
   const origins: number[] = []
   const written = stripped.split('\n')
-  const body = stripComments(stripped, origins)
+  const body = stripBlockIds(stripComments(stripped, origins))
   const segments: Segment[] = []
   let pending: string[] = []
   let fence: string | null = null
@@ -340,9 +370,19 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       const text = held.join('\n')
       const open = text.indexOf(block[0].trimStart()) + block[0].trimStart().length
       const close = text.toLowerCase().lastIndexOf(`</${block[1].toLowerCase()}`)
-      const inner = text.slice(open, close >= open ? close : undefined)
       const align = alignOf(block[0])
       flushMarkdown()
+      if (block[1].toLowerCase() === 'table') {
+        // A table is a Markdown table when it can be one; else the whole block goes on as written, its tags
+        // with it: dropping the first and the last would leave rows and cells that mean nothing alone.
+        for (const chunk of chunkMarkdown(tableMarkdown(text) ?? text)) {
+          const images = inlineImages(chunk, notePath)
+          segments.push({ kind: 'markdown', text: chunk, ...(images.length ? { images } : {}), ...(align ? { align } : {}) })
+        }
+        continue
+      }
+      // A details block's summary is its title, as bold text above what it folds.
+      const inner = summaryAsBold(text.slice(open, close >= open ? close : undefined))
       for (const segment of noteSegments(inner, notePath)) {
         // What is inside is read from a piece of the file: its line numbers are not the file's.
         if (segment.kind === 'tasks') {

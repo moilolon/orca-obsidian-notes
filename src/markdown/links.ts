@@ -15,6 +15,15 @@ const WIKILINK = /(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/
 /** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address. */
 const MARKDOWN_LINK = /(!?)\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
 
+/** An embed's `|200` or `|200x100`: a size, not a name to show. */
+export const EMBED_SIZE = /^\d+(?:x\d+)?$/
+
+/** The name an embed or a link shows: its alias, unless an embed's alias is a size. */
+export function shownAlias(embed: string, alias: string | undefined): string {
+  const name = (alias || '').trim()
+  return embed === '!' && EMBED_SIZE.test(name) ? '' : name
+}
+
 /** The note path a Markdown link's address names, or null for a web address or another file. */
 export function markdownNoteAddress(address: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(address)) return null
@@ -25,7 +34,7 @@ export function markdownNoteAddress(address: string): string | null {
 /** `[[note|alias]]` as bold text (the panel lists the links below the note); embeds as a note. */
 export function replaceWikilinks(text: string): string {
   return text.replace(WIKILINK, (_whole, embed: string, target: string, heading: string | undefined, alias: string | undefined) => {
-    const shown = (alias || target + (heading || '')).trim()
+    const shown = (shownAlias(embed, alias) || target + (heading || '')).trim()
     return embed === '!' ? `*(${shown})*` : `**${shown}**`
   })
 }
@@ -100,7 +109,7 @@ function fileLinksIn(prose: string, notePath: string): { links: NoteLink[]; rest
   let rest = prose.replace(WIKILINK, (whole, embed: string, rawTarget: string, _heading: string | undefined, alias: string | undefined, at: number) => {
     const target = rawTarget.trim()
     if (!isAttachmentName(target) || (embed === '!' && isImageName(target))) return whole
-    found.push({ at, link: { label: (alias || '').trim() || target.split('/').pop() || target, target } })
+    found.push({ at, link: { label: shownAlias(embed, alias) || target.split('/').pop() || target, target } })
     return ''
   })
   rest = rest.replace(MARKDOWN_LINK, (whole, embed: string, label: string, angled: string | undefined, bare: string | undefined) => {

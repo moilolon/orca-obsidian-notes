@@ -23,10 +23,16 @@ export function fenceAfter(line: string, open: string | null): string | null {
   return closes ? null : open
 }
 
+/** What opens a comment, or code that holds the marks of one, in a line that is not in a comment. */
+const COMMENT_OPEN = /(`+)|%%|<!--/g
+/** The inline code that starts where `lastIndex` is: a copy of `INLINE_CODE` of its own, since `matchAll` reads the lastIndex of the one it is given. */
+const CODE_HERE = /(`+)[\s\S]*?\1/y
+
 /**
- * The text without Obsidian's `%% comments %%`, inline or over several lines; code keeps them.
- * `origins`, when given, gets for each line kept the number (from 0) of the line it was in
- * `text`: a line that was only a comment goes, so the numbers skip.
+ * The text without Obsidian's `%% comments %%` and HTML's `<!-- comments -->`, inline or over
+ * several lines; code, in a fence or between backticks, keeps them. `origins`, when given, gets for
+ * each line kept the number (from 0) of the line it was in `text`: a line that was only a comment
+ * goes, so the numbers skip.
  */
 export function stripComments(text: string, origins?: number[]): string {
   const kept: string[] = []
@@ -34,7 +40,8 @@ export function stripComments(text: string, origins?: number[]): string {
   const carriage: boolean[] = []
   let last = -1
   let fence: string | null = null
-  let inComment = false
+  // Which comment the line is in, if any: Obsidian's closes with `%%`, HTML's with `-->`.
+  let inComment: 'obsidian' | 'html' | null = null
   const lines = text.split('\n')
   for (let at = 0; at < lines.length; at++) {
     const cr = lines[at].endsWith('\r')
@@ -45,7 +52,7 @@ export function stripComments(text: string, origins?: number[]): string {
       last = at
       origins?.push(at)
     }
-    if (!inComment) {
+    if (inComment === null) {
       const next = fenceAfter(line, fence)
       if (fence !== null || next !== null) {
         keep(line)
@@ -53,18 +60,40 @@ export function stripComments(text: string, origins?: number[]): string {
         continue
       }
     }
-    if (!inComment && !line.includes('%%')) {
+    if (inComment === null && !line.includes('%%') && !line.includes('<!--')) {
       keep(line)
       continue
     }
-    const parts = line.split('%%')
     let out = ''
-    parts.forEach((part, index) => {
-      if (index > 0) inComment = !inComment
-      if (!inComment) out += part
-    })
+    let from = 0
+    while (from < line.length) {
+      if (inComment !== null) {
+        const close = line.indexOf(inComment === 'obsidian' ? '%%' : '-->', from)
+        if (close < 0) break
+        from = close + (inComment === 'obsidian' ? 2 : 3)
+        inComment = null
+        continue
+      }
+      COMMENT_OPEN.lastIndex = from
+      const open = COMMENT_OPEN.exec(line)
+      if (!open) {
+        out += line.slice(from)
+        break
+      }
+      out += line.slice(from, open.index)
+      if (open[1] !== undefined) {
+        // Inline code goes through as written, its marks with it; backticks that never close are plain text.
+        CODE_HERE.lastIndex = open.index
+        const span = CODE_HERE.exec(line)?.[0] ?? open[0]
+        out += span
+        from = open.index + span.length
+      } else {
+        inComment = open[0] === '%%' ? 'obsidian' : 'html'
+        from = open.index + open[0].length
+      }
+    }
     // A line that was only a comment goes, rather than leaving a blank line behind.
-    if (out.trim() || (!line.trim() && !inComment)) keep(out)
+    if (out.trim() || (!line.trim() && inComment === null)) keep(out)
   }
   // Each `\r` goes back before its `\n`, so every byte kept is as the file has it. One with no `\n`
   // after it is not a line end: it stays only on the very last line of the text (a lone CR, as
@@ -81,6 +110,41 @@ export function mapOutsideCode(line: string, change: (prose: string) => string):
     last = (match.index || 0) + match[0].length
   }
   return out + change(line.slice(last))
+}
+
+/** Runs `change` over the parts of a text that are not in a code fence, and joins them back; the fences stay as written. */
+export function mapOutsideFences(text: string, change: (outside: string) => string): string {
+  const out: string[] = []
+  let piece: string[] = []
+  let fence: string | null = null
+  const flush = (): void => {
+    if (piece.length) out.push(change(piece.join('\n')))
+    piece = []
+  }
+  for (const line of text.split('\n')) {
+    const next = fenceAfter(line.replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      flush()
+      out.push(line)
+    } else piece.push(line)
+    fence = next
+  }
+  flush()
+  return out.join('\n')
+}
+
+/**
+ * The text without the ids of its blocks (`A paragraph. ^sample-block`, or `^id` alone on a line),
+ * which Obsidian reads and shows nowhere. Only at the end of a line, after a space; code, in a fence,
+ * indented or between backticks, keeps what it holds. A line's count and order do not change.
+ */
+export function stripBlockIds(text: string): string {
+  return mapOutsideFences(text, (outside) =>
+    outside
+      .split('\n')
+      .map((line) => (/\^[A-Za-z0-9-]+\s*$/.test(line) && !/^(?: {4}|\t)(?![ \t]*(?:[-*+]|\d+[.)])\s)/.test(line) && !line.trimEnd().endsWith('`') ? line.replace(/(?:^|\s)\^[A-Za-z0-9-]+\s*$/, '') : line))
+      .join('\n')
+  )
 }
 
 /** Every line's prose, code fences and inline code left out: where links and marks count. */

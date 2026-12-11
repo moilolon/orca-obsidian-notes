@@ -6,14 +6,17 @@
  * @module
  */
 import { HTML_TAG } from './html'
-import { markdownFileAddress, markdownNoteAddress } from './links'
+import { markdownFileAddress, markdownNoteAddress, shownAlias } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
 import { refOfAddress, splitRefs } from './refs'
 import type { Inline, ListLine } from './types'
 
-/** Code, a wikilink, a Markdown link or image, bold text, or a web address, in a line of text. */
+/**
+ * Code, a wikilink, a Markdown link or image, bold text, a web address, or an image that is a link
+ * (`[![alt](picture)](address)`, which is one link, last so that the plain link does not read it), in a line of text.
+ */
 const INLINE =
-  /(`+)([\s\S]*?)\1|(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]|(!?)\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)\]]+)/g
+  /(`+)([\s\S]*?)\1|(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]|(!?)\[(?!!\[[^\]]*\]\([^)]*\)\]\()([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)\]]+)|\[!\[([^\]]*)\]\((?:<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
 
 /** Text with the marks the panel cannot draw taken out: HTML tags, emphasis, strikethrough, escapes. */
 function plainInline(text: string): string {
@@ -64,15 +67,16 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
     if (match[1] !== undefined) text(match[2].trim(), true)
     else if (match[4] !== undefined) {
       const target = match[4].trim()
-      const shown = (match[6] || '').trim() || (isAttachmentName(target) ? target.split('/').pop() || target : target + (match[5] || ''))
+      const shown = shownAlias(match[3], match[6]) || (isAttachmentName(target) ? target.split('/').pop() || target : target + (match[5] || ''))
       if (match[3] === '!') text(`(${shown})`, false, false, false)
       else runs.push({ kind: isAttachmentName(target) ? 'file' : 'note', text: shown, target })
-    } else if (match[8] !== undefined) {
-      const address = match[9] || match[10] || ''
-      const label = plainInline(match[8]).replace(/`/g, '').trim()
+    } else if (match[8] !== undefined || match[15] !== undefined) {
+      const linkedImage = match[15] !== undefined
+      const address = linkedImage ? match[16] || match[17] || '' : match[9] || match[10] || ''
+      const label = plainInline(linkedImage ? match[15] : match[8]).replace(/`/g, '').trim()
       const note = markdownNoteAddress(address)
       const file = markdownFileAddress(address)
-      if (match[7] === '!') text(label ? `(${label})` : '', false, false, false)
+      if (!linkedImage && match[7] === '!') text(label ? `(${label})` : '', false, false, false)
       else if (/^(https?:\/\/|mailto:)/i.test(address)) runs.push({ kind: 'link', text: label || address, href: address })
       else if (note !== null) runs.push({ kind: 'note', text: label || noteTitleOf(note), target: joinNotePath(notePath, note) })
       else if (file !== null) runs.push({ kind: 'file', text: label || file.split('/').pop() || file, target: joinNotePath(notePath, file) })
