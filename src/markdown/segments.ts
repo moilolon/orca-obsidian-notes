@@ -334,7 +334,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         // A footnote may hold a link, an image or code whole, never start or end inside one.
         return replaceInProse(
           line,
-          /\^\[((?:[^[\]\n]|\[[^\]\n]*\](?:\([^)\n]*\))?)+)\]/g,
+          /\^\[((?:[^[\]\n]|\[[^[\]\n]*\](?:\([^)\n]*\))?)+)\]/g,
           (match) => {
             notes.push(`[^inline${++inlineNotes}]: ${match[1].trim()}`)
             return `[^inline${inlineNotes}]`

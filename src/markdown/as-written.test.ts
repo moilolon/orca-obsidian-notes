@@ -209,7 +209,7 @@ test('lists a note once, whether it is linked by its name, with an alias or by i
 test('resolves reference links and takes out their definitions, as Obsidian shows them', () => {
   const text = 'See [the ref][ref], [another][], [Shortcut] and ![a pic][pic], not [undefined] or [x] or `[ref]`.\n\n[ref]: https://example.com/r "A title"\n[another]: https://example.com/a\n[shortcut]: <https://example.com/s>\n[pic]: https://example.com/p.png\n[x]: https://example.com/x\n```\n[ref]: https://in-code.example\n```\n'
   const text2 = only(text)
-  assert.ok(text2.startsWith('See [the ref](https://example.com/r "A title"), [another](https://example.com/a), [Shortcut](https://example.com/s) and ![a pic](https://example.com/p.png), not [undefined] or [x] or `[ref]`.'), text2)
+  assert.ok(text2.startsWith('See [the ref](https://example.com/r "A title"), [another](https://example.com/a), [Shortcut](https://example.com/s) and ![a pic](https://example.com/p.png), not [undefined] or [x](https://example.com/x) or `[ref]`.'), text2)
   assert.ok(!text2.includes('[ref]: https://example.com'), text2)
   assert.ok(text2.includes('```\n[ref]: https://in-code.example\n```'), text2)
   // A task keeps its box whatever is defined.
@@ -414,4 +414,50 @@ test('display math in a list item stays in the item: its fence keeps the indenta
   // Four columns or more could be an indented code block: as written.
   assert.equal(only('Text\n\n    $$\n    x\n    $$\n\nAfter'), 'Text\n\n    $$\n    x\n    $$\n\nAfter')
   assert.equal(only('$$\nx\n$$'), '```latex\nx\n```')
+})
+
+test('every reference CommonMark resolves to a hidden definition is written out, so no address is lost', () => {
+  const defs = '\n\n[1]: https://one.com\n[2]: https://two.com "Two"\n[x]: https://x.com\n[Mixed Case  Label]: https://mixed.com\n[badge]: https://e.com/ci.png\n[ci]: https://e.com/ci\n[r]: https://r.com'
+  const rows: [string, string][] = [
+    // One character, digits, spaces and case, in the three forms, and as images.
+    ['See [1] and [2].', 'See [1](https://one.com) and [2](https://two.com "Two").'],
+    ['See [X], [x][] and [text][X].', 'See [X](https://x.com), [x](https://x.com) and [text](https://x.com).'],
+    ['See [mixed   case label] and [t][MIXED CASE LABEL].', 'See [mixed   case label](https://mixed.com) and [t](https://mixed.com).'],
+    ['An image ![1] and ![alt][1] and ![1][].', 'An image ![1](https://one.com) and ![alt](https://one.com) and ![1](https://one.com).'],
+    // `[foo][bar][baz]`: the label nothing defines links nothing, the next pair is a link.
+    ['See [no][such][1] here.', 'See [no][such](https://one.com) here.'],
+    // A label that holds code or a tag, and a badge: an image's reference inside a link's.
+    ['See [`code` text][r] and [<b>bold</b>][r].', 'See [`code` text](https://r.com) and [<b>bold</b>](https://r.com).'],
+    ['[![CI][badge]][ci] here', '[![CI](https://e.com/ci.png)](https://e.com/ci) here'],
+    // An escaped bracket is no link.
+    ['See \\[1] here and [1].', 'See \\[1] here and [1](https://one.com).']
+  ]
+  for (const [input, expected] of rows) {
+    const text = only(input + defs)
+    assert.equal(text.split('\n')[0], expected, input)
+    // Every definition was used or names nothing left: all are hidden.
+    assert.ok(!/\]: https/.test(text), text)
+  }
+  // A label nothing defines stays as written, and so does its definition-less neighbour.
+  assert.equal(only('A [nothing] and [1].' + defs).split('\n')[0], 'A [nothing] and [1](https://one.com).')
+  // A task's box, a callout's type and a footnote are no reference; a definition a box names stays, as on main.
+  const [tasks, rest] = read('- [x] Done and [x]\n\n[x]: https://x.com\n')
+  assert.ok(tasks.kind === 'tasks' && tasks.items[0].status === 'done' && tasks.items[0].text === 'Done and [x](https://x.com)')
+  assert.ok(rest.kind === 'markdown' && rest.text.includes('[x]: https://x.com'))
+  const [callout] = read('> [!note] Title\n> body [1]\n\n[!note]: https://n.com\n[1]: https://one.com')
+  assert.ok(callout.kind === 'callout' && callout.title === 'Title' && callout.text === 'body [1](https://one.com)')
+  // An address holds the brackets and parentheses that pair in it: no reference and no mark is read there.
+  assert.equal(only('https://e.com/$x$/^[f]/[r] $y$\n\n[r]: https://r.com'), 'https://e.com/$x$/^[f]/[r] `y`\n\n')
+  assert.equal(only('See https://en.wikipedia.org/wiki/A_(b)==c== and ==d==.'), 'See https://en.wikipedia.org/wiki/A_(b)==c== and **d**.')
+  assert.equal(only('(see https://e.com/$x$) and [r]\n\n[r]: https://r.com'), '(see https://e.com/$x$) and [r](https://r.com)\n\n')
+  // A label left in brackets where nothing reads it as a link keeps its definition in view.
+  assert.equal(only('See [1\nwrapped] here.\n\n[1 wrapped]: https://w.com'), 'See [1 wrapped] here.\n\n[1 wrapped]: https://w.com')
+})
+
+test('a very long line with many whole pieces is read in time that grows with its length', () => {
+  const line = '`code` <b>tag</b> [link](https://e.com/a) [[Note]] ![i](p.png) $x$ ==y== '.repeat(4000)
+  const started = performance.now()
+  noteSegments(line)
+  // About 300,000 characters: well under a second when linear, many seconds when quadratic.
+  assert.ok(performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`)
 })

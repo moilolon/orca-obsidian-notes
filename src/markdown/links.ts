@@ -158,8 +158,11 @@ export function imageEmbedsAsMarkdown(line: string): string {
   )
 }
 
-/** A link reference definition, `[label]: address "title"`: the label, the address and the title. */
-const DEFINITION = /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+/**
+ * A link reference definition, `[label]: address "title"`: the label, the address and the title. A
+ * label holds no bracket and something that is not a space, and does not start with `^` (a footnote).
+ */
+const DEFINITION = /^ {0,3}\[(?!\^)([^\][]*[^\][\s][^\][]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
 /**
  * Whether a line is a link reference definition by itself: `[label]: address`, an optional quoted
@@ -170,23 +173,37 @@ const DEFINITION = /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+
 export function isReferenceDefinition(line: string): boolean {
   return DEFINITION.test(line.replace(/\r$/, ''))
 }
-/** `[text][ref]` and `[text][]`, with the `!` of an image if there is one. */
-const REFERENCE_LINK = /(!?)\[([^\]]+)\]\[([^\]]*)\]/g
-/** `[shortcut]`, alone: not after `!`, `]` or `\`, not before `[`, `(` or `:`, not `[[`, a footnote or a task box. */
-const SHORTCUT_LINK = /(?<![!\]\[\\])\[([^\]^[][^\][]+)\](?![\][(:])/g
+/**
+ * `[text][label]` and `[text][]`, with the `!` of an image if there is one, not after a backslash.
+ * The text may hold brackets one deep, as an image does (`[![CI][badge]][ci]`).
+ */
+const REFERENCE_LINK = /(?<!\\)(!?)\[((?:[^\][]|\[[^\][]*\])+)\]\[([^\][]*)\]/g
+/** `[label]` or `![label]`, not after a backslash, nor before `[` or `(`, where it would be another kind of link. */
+const SHORTCUT_LINK = /(?<!\\)(!?)\[([^\][]+)\](?![[(])/g
+/** A label in brackets, not after a backslash: what is left of a reference once the note is read. */
+const LABEL = /(?<!\\)\[([^\][]+)\]/g
+/** What a list item or a callout puts before a task's box or a callout's type. */
+const BEFORE_BOX = /^(?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+$/
+const BEFORE_CALLOUT = /^(?:[ \t]*>)+[ \t]*$/
+/** A link's text or label may hold code, a tag, an image or a wikilink whole, but never a link's destination. */
+const IN_LABEL = (part: string): boolean => !part.startsWith(']')
 
+/** A label as CommonMark matches it: spaces collapsed, case folded. */
 function referenceKey(label: string): string {
-  return label.trim().replace(/\s+/g, ' ').toLowerCase()
+  return label.trim().replace(/\s+/g, ' ').toUpperCase().toLowerCase()
 }
 
 /**
- * The lines with their reference links written out (`[text][ref]`, `[text][]` and `[ref]` become
- * `[text](address "title")`) and the definitions blanked, line for line, as Obsidian shows them;
- * code stays as written. Lines of a note with no definition come back as they were.
+ * The lines with their reference links written out (`[text][label]`, `[label][]` and `[label]`, and
+ * the images of each form, become `[text](address "title")`) as CommonMark resolves them, a label of
+ * any length and case; a task's box and a callout's type are never one. A definition is blanked, line
+ * for line, as Obsidian shows it, only when no label in brackets is left in the note that names it,
+ * so that no address is lost; code stays as written. Lines of a note with no definition come back as
+ * they were.
  */
 export function resolveReferenceLinks(lines: readonly string[]): string[] {
   const defined = new Map<string, { address: string; title?: string }>()
-  const where = new Set<number>()
+  const where = new Map<number, string>()
   let fence: string | null = null
   lines.forEach((line, at) => {
     const next = fenceAfter(line.replace(/\r$/, ''), fence)
@@ -201,31 +218,63 @@ export function resolveReferenceLinks(lines: readonly string[]): string[] {
     if (before.trim() && !where.has(at - 1) && !/^\s*(?:#{1,6}\s|`{3,}|~{3,})/.test(before)) return
     const key = referenceKey(found[1])
     if (!defined.has(key)) defined.set(key, { address: found[2] ?? found[3], title: found[4] ?? found[5] ?? found[6] })
-    where.add(at)
+    where.set(at, key)
   })
   if (!defined.size) return [...lines]
-  const target = (label: string): string | null => {
+  const target = (label: string): string | undefined => {
     const found = defined.get(referenceKey(label))
-    if (!found) return null
+    if (!found) return undefined
     const address = /[\s()]/.test(found.address) ? `<${found.address}>` : found.address
     return found.title === undefined ? address : `${address} "${found.title.replace(/"/g, '&quot;')}"`
   }
+  /** A line with its references written out; `images` alone, for a link's text, which holds no link. Never inside code, a tag, an image, a wikilink or an address (`replaceInProse`). */
+  const resolve = (line: string, images: boolean = false): string => {
+    const full = replaceInProse(
+      line,
+      REFERENCE_LINK,
+      ([, bang, text, label]) => {
+        const to = images && !bang ? undefined : target(label || text)
+        // A label nothing defines: the search goes on inside it, as `[foo][bar][baz]` links `bar`.
+        return to === undefined ? undefined : `${bang}[${text.includes('[') ? resolve(text, true) : text}](${to})`
+      },
+      IN_LABEL
+    )
+    return replaceInProse(
+      full,
+      SHORTCUT_LINK,
+      (match) => {
+        const [, bang, label] = match
+        const before = match.input.slice(0, match.index)
+        if (images && !bang) return undefined
+        // A task's box (`- [x]`, any one character) and a callout's type (`> [!note]`) are not references.
+        if (!bang && ((label.length === 1 && BEFORE_BOX.test(before)) || (label.startsWith('!') && BEFORE_CALLOUT.test(before)))) return undefined
+        const to = target(label)
+        return to === undefined ? undefined : `${bang}[${label}](${to})`
+      },
+      IN_LABEL
+    )
+  }
   fence = null
-  return lines.map((line, at) => {
+  const read = lines.map((line, at) => {
     const next = fenceAfter(line.replace(/\r$/, ''), fence)
     if (fence !== null || next !== null) {
       fence = next
-      return line
+      return { line, code: true }
     }
-    if (where.has(at)) return ''
-    // Never inside code, an HTML tag, an image, a wikilink or an address (`replaceInProse`).
-    const full = replaceInProse(line, REFERENCE_LINK, ([whole, bang, text, ref]) => {
-      const to = target(ref || text)
-      return to === null ? whole : `${bang}[${text}](${to})`
-    })
-    return replaceInProse(full, SHORTCUT_LINK, ([whole, label]) => {
-      const to = target(label)
-      return to === null ? whole : `[${label}](${to})`
-    })
+    return { line: where.has(at) ? line : resolve(line), code: false }
   })
+  // The labels still in brackets outside code, read a paragraph at a time since one may wrap: a
+  // definition one of them names stays, as written.
+  const left = new Set<string>()
+  let paragraph: string[] = []
+  const scan = (): void => {
+    if (paragraph.length) replaceInProse(paragraph.join('\n'), LABEL, (match) => void left.add(referenceKey(match[1])), IN_LABEL)
+    paragraph = []
+  }
+  read.forEach(({ line, code }, at) => {
+    if (code || where.has(at) || !line.trim()) scan()
+    else paragraph.push(line)
+  })
+  scan()
+  return read.map(({ line }, at) => (where.has(at) && !left.has(where.get(at)!) ? '' : line))
 }

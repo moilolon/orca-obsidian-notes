@@ -73,6 +73,8 @@ export function stripComments(text: string, origins?: number[]): string {
     }
     let out = ''
     let from = 0
+    // The line's whole pieces, read once and only for a `<!--`.
+    let parts: WholePart[] | undefined
     while (from < line.length) {
       if (inComment !== null) {
         const close = line.indexOf(inComment === 'obsidian' ? '%%' : '-->', from)
@@ -94,7 +96,7 @@ export function stripComments(text: string, origins?: number[]): string {
         const span = CODE_HERE.exec(line)?.[0] ?? open[0]
         out += span
         from = open.index + span.length
-      } else if (open[0] === '<!--' && (insideTag(line, open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
+      } else if (open[0] === '<!--' && (insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
         // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
         // Nor is one inside an HTML tag (`alt="<!-- x"`) a comment: the tag stays whole.
         out += open[0]
@@ -113,9 +115,9 @@ export function stripComments(text: string, origins?: number[]): string {
   return kept.map((line, index) => line + (carriage[index] && (index < kept.length - 1 || last === lines.length - 1) ? '\r' : '')).join('\n')
 }
 
-/** Whether `at` is inside an HTML tag of the line, as `WHOLE` reads one. */
-function insideTag(line: string, at: number): boolean {
-  return wholeParts(line).some((part) => /^<\/?[A-Za-z]/.test(part.text) && part.from < at && at < part.to)
+/** Whether `at` is inside an HTML tag among a line's whole pieces, as `WHOLE` reads one. */
+function insideTag(parts: readonly WholePart[], at: number): boolean {
+  return parts.some((part) => /^<\/?[A-Za-z]/.test(part.text) && part.from < at && at < part.to)
 }
 
 /** Runs `change` over the parts of a line that are not inline code, and joins them back. */
@@ -168,7 +170,7 @@ export function stripBlockIds(text: string): string {
  * What every pass over a line of prose leaves whole, as written: inline code, an HTML tag (its
  * attributes, quoted `>` included), an autolink, a whole Markdown image (`inlineImages` finds it only
  * whole: its alt text, its address and its title), a link's destination (`](address "title")`), a
- * wikilink or an embed, and a bare `https://` or `www.` address. `$`, `==`, `^[`, `[ref]` or `<mark>`
+ * wikilink or an embed, and a bare `https://` or `www.` address (with the brackets that pair in it). `$`, `==`, `^[`, `[ref]` or `<mark>`
  * in one are part of it. The one list: `replaceInProse` and the runs of `inline.ts` read it.
  */
 const WHOLE = new RegExp(
@@ -179,7 +181,8 @@ const WHOLE = new RegExp(
     /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
     /\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
     /!?\[\[(?:[^\]\n]|\](?!\]))+\]\]/.source,
-    /(?:https?:\/\/|www\.)[^\s<>)\]]+/.source
+    // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
+    /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source
   ].join('|'),
   'gi'
 )
@@ -198,32 +201,47 @@ export function wholeParts(line: string): WholePart[] {
 
 /**
  * Whether the text from `from` to `to` can be rewritten: it starts and ends outside every whole
- * piece, and holds whole only the pieces `holds` allows (none, unless it says).
+ * piece, and holds whole only the pieces `holds` allows (none, unless it says). `parts` are in order
+ * and never overlap, so the first that could touch it is found by halving: the cost grows with the
+ * pieces it touches, not with all of them.
  */
 export function outsideWhole(parts: readonly WholePart[], from: number, to: number, holds: (part: string) => boolean = () => false): boolean {
-  return parts.every((part) => part.to <= from || part.from >= to || (part.from >= from && part.to <= to && holds(part.text)))
+  let low = 0
+  let high = parts.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (parts[middle].to <= from) low = middle + 1
+    else high = middle
+  }
+  for (let at = low; at < parts.length && parts[at].from < to; at++) {
+    const part = parts[at]
+    if (part.from < from || part.to > to || !holds(part.text)) return false
+  }
+  return true
 }
 
 /**
  * The line with each match of `pattern` (global) replaced by `replace`, but where the match would
- * reach inside a whole piece (`WHOLE`) or hold one `holds` does not allow: there the line stays as
- * written, and the search goes on from the next character. The one way a pass rewrites prose.
+ * reach inside a whole piece (`WHOLE`) or hold one `holds` does not allow, or `replace` answers
+ * undefined: there the line stays as written, and the search goes on from the next character. The
+ * one way a pass rewrites prose.
  */
-export function replaceInProse(line: string, pattern: RegExp, replace: (match: RegExpExecArray) => string, holds?: (part: string) => boolean): string {
+export function replaceInProse(line: string, pattern: RegExp, replace: (match: RegExpExecArray) => string | undefined, holds?: (part: string) => boolean): string {
   const parts = wholeParts(line)
+  // A copy of its own: `replace` may search with the same pattern (a link's text inside a link).
+  const search = new RegExp(pattern.source, pattern.flags)
   let out = ''
   let last = 0
-  pattern.lastIndex = 0
-  for (let match = pattern.exec(line); match; match = pattern.exec(line)) {
+  for (let match = search.exec(line); match; match = search.exec(line)) {
     const to = match.index + match[0].length
-    if (!match[0] || !outsideWhole(parts, match.index, to, holds)) {
-      pattern.lastIndex = match.index + 1
+    const replaced = match[0] && outsideWhole(parts, match.index, to, holds) ? replace(match) : undefined
+    if (replaced === undefined) {
+      search.lastIndex = match.index + 1
       continue
     }
-    out += line.slice(last, match.index) + replace(match)
+    out += line.slice(last, match.index) + replaced
     last = to
   }
-  pattern.lastIndex = 0
   return out + line.slice(last)
 }
 

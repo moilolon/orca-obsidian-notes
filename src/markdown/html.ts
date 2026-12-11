@@ -90,6 +90,6 @@ function tagsAllowed(content: string): boolean {
  * (`replaceInProse`): a `<mark>` may hold them whole, a `==` nothing.
  */
 export function readInlineMarks(line: string): string {
-  const marked = replaceInProse(line, /<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, (match) => `**${match[1]}**`, () => true)
+  const marked = replaceInProse(line, /<mark\b[^>]*>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>/gi, (match) => `**${match[1]}**`, () => true)
   return replaceInProse(marked, /==(?=\S)([^=\n]+?)(?<=\S)==/g, (match) => `**${match[1]}**`)
 }

@@ -27,8 +27,9 @@ code.
   line of a definition list), README HTML blocks read like the rest of the note with their `align`
   kept: a `<details>` block's `<summary>` becomes a bold line, and a `<table>` a Markdown table when
   it is one, else the whole block goes on as written, its tags with it; what Orca's `Markdown` would
-  show as written or mangle is made what it means before it gets it: reference links written out and
-  their definitions blanked, an embedded image in a line a Markdown image, math as code (display
+  show as written or mangle is made what it means before it gets it: reference links written out as CommonMark resolves them (any
+  label, the three forms and their images, a task's box and a callout's type excepted) and their
+  definitions blanked but one a label left in brackets names, so no address is lost, an embedded image in a line a Markdown image, math as code (display
   math a fence, inline `$x$` inline code: it cannot be typeset), a highlight bold, an inline
   footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden, `<www.…>` without its brackets; an embedded image is a Markdown image only in the `Markdown` that has its images mapped, never in a callout, a task, a plain numbered item or a heading; no pass rewrites inside code, an HTML tag, an image (an embed's caption included), a link's destination, a wikilink or an address: each goes through `replaceInProse` (`code.ts`), whose `WHOLE` is the one list of what stays whole, and the runs read it too; display math in a list item keeps the item's indentation; an inline `<!--` that never closes, or one inside a tag, is text; a reference definition is only a line `isReferenceDefinition` says so that does not go on a paragraph or list item; a
   callout inside a callout is one of `nested` and drawn as a `Callout` inside the outer one),
