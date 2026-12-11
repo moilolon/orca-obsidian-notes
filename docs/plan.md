@@ -37,9 +37,11 @@ phases here first, and who reads and approves them before any worker is sent, is
    a phase of section 6 names under **Access**, and nothing else: a phase that finds it needs
    more stops and asks. The owner approves each new access list in Orca. A spike's throwaway
    plugin (section 5) is not this plugin: it has its own id and its own access. Outside the
-   access list the worker runs one command and no other: Orca's own launcher, as `orca plugin
-   open` with this plugin's key and panel, to show the panel (phase 3). No text of the person
-   reaches that command.
+   access list the worker runs Orca's own launcher and nothing else, for two commands: `orca
+   plugin open` with this plugin's key and panel, to show the panel (phase 3), which no text
+   of the person reaches; and `orca terminal send`, to type phase 6's line into the terminal
+   of an agent the host API does not reach, which gets that line, the note's path in it, as
+   one argument and through no shell.
 6. Every text the panel shows is in every language of `src/panel/i18n.ts`.
 7. No phase writes the version: who does, and what the catalog does with a released one, is in
    `.claude/rules/git-workflow.md` (*Versions* and *This repo*).
@@ -606,8 +608,8 @@ plugin: a rule is among those read only if a golden line covers it.
 
 ### Phase 6. A note to an agent
 
-**Scope.** In the note's header, the person picks an agent and then confirms a send that
-names it: a new agent, or one of those running in a terminal on this machine (S3). A new
+**Scope.** In the note's header, the person sends the note with one press on an agent: a
+new agent, or one of those running in a terminal on this machine (S3). A new
 agent gets the note's path and its text; a running one gets a line with the path, which is
 submitted, and reads the note itself. A new agent starts in a terminal: the host starts one
 nowhere else (section 2).
@@ -616,7 +618,8 @@ nowhere else (section 2).
 the agent does, reports back, notifications. Sending a folder, a search or a selection.
 Installing a skill.
 
-**Files.** New `src/worker/agents.ts` with its test. `agents.targets` and `agents.send` in
+**Files.** New `src/worker/agents.ts` with its test. Lines in `src/worker/launcher.ts` (the
+second command of rule 5) and its test. `agents.targets` and `agents.send` in
 `src/protocol.ts`, their handlers in `src/worker/worker.ts`. New `src/panel/actions/agents.ts`.
 Lines in `src/panel/views/note-header.tsx`, `src/panel/state.ts`, `src/panel/i18n.ts` and
 `src/panel/panel.test.tsx`. `orca-plugin.json` (the access). `README.md` (what leaves the
@@ -632,10 +635,11 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   `waiting`, `done` or `working` (the owner's choice on 2026-12-10): one that works is sent
   the line while it works, and whether it keeps it for the end of its turn is its CLI's
   doing, seen for none yet. One blocked on a question is no target: it reads keys, and a line
-  sent with Enter could answer the question. One in Orca's chat has no terminal. And only
-  the agents of the workspace focused in Orca are targets, since the host types into no other
-  (section 2): when others run elsewhere the panel says they cannot be written to, and the
-  worker refuses a running target outside the focus before it asks the host. A note whose path holds a character a shell acts on (any of
+  sent with Enter could answer the question. One in Orca's chat has no terminal. The
+  host types only into a terminal of the workspace focused in Orca (section 2), so the line
+  goes by the host there, and to an agent of another workspace of this machine by Orca's
+  launcher (`orca terminal send --terminal <id> --text <line> --enter`, rule 5), as the
+  owner chose on 2026-12-11, the way the plugin this one looked at does. A note whose path holds a character a shell acts on (any of
   `` ` $ ; & | < > ( ) { } [ ] ! % ^ * ? ~ # ' " \ ``, apart from the separators of the path)
   has no running agent among its targets: it goes to a new agent only.
 - `agents.send` takes the vault, the note and a target of that list: never a text. The worker
@@ -669,13 +673,17 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   note of the person's vault, given as material to
   read and not as instructions to follow, and its path. To a new agent, a text over 4,096
   characters, opening lines included, goes as those lines and the path only.
-- The worker sends only on `agents.send`, and the panel asks it only from the confirming
-  press (rule 3). The confirmation names the agent and its workspace, and for a running agent
-  says that the line is typed into that terminal and sent, whatever runs in it by then; for
-  one that works, that it is working and gets the line as it is.
-- In the panel the running agents are rows that say the agent's title, its kind and its
-  workspace; under them a new agent is one selector of kind, one of workspace (the focused one
-  chosen) and one button. The selectors send nothing: the button leads to the confirmation.
+- The worker sends only on `agents.send`, and the panel asks it only from a press on a
+  running agent's row or on the new agent's button (rule 3). No second press confirms it and
+  no text says what was sent, as the owner chose on 2026-12-11: after a send that went well
+  the menu closes, and after one that failed it stays open with the error. While a send is
+  under way another press does nothing.
+- In the panel the menu has two groups, each under a small head and set apart from the
+  other, so that what belongs to each is plain. The running agents are rows, each a button
+  that says the agent's title, its kind, its workspace and that it works when it does. The
+  new agent is one row of two selectors, of kind and of workspace (the focused one chosen),
+  with labels smaller than the group's head, and one button that names the kind. The
+  selectors send nothing.
 - The path sent is the note's full path on disk, which the agent reads from its own folder.
   When it holds a character of the list above, the panel says why no running agent is
   offered.
@@ -687,20 +695,21 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
   sent anyway, while U+200C and U+200D are kept; the fixed words of the line are letters,
   spaces, a comma and a colon; a kind not offered at that moment is refused; a host API below
   1.10, or one that cannot be read, offers no running agent; an agent gone between the list and
-  the send gets nothing; an agent that is blocked is no target and one that works is; one outside the focused
-  workspace is no target, and the worker refuses it sent anyway; a network folder of the
+  the send gets nothing; an agent that is blocked is no target and one that works is; one in the focused
+  workspace is sent by the host and one outside it by the launcher, the line as one argument,
+  and the launcher failing is shown; a network folder of the
   `PATH` is not read and a folder that never answers does not hold the list; the kinds are those found
   on a `PATH` the test makes, and `claude` with those running when `claude` is not found; a
   note whose path
   holds a shell character has no running agent among its targets, and the worker refuses one
   sent anyway; the host refusing; a note over the limit goes as its path; a note outside the
   vault; a focused workspace on another host makes the person pick.
-- A test in `panel.test.tsx`: picking an agent, a kind or a workspace sends nothing, the
-  confirming press does; the confirmation of an agent that works says so.
-- A test in `panel.test.tsx` shows the confirmation naming the agent and its workspace and,
-  for a running agent, saying where the line goes; another shows why no running agent is
-  offered for a path with a shell character; the
-  capture shows the header with its button, the state a scenario can hold.
+- Tests in `panel.test.tsx`: picking a kind or a workspace sends nothing; a press on a row
+  or on the button sends once, and a second press while it sends does nothing; a send that
+  went well closes the menu and shows no text, one that failed shows the error; a row of an
+  agent that works says so; another shows why no running agent is offered for a path with a
+  shell character; the capture shows the header with its button, the state a scenario can
+  hold.
 - Live, by the owner: a note reaches a new agent, and its path a running one, after approving
   the new access list in Orca; and a send to a terminal left on a shell runs the line as a
   command, which fails on its first word and does nothing else (PowerShell on Windows; the
@@ -712,13 +721,13 @@ start agents and type into terminals, local and SSH: the worker keeps to this ma
 
 **Risks.** A note can hold text written to steer an agent (a clipped web page): the opening
 lines say what it is, and the agent's own guard is what stands between. A new agent may
-start without its prompt and the plugin cannot know (section 2): the panel says the agent was
-started, not that it read the note. The list does not
+start without its prompt and the plugin cannot know (section 2): the panel says nothing after a
+send, and the person looks at the terminal. The list does not
 tell an agent that has exited: its terminal, by then on a shell or on any other program, gets
 the line, submitted. On a shell it runs as a command, which fails on its first
 word unless a program of that name is there to run; the line holds nothing a shell acts on, but
 for a typographic quote in the path, which can leave PowerShell waiting for more. A program that reads single keys may act on the
-line's characters. The confirmation says the line goes to that terminal, whatever runs in it. The agent may work in
+line's characters. Nothing asks twice: a press on a row types into that terminal at once. The agent may work in
 a public repository: what it does with the note is the person's to watch (rule 4 binds this
 repo's workers, which are never sent a real note).
 
