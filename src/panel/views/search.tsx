@@ -7,7 +7,7 @@ import { Badge, Box, Button, EmptyState, env, IconButton, Input, List, ListItem,
 import { plainSnippet } from '../../markdown/plain'
 import { openNote } from '../actions/note'
 import { clearRecent, collapseGroups, expandGroups, loadTags, search, searchSoon, setTagOrder, toggleGroup } from '../actions/search'
-import { byFolder, folderOf, pickableTags, recentNotes, type TagCount } from '../rules/search'
+import { byFolder, folderOf, pickableTags, recentNotes, type TagCount } from '../rules/views'
 import { foldedGroups, guarded, note, query, recent, results, resultsTruncated, tagOrder, text, vault, vaultTags } from '../state'
 import { SectionHeader, TagChip } from '../ui'
 

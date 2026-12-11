@@ -5,7 +5,7 @@
  */
 import { Box, EmptyState, IconButton, Input, read, Spinner, Stack, Text, Toolbar, Tree, type TreeItem as OrcaTreeItem } from 'orca'
 import { openNote } from '../actions/note'
-import { collapseFolders, expandFolders, setTreeFilter, toggleFolder } from '../actions/tree'
+import { collapseFolders, expandFolders, setTreeFilter, toggleFolder } from '../actions/vaults'
 import { TREE_ROWS, treeModel } from '../rules/tree'
 import { expanded, filterFolded, guarded, lastNote, problem, text, tree, treeFilter, treeLimit, treeRefused, truncated } from '../state'
 

@@ -68,17 +68,16 @@ code.
       the worker nothing.
     - `rules/`: what the views used to decide, for either kind of panel to draw: `tree.ts` (the
       filter, the counts, the limit of 2,000 rows and what is drawn, with `treeModel`; its
-      `tree.test.ts` holds the tests of the limit), `search.ts` (results by folder, the recent
-      notes, the tags), `note-header.ts` (tones, lists, a task note's chips, the recurrence in
-      words, which properties go where), `task-line.ts` (a task's chips and boxes) and `layout.ts`
-      (an image's size, the markdown an alignment wraps). They may read the state and the readers,
+      `tree.test.ts` holds the tests of the limit), `views.ts` (what the other
+      views hold: results by folder, the recent notes, the tags, tones, lists, a task note's
+      chips, the recurrence in words, which properties go where, a task's chips and boxes, an
+      image's size, the markdown an alignment wraps, how a link is found). They may read the state and the readers,
       never `orca` or a view.
     - `actions/`: what the panel does, and the only modules that call `plugin.request`:
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
-      links), `vaults.ts` (the vault list and the tree), `start.ts` (the panel's start: the vault
+      links, and the pictures a note needs: its images and what the worker draws), `vaults.ts` (the vault list, the tree and its filter and folding), `start.ts` (the panel's start: the vault
       list and its retries, the order of the start and the search command, following the disk;
-      each kind of panel calls `startPanel` once it is mounted), `tree.ts` (the filter and the
-      folding of the tree), `search.ts` (the search, the tags and the folding of the results), `drawings.ts` (the pictures asked of the worker),
+      each kind of panel calls `startPanel` once it is mounted), `search.ts` (the search, the tags and the folding of the results),
       `agents.ts` (sending the open note to an agent: the targets and the press that sends;
       picking a kind or a workspace asks the worker nothing, only `sendTo`, from a press on a
       running agent's row or on the new agent's button, asks `agents.send`).
@@ -100,13 +99,17 @@ code.
       Expand all and the note come from one pass over the tree (`walkTree`), never a `canOpen`
       per folder, so their cost grows with the entries, not with their square.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
-      the file of its kind: a new kind is a new file and a line there. `layout.tsx` holds what
-      they share (alignment, the bullet column).
+      the file of its kind: a new kind is a new file and a line there. what they share
+      (alignment, the bullet column) is in `ui.tsx`.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. The check file
       pins `new Date()` to one day so a task due today looks the same in every run; the panel's
       `today` (`state.ts`) is that day, worked out again each time a note is read.
-    - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip).
+    - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip, alignment and the bullet column).
+      Orca checks a plugin's host calls against its access list in the first 64 files its entries
+      load and warns of the rest (`validate`, `check`): the files of the worker and the panel come
+      to exactly 64, so a new module needs another merged or removed (`docs/plan.md` has the
+      page's own).
     - `panel.check.ts` (the scenarios of `orca plugin check`) and `i18n.ts` (texts per language
       and the worker's error codes; a new language is a table with every key of the English
       one).

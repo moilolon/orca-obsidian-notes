@@ -7,10 +7,10 @@ import { Badge, Box, Button, Markdown, Row, Stack, Text } from 'orca'
 import { taskTickable } from '../../markdown/segments'
 import type { Segment } from '../../markdown/types'
 import { tickTask } from '../actions/note'
-import { TASK_BOXES, taskChips } from '../rules/task-line'
+import { TASK_BOXES, taskChips } from '../rules/views'
 import { guarded, text } from '../state'
 import { MarkdownView } from './markdown'
-import { TASK_BOX_WIDTH } from './layout'
+import { TASK_BOX_WIDTH } from '../ui'
 import { Runs } from './runs'
 
 /**

@@ -7,7 +7,7 @@ import { Markdown, read } from 'orca'
 import { mapImages } from '../../markdown/images'
 import type { Segment } from '../../markdown/types'
 import { imageSources, note } from '../state'
-import { alignedMarkdown } from '../rules/layout'
+import { alignedMarkdown } from '../rules/views'
 
 /**
  * Markdown with its vault images pointed at their copies in the plugin, the only files Orca's
