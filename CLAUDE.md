@@ -108,8 +108,7 @@ code.
     - `ui.tsx`: the blocks more than one view draws (small-capital section heads, the tag chip, alignment and the bullet column).
       Orca checks a plugin's host calls against its access list in the first 64 files its entries
       load and warns of the rest (`validate`, `check`): the files of the worker and the panel come
-      to exactly 64, so a new module needs another merged or removed (`docs/plan.md` has the
-      page's own).
+      to exactly 64, so a new module needs another merged or removed.
     - `panel.check.ts` (the scenarios of `orca plugin check`) and `i18n.ts` (texts per language
       and the worker's error codes; a new language is a table with every key of the English
       one).
