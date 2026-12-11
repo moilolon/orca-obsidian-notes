@@ -14,6 +14,12 @@ test('says which line of the text each line kept came from', () => {
   assert.equal(kept.split('\n').length, origins.length)
 })
 
+test('leaves no stray CR on the last line kept when a CRLF note ends in a comment', () => {
+  assert.equal(stripComments('A\r\nB\r\n%% c %%'), 'A\r\nB')
+  assert.equal(stripComments('A\r\nB\r\n%% c %%\r\n'), 'A\r\nB\r\n')
+  assert.equal(stripComments('A\r\n%% c %%\r\nB\r\n'), 'A\r\nB\r\n')
+})
+
 test('a fence closes only with its own marker', () => {
   assert.equal(fenceAfter('```', null), '```')
   assert.equal(fenceAfter('~~~', '```'), '```')

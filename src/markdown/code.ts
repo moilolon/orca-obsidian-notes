@@ -60,6 +60,10 @@ export function stripComments(text: string, origins?: number[]): string {
     // A line that was only a comment goes, rather than leaving a blank line behind.
     if (out.trim() || (!line.trim() && !inComment)) keep(out)
   }
+  // The line end of a CRLF note is `\r\n`: when what follows the last line kept (a comment, say) is
+  // gone, its `\r` would be left with no `\n` to make it a line end.
+  const last = kept.length - 1
+  if (last >= 0 && kept[last].endsWith('\r')) kept[last] = kept[last].slice(0, -1)
   return kept.join('\n')
 }
 
