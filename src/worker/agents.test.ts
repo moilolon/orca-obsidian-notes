@@ -791,3 +791,21 @@ test('a directory junction is not a file: on Windows only a plain file counts, e
   assert.equal(countsAsFile(entry('link'), 'darwin'), true)
   assert.equal(countsAsFile(entry('dir'), 'linux'), false)
 })
+
+test('the callback that tells the panel is called once, and one that throws leaves nothing unhandled', async () => {
+  clock = 0
+  let told = 0
+  const rejections: unknown[] = []
+  const catcher = (reason: unknown) => rejections.push(reason)
+  process.on('unhandledRejection', catcher)
+  const orca = { api: { major: 1, minor: 10 }, host: { call: async (method: string) => (method === 'workspace.list' ? { workspaces: WORKSPACES } : method === 'workspace.readContext' ? { workspaceId: 'ws-a' } : method === 'agent.launch' ? { terminalId: 't9' } : method === 'agents.list' ? { agents: [{ terminalId: 't9', title: null, agent: 'claude', state: 'waiting', stateStartedAt: 1 }] } : { accepted: false }) } }
+  try {
+    await sendNote(orca as never, '/vault/Plan.md', async () => null, { kind: 'new', agent: 'claude', workspaceId: 'ws-a' }, () => { told++; throw new Error('the panel is gone') }, machineWith(['claude']))
+    await settle()
+    await settle()
+    assert.equal(told, 1)
+    assert.deepEqual(rejections, [])
+  } finally {
+    process.off('unhandledRejection', catcher)
+  }
+})

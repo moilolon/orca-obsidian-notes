@@ -324,18 +324,28 @@ async function deliverWhenReady(
   launcher: LauncherMachine
 ): Promise<void> {
   const until = waiting.now() + waiting.limitMs
+  let delivered = false
   try {
     for (;;) {
       const row = (await agentsOf(orca, workspaceId).catch(() => [])).find((agent) => agent.terminalId === terminalId)
       if (row && (row.state === 'waiting' || row.state === 'done')) {
         await typeLine(orca, workspaces, workspaceId, terminalId, file, launcher)
-        return
+        delivered = true
+        break
       }
-      if (waiting.now() >= until) return lost()
+      if (waiting.now() >= until) break
       await waiting.sleep(waiting.everyMs)
     }
   } catch {
-    lost()
+    // The line failed: told below, once.
+  }
+  // Called once, and a callback that throws is caught: nothing here is awaited by a request.
+  if (!delivered) {
+    try {
+      lost()
+    } catch {
+      // Nobody to tell.
+    }
   }
 }
 

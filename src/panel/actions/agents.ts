@@ -65,7 +65,8 @@ export async function sendTo(target: SendTarget): Promise<void> {
   if (!open || read(sending) || read(sendFor) !== sendKey(open.path)) return
   set(sending, true)
   set(sendError, '')
-  set(noteNotSent, '')
+  // The error of a new agent that never got this note stays until dismissed or a send for this same note.
+  if (read(noteNotSent) === sendKey(open.path)) set(noteNotSent, '')
   try {
     await plugin.request('agents.send', { vault: read(vault), path: open.path, target })
     if (read(sendFor) === sendKey(open.path)) closeSend()

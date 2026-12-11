@@ -1582,15 +1582,34 @@ test('a new agent that never got its note shows an error in the note\'s header, 
   await view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/Release.md' })
   assert.ok(!shows(view, 'started without the note'), 'another note')
   await view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/TODO.md' })
-  assert.ok(shows(view, 'The agent started without the note'), view.summary().join(' | '))
+  assert.ok(shows(view, 'The agent may have started without the note'), view.summary().join(' | '))
   // Dismissed with its button.
   await view.press({ label: 'Close' })
   assert.ok(!shows(view, 'started without the note'))
   await view.unmount()
-  for (const [locale, word] of [['es-ES', 'se inició sin la nota'], ['ko-KR', '노트 없이 시작'], ['ja-JP', 'ノートなしで起動']] as const) {
+  for (const [locale, word] of [['es-ES', 'se haya iniciado sin la nota'], ['ko-KR', '노트 없이 시작되었을 수'], ['ja-JP', 'ノートなしで起動した可能性']] as const) {
     const other = await sendView(TARGETS, undefined, locale)
     await other.view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/TODO.md' })
     assert.ok(shows(other.view, word), locale)
     await other.view.unmount()
   }
+})
+
+test('the error of one note stays through a send for another, and goes with a send for the same note', async () => {
+  const { view } = await sendView()
+  await view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/Release.md' })
+  await view.press({ label: 'Send to an agent' })
+  await view.press({ type: 'ListItem', text: /tidy the notes/ })
+  // The send was for TODO: the error of Release is still there when that note is opened.
+  await view.press({ type: 'ListItem', text: /^Release/ })
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }))
+  assert.ok(shows(view, 'The agent may have started without the note'), view.summary().join(' | '))
+  await view.unmount()
+  // A send for the same note clears it.
+  const same = await sendView()
+  await same.view.post('agents.noteNotSent', { vault: VAULT, path: 'Docs/TODO.md' })
+  await same.view.press({ label: 'Send to an agent' })
+  await same.view.press({ type: 'ListItem', text: /tidy the notes/ })
+  assert.ok(!shows(same.view, 'started without the note'))
+  await same.view.unmount()
 })

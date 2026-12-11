@@ -159,7 +159,7 @@ const en = {
   agentKindInvalid: 'That kind of agent is not valid',
   agentTextTooLong: 'The path of this note is too long to send',
   agentLauncherFailed: "Orca's launcher could not confirm the line was typed into that agent's terminal. It may have arrived: look at the terminal before sending again",
-  agentStartedWithoutNote: 'The agent started without the note: it was not ready in time, or the line could not be typed into its terminal. Give it the note yourself.',
+  agentStartedWithoutNote: "The agent may have started without the note: it was not ready in time, or the line could not be confirmed. Check its terminal before giving it the note",
   sendOldHost: 'No running agent is offered: this version of Orca cannot list the agents of each workspace. A new agent can still be started.',
   agentListUnsupported: 'This version of Orca cannot list the agents of each workspace: nothing was sent to a running agent',
   agentTargetInvalid: 'That target is not valid'
@@ -319,7 +319,7 @@ const es: Record<MessageKey, string> = {
   agentKindInvalid: 'Ese tipo de agente no es válido',
   agentTextTooLong: 'La ruta de esta nota es demasiado larga para enviarla',
   agentLauncherFailed: "El lanzador de Orca no pudo confirmar que la línea se escribió en el terminal de ese agente. Puede haber llegado: mira el terminal antes de volver a enviar",
-  agentStartedWithoutNote: 'El agente se inició sin la nota: no estuvo listo a tiempo, o no se pudo escribir la línea en su terminal. Pásale la nota tú mismo.',
+  agentStartedWithoutNote: "Puede que el agente se haya iniciado sin la nota: no estuvo listo a tiempo, o no se pudo confirmar la línea. Mira su terminal antes de pasarle la nota",
   sendOldHost: 'No se ofrece ningún agente en marcha: esta versión de Orca no puede listar los agentes de cada espacio de trabajo. Se puede iniciar un agente nuevo.',
   agentListUnsupported: 'Esta versión de Orca no puede listar los agentes de cada espacio de trabajo: no se envió nada a un agente en marcha',
   agentTargetInvalid: 'Ese destino no es válido'
@@ -477,7 +477,7 @@ const ko: Record<MessageKey, string> = {
   agentKindInvalid: '올바르지 않은 에이전트 종류입니다',
   agentTextTooLong: '이 노트의 경로가 너무 길어 보낼 수 없습니다',
   agentLauncherFailed: "Orca 런처가 그 에이전트의 터미널에 줄이 입력되었는지 확인하지 못했습니다. 이미 도착했을 수 있으니 다시 보내기 전에 터미널을 확인하세요",
-  agentStartedWithoutNote: '에이전트가 노트 없이 시작되었습니다. 제때 준비되지 않았거나 터미널에 줄을 입력하지 못했습니다. 노트를 직접 전달하세요.',
+  agentStartedWithoutNote: "에이전트가 노트 없이 시작되었을 수 있습니다. 제때 준비되지 않았거나 줄을 확인하지 못했습니다. 노트를 전달하기 전에 터미널을 확인하세요",
   sendOldHost: '실행 중인 에이전트는 표시하지 않습니다. 이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없습니다. 새 에이전트는 시작할 수 있습니다.',
   agentListUnsupported: '이 버전의 Orca는 워크스페이스별 에이전트 목록을 가져올 수 없어 실행 중인 에이전트에는 아무것도 보내지 않았습니다',
   agentTargetInvalid: '올바르지 않은 대상입니다'
@@ -635,7 +635,7 @@ const ja: Record<MessageKey, string> = {
   agentKindInvalid: 'そのエージェントの種類は無効です',
   agentTextTooLong: 'このノートのパスが長すぎて送れません',
   agentLauncherFailed: "Orca のランチャーは、その行がエージェントのターミナルに入力されたことを確認できませんでした。届いている可能性があります。再送する前にターミナルを確認してください",
-  agentStartedWithoutNote: 'エージェントはノートなしで起動しました。時間内に準備できなかったか、ターミナルに行を入力できませんでした。ノートはご自分で渡してください。',
+  agentStartedWithoutNote: "エージェントはノートなしで起動した可能性があります。時間内に準備できなかったか、行を確認できませんでした。ノートを渡す前にターミナルを確認してください",
   sendOldHost: '実行中のエージェントは表示されません。この版の Orca はワークスペースごとのエージェント一覧を取得できません。新しいエージェントは起動できます。',
   agentListUnsupported: 'この版の Orca はワークスペースごとのエージェント一覧を取得できないため、実行中のエージェントには何も送りませんでした',
   agentTargetInvalid: 'その送信先は無効です'
