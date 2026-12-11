@@ -152,22 +152,34 @@ function SendPanel() {
   const busy = read(sending)
   const header = (
     <Row gap="sm" align="center" justify="between">
-      <Text weight="semibold" size="sm">{text('sendTitle')}</Text>
+      {/* Below the note's title: plain weight, the small size. */}
+      <Text size="sm">{text('sendTitle')}</Text>
       <IconButton icon="close" label={text('sendClose')} variant="ghost" size="xs" onPress={closeSend} />
     </Row>
   )
   if (!targets) {
     return (
-      <Stack gap="xs">
-        {header}
-        <Spinner label={text('sendLooking')} />
+      <Stack gap="sm">
+        <Separator />
+        {Card(
+          <Stack gap="sm">
+            {header}
+            <Spinner label={text('sendLooking')} />
+          </Stack>
+        )}
       </Stack>
     )
   }
   const workspace = read(sendWorkspace)
   const kind = shownKind(targets.kinds)
   return (
+    // A rule under the note's title, then the menu as a card of its own with its padding, so it
+    // does not read as part of the title. Inside, a larger gap between the groups (round their
+    // rule) and between the fields and the button than the small one between a head and its content.
     <Stack gap="sm">
+      <Separator />
+      {Card(
+    <Stack gap="md">
       {header}
       {read(sendError) ? <Callout tone="danger">{read(sendError)}</Callout> : null}
       {busy ? <Spinner label={text('sendSending')} /> : null}
@@ -193,7 +205,8 @@ function SendPanel() {
         ) : null}
       </Stack>
       <Separator />
-      <Stack gap="xs">
+      <Stack gap="md">
+        <Stack gap="xs">
         {SectionHeader(text('sendNewHead'))}
         {targets.workspaces.length ? (
           // The kind first, the workspace beside it: in a narrow panel the second goes under. Each
@@ -227,6 +240,7 @@ function SendPanel() {
         ) : (
           <Text muted size="xs">{text('sendNoWorkspace')}</Text>
         )}
+        </Stack>
         <Row gap="xs">
           <Button
             variant="outline"
@@ -242,6 +256,17 @@ function SendPanel() {
         </Row>
       </Stack>
     </Stack>
+      )}
+    </Stack>
+  )
+}
+
+/** The menu's own block: a muted card with a hairline and its padding, apart from the note's title above. */
+function Card(children: OrcaNode) {
+  return (
+    <Box border radius="md" background="muted" padding="sm">
+      {children}
+    </Box>
   )
 }
 
