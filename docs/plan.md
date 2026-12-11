@@ -277,7 +277,7 @@ thrown away; an answered spike moves to the second table with what follows from 
 
 | Id | Question | Before | If no |
 | --- | --- | --- | --- |
-| S8 | What does Orca's frame do with the page's mechanics? On one throwaway plugin with a `.ts` entry, loaded once by the owner from a development folder and, in the same sitting, installed from its folder: (a) does a module that imports nothing, filled by the entry before the state is read, give the unchanged `state.ts` its atoms; (b) does a picture of a plugin file, given by a relative address, show, one written after the page loaded included; (c) do `Mod+Alt+O` and Orca's own shortcuts work while the focus is inside the page; (d) does opening an `https` address from a press ask the person first, and does a components `Link` ask the same; (e) does an `<img onerror>` put in on purpose run, and does the frame still work when the page carries its own `Content-Security-Policy`; (f) what shape has the rejection of a request the worker refused; (g) does the page read and write the plugin's storage before its first draw? | H2 | Each no is written into *The move to an HTML panel* before H2: (a) the entry hands the filling another way; (b) pictures go as bytes; (c) and (d) become exceptions for the owner to accept or the move stops; (e) the page relies on its own rules alone; (f) the stand-in copies what was seen; (g) the move stops until what the panel remembers has another home. |
+| S8 | What does Orca's frame do with the page's mechanics? On one throwaway plugin with a `.ts` entry, loaded once by the owner from a development folder and, in the same sitting, installed from its folder: (a) does a module that imports nothing, filled by the entry before the state is read, give the unchanged `state.ts` its atoms; (b) does a picture of a plugin file, given by a relative address, show, one written after the page loaded included; (c) do a shortcut of the throwaway plugin's own (another key than `Mod+Alt+O`, which the loaded `local.notes` holds) and Orca's own shortcuts work while the focus is inside the page; (d) does opening an `https` address from a press ask the person first, and does a components `Link` ask the same; (e) does an `<img onerror>` put in on purpose run, and does the frame still work when the page carries its own `Content-Security-Policy`; (f) what shape has the rejection of a request the worker refused; (g) does the page read and write the plugin's storage before its first draw; (h) does a stylesheet the `.ts` entry adds load? | H2 | Each no is written into *The move to an HTML panel* before H2: (a) the entry hands the filling another way; (b) pictures go as bytes, which needs a new request of the worker and meets the 1 MiB limit of an answer: an exception for the owner to accept, with its phase written first; (c) and (d) become exceptions for the owner to accept or the move stops; (e) the page relies on its own rules alone; (f) the stand-in copies what was seen; (g) H1b stands, and the move stops until the page has another way to what the panel remembers; (h) the styles go in the page as text. |
 
 
 A spike that needs a plugin loaded (a new kind of panel, a command, a new access list) uses a
@@ -1052,18 +1052,20 @@ after.
   color by its pattern, an alignment of its list). The page has no inline handler, and a
   press reaches an action through one listener. A source test holds each of these, and a
   test with a note made to break out finds no element with an `on…` attribute, no `script`,
-  `iframe`, `object` or `base`, and no `javascript:` anywhere. Orca's own guard on the frame
+  `iframe`, `object` or `base`, and no `javascript:` in any attribute. Orca's own guard on the frame
   was never read (section 2): the page carries its own `Content-Security-Policy` if S8 shows
   Orca's frame works under one.
 - Until H8 the manifest names the components panel, which is what the person runs: the
   page grows in `src/page/` and is seen through the tooling only. A phase's proof is the
   tooling's tests and its captures, which the coordinator opens (section 4); the owner
-  looks at the page in Orca once, at H8, before it is merged.
+  looks at the page in Orca once, at H8, before it is merged: the real run section 4 asks
+  of a phase that changes what a note shows is, for H2 to H7, that one.
 - Each view of the page has, in the tooling, the scenarios and the tests its components
   view has in `panel.check.ts` and `panel.test.tsx`. Before a phase is built its brief lists
   which tests it carries over and which it cannot, with the reason; the reviewer checks the
   list against `main`.
-- H1b releases a version; H2 to H7 change nothing the person runs, and are `refactor`,
+- H1a changes the code the person runs and nothing they see, and is a `refactor`; H1b
+  releases a version; H2 to H7 change nothing the person runs, and are `refactor`,
   `test` or `chore` pull requests the coordinator merges; H8 releases the page.
 
 #### Spike S8, before H2
@@ -1140,10 +1142,15 @@ the stripper was run on). `tsconfig.json` (the two flags). `CLAUDE.md`.
 **Contract.**
 - The stand-in host answers the page's requests. The requests that only read (the vault's
   tree, a note, the search, the tags, the backlinks, the drawings) are answered by the
-  worker's own handlers over a copy of the invented vault in a temporary folder, with the
-  pictures written to a temporary folder too, if the tooling can load them (through
-  `orca plugin test`'s `mountWorker`, which is where the tooling's tests run); if it cannot,
-  by functions that read the same vault, as S4's did, and the report says so. Every other
+  worker's own handlers over a copy of the invented vault in a temporary folder, where the
+  tooling can load them: in its tests, through `orca plugin test`'s `mountWorker`. The
+  check and the capture run as tests too (`check:page` and `shot:page` call `orca plugin
+  test` on their own files), so the three get the same worker; if `mountWorker` cannot
+  serve a page, all three get functions that read the same vault, as S4's did, and the
+  report says so. The drawings are the exception: `cache.ts` writes only under the plugin's
+  folder, and a write there reloads a loaded copy, so the stand-in answers a drawing with a
+  picture of the fixture (the section lines the repo ships, a fixed picture for the rest),
+  and the worker's own tests go on proving the drawings. Every other
   request (a folder dialog, opening an app, the launcher, the agents, a write to a note) is
   a stand-in that records what it was asked and touches nothing. It posts the worker's
   three events when a scenario says so, refuses a request over 64 KiB and an answer over
@@ -1216,9 +1223,12 @@ capture of one invented note that holds everything, taken on components, which s
 Orca's `Markdown` draws of each.
 
 **Files.** New `src/markdown/blocks.ts` (pure: a text into blocks and runs, over `inline.ts`)
-with its test; new `src/page/draw/markdown.ts` with its test; invented notes in the
-fixture vault for each kind, nested lists and quotes, a callout whose body holds a list and
-a table, the inline HTML READMEs use, and a note of a few hundred KiB.
+with its test; new `src/page/draw/markdown.ts` with its test; invented notes, in a
+folder of the fixture of their own that the other views' scenarios do not read, for each
+kind, nested lists and quotes, a callout whose body holds a list and a table, the inline
+HTML READMEs use, and a note of a few hundred KiB; and, first, in a pull request of its
+own, the one invented note that holds everything and its scenario in `panel.check.ts`, from
+which the list of what is given up is made.
 
 **Contract.** The module's tree holds text and kinds, never HTML: the page draws it through
 the tagged template. A web address is kept only if it is `http`, `https` or `mailto`; any
@@ -1293,6 +1303,10 @@ components (a test per request, against `src/protocol.ts`). Captures of every sc
 in light and dark, opened. The four checks pass.
 
 #### Phase H8. The switch
+
+The captures phases 1 to 6 and 8 to 10 still owe (section 7) are taken before this phase,
+or the owner's look stands for them: `orca plugin shot` draws nothing once the components
+views are gone, and the page's own captures take their place from here on.
 
 **Scope.** The manifest names the page. The components views, their tests,
 `panel.check.ts` and the components entry are removed; the state, the actions and the
