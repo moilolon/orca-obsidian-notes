@@ -5,10 +5,10 @@
  *
  * @module
  */
-import { ADDRESS_MAX, AUTOLINK, bareAddress, mapOutsideCode, TITLE_MAX, WIKI_WHOLE_MAX } from './code'
+import { AUTOLINK, INNER_DESTINATION, mapOutsideCode, WIKI_WHOLE_MAX } from './code'
 
-/** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets, and a link's destination (parentheses that pair, a title, or else up to the first `)`). */
-const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(\s*(?:<[^>]{0,${ADDRESS_MAX}}>|${bareAddress(0)})(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)|\]\([^)]*\)|\]`, 'g')
+/** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets, and a link's destination (`INNER_DESTINATION`: a title, spaces and parentheses that pair). */
+const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(${INNER_DESTINATION}\)|\]`, 'g')
 
 /** `\[[text]]`, an escaped wikilink, read as far as a wikilink is. */
 const ESCAPED_WIKILINK = new RegExp(String.raw`\\\[\[([^\]\n]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')

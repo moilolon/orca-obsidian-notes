@@ -219,6 +219,9 @@ test('a bare www. address or an e-mail address in a # heading piece keeps its un
   assert.deepEqual(await pieces('# [[Garden target]] www.e.com/a_. **b**'), ['# www.e.com/a\\_. **b**'])
   // Not an address GFM links (an underscore in its last two labels): escaped as any text.
   assert.deepEqual(await pieces('# [[Garden target]] www._a_.b'), ['# www.\\_a\\_.b'])
+  assert.deepEqual(await pieces('# [[Garden target]] www.a.b._x_.y'), ['# www.a.b.\\_x\\_.y'])
+  // A `_` that ends the address is no label of it: the address is linked, the mark after it escaped.
+  assert.deepEqual(await pieces('# [[Garden target]] _www.e.com_'), ['# \\_www.e.com\\_'])
 })
 
 test('an embed of a note in a heading is a button in the heading, not a picture', async () => {

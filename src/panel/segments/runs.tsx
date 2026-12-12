@@ -4,14 +4,12 @@
  * @module
  */
 import { Box, Button, Code, Heading, Link, Markdown, read, Row, Stack, Text } from 'orca'
+import { AUTOLINK_LITERAL } from '../../markdown/code'
 import type { Inline, Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'
 import { findLink } from '../rules/views'
 import { guarded, note, text } from '../state'
 import { TASK_BOX_WIDTH } from '../ui'
-
-/** What Orca's Markdown links in plain text: a `www.` address and an e-mail address, at the start of the text or after a space or an opening mark. */
-const AUTOLINKED = /(?<![^\s(*_~])(?:www\.(?:[\w-]+\.)*[A-Za-z0-9-]+\.[A-Za-z0-9-]+[^\s<]*|[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
 
 /**
  * A run as Markdown, for a `#` heading's pieces, each of which goes to Orca's Markdown as `# ` and its text: the text is
@@ -27,7 +25,7 @@ function runMarkdown(run: Inline): string {
   const escape = (value: string): string => {
     let out = ''
     let last = 0
-    for (const match of value.matchAll(AUTOLINKED)) {
+    for (const match of value.matchAll(AUTOLINK_LITERAL)) {
       const address = match[0].replace(/[?!.,:*_~]+$/, '')
       out += mark(value.slice(last, match.index)) + address
       last = match.index + address.length

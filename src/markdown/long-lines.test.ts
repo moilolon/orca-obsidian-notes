@@ -1,5 +1,8 @@
 import { assert, test } from 'orca/testing'
+import { AUTOLINK_LITERAL } from './code'
 import { noteTags } from './front-matter'
+import { inlineRuns } from './inline'
+import { headingText } from './plain'
 import { fileLinks, noteLinks, noteSegments } from './segments'
 
 /** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
@@ -82,4 +85,80 @@ test('references, nested lists, many images and chunks of a very long line are r
   inTime('nested list', Array.from({ length: 400 }, (_unused, level) => `${' '.repeat(level * 2)}- item\n`).join(''))
   inTime('html table', `<table>\n${repeated('<tr><td>a</td><td>')}\n</table>`)
   inTime('chunks of one long line', 'a'.repeat(SIZE * 2))
+})
+
+/**
+ * `read` over `make(size)` at two sizes, the larger eight times the smaller, each the best of two rounds: a linear read
+ * takes about eight times as long, one that grows with the square sixty-four times. Fails past sixteen times, with a few
+ * milliseconds for the noise of a quick read.
+ */
+function grows(name: string, make: (size: number) => string, read: (text: string) => unknown): void {
+  const took = (size: number): number => {
+    const text = make(size)
+    let best = Infinity
+    for (let round = 0; round < 2; round++) {
+      const started = performance.now()
+      read(text)
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
+  }
+  const small = took(SIZE)
+  const large = took(SIZE * 8)
+  assert.ok(large < LIMIT_MS && large < 16 * small + 30, `${name}: ${Math.round(small)} ms for ${SIZE} characters, ${Math.round(large)} ms for ${SIZE * 8}`)
+}
+
+/** `before`, then `unit` repeated up to `size` characters, then `after`. */
+const line = (before: string, unit: string, after: string = '') => (size: number) => before + unit.repeat(Math.ceil(size / unit.length)) + after
+const runsAndLinks = (text: string): void => {
+  inlineRuns(text, 'Docs/Note.md')
+  noteLinks(text, 'Docs/Note.md')
+}
+const segments = (text: string): unknown => noteSegments(text, 'Docs/Note.md')
+
+test('images inside a link text that never closes are read once each, not two ways each', () => {
+  inTime('a few images', `Some text [${'![a](b)'.repeat(28)}] more`)
+  inTime('a few images of data', `Some text [${'![a](data:x)'.repeat(28)}] more`)
+})
+
+test('each pattern of a link, an address, a mark and a heading reads its worst line in time that grows with its length, not its square', () => {
+  const cases: [string, (size: number) => string, (text: string) => unknown][] = [
+    // A link's text (`LINK_TEXT`, in the runs and in `MARKDOWN_LINK`) and the images it holds (`TEXT_IMAGE`, `INNER_DESTINATION`).
+    ['images in a link text that never closes', line('Some text [', '![a](b)', '] more'), runsAndLinks],
+    ['images in a link text past its bound', line('[[N]] [', '![a](b) ', '](https://u)'), runsAndLinks],
+    ['images of data in a link text', line('[', '![a](data:x) '), runsAndLinks],
+    ['images with spaces in a link text', line('[', '![a](b c)'), runsAndLinks],
+    ['images in brackets', line('[[N]] [', '[![a](b)]'), runsAndLinks],
+    ['nested brackets', line('[[N]] [', '[[a]'), runsAndLinks],
+    ['brackets that pair', line('[[N]] [', '[a]'), runsAndLinks],
+    ['links in a link text', line('[[N]] [', '[a](b)'), runsAndLinks],
+    ['brackets and bangs', line('[[N]] ', '[!'), runsAndLinks],
+    ['bangs', line('[[N]] [', '!'), runsAndLinks],
+    ['escapes in a link text', line('[[N]] [', '\\[a'), runsAndLinks],
+    ['labels with code, math, strong text and wikilinks', line('[[N]] ', '[`a` $b$ **c** [[d]]](https://u) '), runsAndLinks],
+    // A destination (`bareAddress`, `INNER_DESTINATION`): parentheses that pair, and ones that never do.
+    ['parentheses that pair', line('[[N]] [x](', '(a)'), runsAndLinks],
+    ['open parentheses', line('[[N]] [x](', '('), runsAndLinks],
+    ['destinations that never close', line('[[N]] ', '](a('), runsAndLinks],
+    ['images that never close', line('[[N]] ', '![a]('), segments],
+    ['image addresses of parentheses', line('![a](', 'b(c)'), segments],
+    // A highlight (`HIGHLIGHT`) and what it may not cross, strong text (`STRONG`, `UNDERSCORE_STRONG`).
+    ['a highlight over math, tags and wikilinks', line('[[N]] == ', '$a$ <b> [[c]] '), runsAndLinks],
+    ['a highlight over math and code', line('[[N]] ==x ', '$a$ `b` '), runsAndLinks],
+    ['equals signs', line('[[N]] ', '='), runsAndLinks],
+    ['highlights that never close', line('[[N]] ', '==a '), runsAndLinks],
+    ['strong marks that never close', line('[[N]] ', '**a ==b '), runsAndLinks],
+    ['underscores inside words', line('[[N]] ', 'x__a '), runsAndLinks],
+    // An autolink (`AUTOLINK_TEXT`, `AUTOLINK`, and `HTML_TAG`, which leaves it), and GFM's autolink literal (`AUTOLINK_LITERAL`).
+    ['autolinks that never close', line('[[N]] ', '<a@b <ftp://'), runsAndLinks],
+    ['autolinks in a heading', line('## ', '<a:b '), segments],
+    ['underscores before words', line('', '_a'), (text) => [...text.matchAll(AUTOLINK_LITERAL)]],
+    ['underscores before www', line('', '_www.a'), (text) => [...text.matchAll(AUTOLINK_LITERAL)]],
+    ['www and underscores', line('', 'www.a_'), (text) => [...text.matchAll(AUTOLINK_LITERAL)]],
+    // A heading (`headingOf`) and its plain text (`INLINE_MARKS` of `plain.ts`).
+    ['a heading of spaces and hashes', line('## [[N]] a', ' #', ' b'), segments],
+    ['destinations in a plain heading', line('## ', '](a '), headingText],
+    ['parentheses in a plain heading', line('## ', ']((a)'), headingText]
+  ]
+  for (const [name, make, read] of cases) grows(name, make, read)
 })

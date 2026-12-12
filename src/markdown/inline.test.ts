@@ -88,7 +88,7 @@ test('an autolink is a web link, in a heading and a paragraph; an e-mail one is 
     text(' ftp://x.y/z t')
   ])
   // An escaped one is a `<` and the text after it; an upper case scheme is a web address too.
-  assert.deepEqual(inlineRuns('[[N]] a \\<a@b.c> b \\<ftp://x> <HTTPS://E.COM>', 'D.md'), [note, text(' a <a@b.c> b <ftp://x> '), { kind: 'link', text: 'HTTPS://E.COM', href: 'HTTPS://E.COM' }])
+  assert.deepEqual(inlineRuns('[[N]] a \\<a@b.c> b \\<ftp://x> <HTTPS://E.COM>', 'D.md'), [note, text(' a <a@b.c> b <ftp://x> '), { kind: 'link', text: 'HTTPS://E.COM', href: 'https://E.COM' }])
   const [heading] = noteSegments('## See <https://e.com/x> [[N]]', 'D.md')
   assert.deepEqual(heading.kind === 'heading' ? [heading.text, heading.runs] : [], ['See https://e.com/x N', [text('See '), { kind: 'link', text: 'https://e.com/x', href: 'https://e.com/x' }, text(' '), note]])
   const [plain] = noteSegments('## See <https://e.com/x>', 'D.md')
@@ -130,4 +130,24 @@ test('the label of a button is plain: the marks of a wikilink alias and of a lin
 
 test('the label of a link reads an image as its alt text', () => {
   assert.deepEqual(inlineRuns('[[N]] [a ![b](p.png) c](https://u.com)', 'D.md'), [note, text(' '), { kind: 'link', text: 'a b c', href: 'https://u.com' }])
+})
+
+test('a label reads no mark inside code or math, and an image in it pairs its parentheses as every destination does', () => {
+  const link = (label: string) => ({ kind: 'link', text: label, href: 'https://u.com' })
+  assert.deepEqual(inlineRuns('[[N]] [`[[X]]`](https://u.com)', 'D.md'), [note, text(' '), link('[[X]]')])
+  assert.deepEqual(inlineRuns('[[N]] [**x** `y*z*` $[[X]]$](https://u.com)', 'D.md'), [note, text(' '), link('x y*z* [[X]]')])
+  assert.deepEqual(inlineRuns('[[N]] [a ![b](p_(1).png) c](https://u.com)', 'D.md'), [note, text(' '), link('a b c')])
+  assert.deepEqual(noteLinks('[a ![b](p_(1).png) c](n.md)', 'D.md').map((one) => one.label), ['a b c'])
+})
+
+test('a link text holds no link, and an escaped bracket in it is text', () => {
+  assert.deepEqual(inlineRuns('[[N]] [a [b](c.md) d](https://u.com)', 'D.md'), [note, text(' [a '), { kind: 'note', text: 'b', target: 'c.md' }, text(' d]('), { kind: 'link', text: 'https://u.com', href: 'https://u.com' }, text(')')])
+  assert.deepEqual(noteLinks('[a [b](c.md) d](e.md)', 'D.md').map((one) => one.target), ['c.md'])
+  assert.deepEqual(inlineRuns('[[N]] [a \\[ b](https://u.com)', 'D.md'), [note, text(' '), { kind: 'link', text: 'a [ b', href: 'https://u.com' }])
+  // An image in the text, a `data:` one too, keeps the link one.
+  assert.deepEqual(noteLinks('[x ![a](data:abc) y](n.md) [![b](my pic.png)](m.md)', 'D.md').map((one) => one.label), ['x a y', 'b'])
+})
+
+test('an autolink of another scheme is shown as written, and the scheme of a link is opened in lower case', () => {
+  assert.deepEqual(inlineRuns('[[N]] <ftp://x/*a*> <foo:a\\_b> <Mailto:A@B.C>', 'D.md'), [note, text(' ftp://x/*a* foo:a\\_b '), { kind: 'link', text: 'Mailto:A@B.C', href: 'mailto:A@B.C' }])
 })
