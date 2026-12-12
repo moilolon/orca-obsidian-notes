@@ -54,6 +54,8 @@ test('the same marks on the lines of a paragraph, a list, a task list, a table, 
   inTime('details tags a list item keeps', repeated('- a <details>\n'))
   inTime('details tags a quote closes', `<details>\n${repeated('> a </details> b\n')}`)
   inTime('details blocks a paragraph cuts out', repeated('a <details>x</details> > b\n'))
+  inTime('details tags the block reader leaves uncounted', `<details>\n${repeated('a `</details>` [b </details>](c) \\</details> <details>\n')}`)
+  inTime('one long line of uncounted tags in a block', `<details>\n${repeated('`</details>` [</details>] ')}`)
 })
 
 test('a paragraph of thousands of wrapped lines is joined in time that grows with its length', () => {

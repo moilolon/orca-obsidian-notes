@@ -220,8 +220,9 @@ function headingIcon(line: string, notePath: string): string | undefined {
   return tag ? vaultImage(htmlAttribute(tag, 'src') || '', notePath) : undefined
 }
 
-/** How many of `tag` a line opens, less the ones it closes. */
+/** How many of `tag` a line opens, less the ones it closes: of a details tag, those `detailsTags` counts. */
 function tagDepth(line: string, tag: string): number {
+  if (tag.toLowerCase() === 'details') return detailsTags(line).reduce((depth, found) => depth + (found.closing ? -1 : 1), 0)
   const opens = tagRegion(line).match(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))?.length || 0
   const closes = line.match(new RegExp(`</${tag}\\s*>`, 'gi'))?.length || 0
   return opens - closes
@@ -231,12 +232,36 @@ function tagDepth(line: string, tag: string): number {
 const DETAILS_TAG = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>`, 'gi')
 /** A link's text or a bracketed one: a tag inside is its text, not a block. */
 const BRACKETED = new RegExp(String.raw`\[(?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]`, 'g')
-/** A line of its own kind, not a paragraph's: a heading, a quote or callout, or a table row (a list item and a task are `LIST_ITEM`). */
-const STRUCTURED = /^\s{0,3}(?:#{1,6}(?:\s|$)|>|\|)/
+/** A line of its own kind, not a paragraph's: a heading, a quote or callout, a table row, a footnote's definition or a definition list's (a list item and a task are `LIST_ITEM`). */
+const STRUCTURED = new RegExp(String.raw`^\s{0,3}(?:#{1,6}(?:\s|$)|>|\||:\s|\[\^[^\]\n]{1,${LABEL_MAX}}\]:)`)
 /** A line that underlines the one above it as a heading. */
 const SETEXT = /^ {0,3}(?:=+|-+)\s*$/
 /** How a line read alone would start a block: a fence, a heading, a quote, a list item or task, a rule, an underline, a definition, a footnote's definition. */
 const BLOCK_MARK = new RegExp(String.raw`^(?:\`{3,}|~{3,}|#{1,6}(?:\s|$)|>|[-+*](?:\s|$)|[-*_](?:\s*[-*_]){2,}\s*$|=+\s*$|-+\s*$|:\s|\[\^[^\]\n]{1,${LABEL_MAX}}\]:)`)
+
+/**
+ * The details tags of a line that count, open or closing, in order: none that is escaped, in code or in a link's
+ * text (`replaceInProse`, `BRACKETED`). The one answer for `splitDetailsLines` and the block reader (`tagDepth`).
+ */
+function detailsTags(line: string): { from: number; to: number; closing: boolean }[] {
+  const tags: { from: number; to: number; closing: boolean }[] = []
+  if (!/<\/?details\b/i.test(line)) return tags
+  const brackets = [...line.matchAll(BRACKETED)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
+  replaceInProse(
+    line,
+    DETAILS_TAG,
+    (match) => {
+      let slashes = 0
+      while (match.index - slashes > 0 && line[match.index - slashes - 1] === '\\') slashes++
+      if (slashes % 2) return undefined
+      tags.push({ from: match.index, to: match.index + match[0].length, closing: !!match[1] })
+      return match[0]
+    },
+    () => true,
+    brackets
+  )
+  return tags
+}
 
 /**
  * A piece of text that starts a line only because a tag was cut out before it, kept text: its first mark
@@ -251,11 +276,11 @@ function asText(piece: string): string {
 
 /**
  * The lines with each details block's tags on lines of their own, by one rule: a `<details>` opens a block only
- * on a paragraph's line (one that is no heading, setext's included, quote, callout, table row, list item or
- * task), and there it starts a line; a `</details>` that closes a block (the last tag still open is a block's,
+ * on a paragraph's line (one that is no heading, setext's included, quote, callout, table row, list item,
+ * task, footnote's definition or definition list's), and there it starts a line; a `</details>` that closes a block (the last tag still open is a block's,
  * opened on that line or an earlier one) ends its line, the text after it on a line of its own. Every other tag
- * stays where it is, as text of its line. Never in code or an HTML table, nor a
- * tag that is escaped, in code or in a link's text (`replaceInProse`, `BRACKETED`). A piece after a cut starts
+ * stays where it is, as text of its line. Never in code, display math (the lines come with it made code) or an
+ * HTML table; only the tags `detailsTags` counts, as the block reader does. A piece after a cut starts
  * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
  * `origins` are given and answered line for line.
  */
@@ -274,23 +299,9 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     const next = fenceAfter(line, fence)
     const inCode = fence !== null || next !== null
     fence = next
-    if (inCode || code[at] || raw[at] || !/<\/?details\b/i.test(line)) return push(line, at)
+    const tags = inCode || code[at] || raw[at] ? [] : detailsTags(line)
+    if (!tags.length) return push(line, at)
     const prose = !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
-    const brackets = [...line.matchAll(BRACKETED)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
-    const tags: { from: number; to: number; closing: boolean }[] = []
-    replaceInProse(
-      line,
-      DETAILS_TAG,
-      (match) => {
-        let slashes = 0
-        while (match.index - slashes > 0 && line[match.index - slashes - 1] === '\\') slashes++
-        if (slashes % 2) return undefined
-        tags.push({ from: match.index, to: match.index + match[0].length, closing: !!match[1] })
-        return match[0]
-      },
-      () => true,
-      brackets
-    )
     const cuts: number[] = []
     tags.forEach((tag, index) => {
       if (!tag.closing) {
@@ -554,7 +565,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   const rawOf = htmlTableLines(uncommented.split(/\r?\n/), codeOf)
   const body = stripBlockIds(uncommented, rawOf)
   // A details tag in the middle of a line, put on a line of its own (the lines after it carry on as before).
-  const { lines: bodyLines, code, raw, origins } = splitDetailsLines(body.split(/\r?\n/), codeOf, rawOf, fileOrigins)
+  // Display math is made code first, line for line, so no tag in it is moved.
+  const { lines: bodyLines, code, raw, origins } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
@@ -637,9 +649,9 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     flushPlain()
     pending = []
   }
-  // Reference links written out, and display math as code, each line for line: a task finds its line again.
+  // Reference links written out, line for line (display math is code already): a task finds its line again.
   const lines = resolveReferenceLinks(
-    mathBlocksAsCode(bodyLines, raw),
+    bodyLines,
     code,
     raw.map((isRaw, at) => isRaw && !code[at])
   )

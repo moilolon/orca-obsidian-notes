@@ -912,7 +912,19 @@ const MID_LINE: [string, string][] = [
   ['a tag at the start, text after', `${DETAILS} after`],
   ['a hashtag before', `#tag and ${DETAILS} after`],
   ['a wrapped, indented line', `Para\n    more ${DETAILS} after`],
-  ['a stray closing tag in a paragraph', 'text </details> more']
+  ['a stray closing tag in a paragraph', 'text </details> more'],
+  ...['A ', ''].flatMap((before): [string, string][] => [
+    [`${before}a closing tag in code inside`, `${before}<details><summary>S</summary>\nbody uses \`</details>\` here\n</details> end`],
+    [`${before}an escaped closing tag inside`, `${before}<details><summary>S</summary>\nbody \\</details> here\n</details> end`],
+    [`${before}a closing tag in a link's text inside`, `${before}<details><summary>S</summary>\nbody\nsee [the </details> tag](https://x.y) tail\n\nMore </details> end`],
+    [`${before}an opening tag in code inside`, `${before}<details><summary>S</summary>\nbody uses \`<details>\` here\n</details> end`]
+  ]),
+  ['display math', '$\na <details> b\n$\n\nAfter'],
+  ['display math, a block in it', `$\na ${DETAILS} b\n$\n\nAfter`],
+  ['a footnote definition', `Text[^1]\n\n[^1]: note ${DETAILS} tail`],
+  ['a definition list', `Term\n: def ${DETAILS} tail`],
+  ['closes on a footnote definition', '<details><summary>S</summary>\n\n[^1]: note </details> tail\n\nText[^1]'],
+  ['closes on a definition list', '<details><summary>S</summary>\n\nTerm\n: def </details> tail']
 ]
 
 test('a details tag in the middle of a line: no text lost, in order, and no backslash drawn, whatever the line', () => {
@@ -1012,4 +1024,25 @@ test('runs draw an escaped mark without its backslash, and an escaped tag as tex
   assert.equal(runs('\\> \\< \\= \\: \\$ \\" see [[Note]]'), '> < = : $ " see Note')
   assert.equal(runs('\\<b>bold\\</b> [[Note]]'), '<b>bold</b> Note')
   assert.equal(runs('<b>bold</b> \\\\<i>x</i> [[Note]]'), 'bold \\x Note')
+})
+
+test('a details tag the split does not count, escaped, in code or in a link\'s text, does not close the block either', () => {
+  for (const before of ['A ', '']) {
+    const segments = read(`${before}<details><summary>S</summary>\nbody uses \`</details>\` here\n</details> end`)
+    assert.deepEqual(segments.slice(-2), [{ kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'body uses \`</details>\` here\n' }] }, { kind: 'markdown', text: 'end' }], before)
+    assert.deepEqual(read(`${before}<details><summary>S</summary>\nbody \\</details> here\n</details> end`).slice(-2), [{ kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'body \\</details> here\n' }] }, { kind: 'markdown', text: 'end' }], before)
+    const linked = read(`${before}<details><summary>S</summary>\nbody\nsee [the </details> tag](https://x.y) tail\n\nMore </details> end`)
+    assert.deepEqual(linked.slice(-2), [{ kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'body see [the </details> tag](https://x.y) tail\n\nMore ' }] }, { kind: 'markdown', text: 'end' }], before)
+  }
+})
+
+test('a line of display math is code: no tag in it is moved', () => {
+  assert.equal(only('$$\na <details> b\n$$\n\nAfter'), '\`\`\`latex\na <details> b\n\`\`\`\n\nAfter')
+  assert.equal(only(`$$\na ${DETAILS} b\n$$`), `\`\`\`latex\na ${DETAILS} b\n\`\`\``)
+})
+
+test('a footnote\'s definition and a definition list\'s line keep a tag that opens and closes on them as their text', () => {
+  assert.equal(only(`Text[^1]\n\n[^1]: note ${DETAILS} tail`), `Text[^1]\n\n[^1]: note ${DETAILS} tail`)
+  assert.equal(only(`Term\n: def ${DETAILS} tail`), `Term\n: def ${DETAILS} tail`)
+  assert.deepEqual(read('<details><summary>S</summary>\n\nTerm\n: def </details> tail')[1], { kind: 'markdown', text: 'tail' })
 })
