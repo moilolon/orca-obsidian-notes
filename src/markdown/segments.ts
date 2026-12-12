@@ -250,8 +250,8 @@ function tagDepth(line: string, tag: string): number {
   return blockTags(line, tag).reduce((depth, found) => depth + (found.closing ? -1 : 1), 0)
 }
 
-/** The tags of each block name, open or closing (`<details>`, `</div>`), as `blockTags` finds them. */
-const BLOCK_TAGS = new Map(['div', 'p', 'center', 'details', 'table', 'picture', 'section'].map((name) => [name, new RegExp(String.raw`<(\/?)${name}\b[^>]{0,${TAG_MAX}}>`, 'gi')]))
+/** The tags of each block name, open or closing (`<details>`, `</div>`), as `blockTags` finds them: the name ends as `HTML_BLOCK_OPEN`'s. */
+const BLOCK_TAGS = new Map(['div', 'p', 'center', 'details', 'table', 'picture', 'section'].map((name) => [name, new RegExp(String.raw`<(\/?)${name}(?=[\s/>])[^>]{0,${TAG_MAX}}>`, 'gi')]))
 /** A link's text or a bracketed one: a tag inside is its text, not a block. */
 const BRACKETED = new RegExp(String.raw`\[(?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]`, 'g')
 /** A line of its own kind, not a paragraph's: a heading, a quote or callout, a table row, a footnote's definition or a definition list's (a list item and a task are `LIST_ITEM`). */

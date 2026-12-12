@@ -1409,3 +1409,11 @@ test("a code span in a link's text is read whole, at every level of brackets, as
   assert.deepEqual(targets('[a `b](c.md) [[N]]'), ['c.md', 'N'])
   assert.deepEqual(noteLinks('[a `b](c.md)', 'Docs/Note.md'), [{ label: 'a `b', target: 'Docs/c.md' }])
 })
+
+test("an HTML block's tag name ends at a space, a slash or a closing bracket, as CommonMark has it: `<div</div>` opens no block", () => {
+  const lines = (text: string) => allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items.map(({ line }) => line) : []))
+  assert.deepEqual(lines('<div</div>\n- [ ] t'), [2])
+  assert.deepEqual(lines('<details</details>\n- [ ] t'), [2])
+  assert.deepEqual(lines('<div>\n<div</div>\n</div>\n- [ ] t'), [4])
+  assert.deepEqual(lines('<div/>\n- [ ] t'), [undefined])
+})

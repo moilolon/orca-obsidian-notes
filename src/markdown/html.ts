@@ -26,8 +26,11 @@ export function throughTags(text: string, change: (head: string) => string): str
 export function tagRegion(text: string): string {
   return text.slice(0, text.lastIndexOf('>') + 1)
 }
-/** HTML that lays a block out: from such a tag to its closing one the lines stay together. */
-export const HTML_BLOCK_OPEN = /^\s*<(div|p|center|details|table|picture|section)\b[^>]*>/i
+/**
+ * HTML that lays a block out: from such a tag to its closing one the lines stay together. Its name ends at a space, `/` or
+ * `>`, as CommonMark has it (`<div</div>` opens none).
+ */
+export const HTML_BLOCK_OPEN = /^\s*<(div|p|center|details|table|picture|section)(?=[\s/>])[^>]*>/i
 
 /** HTML around badges or an image that does not change how it shows. */
 export const INLINE_WRAPPER = /<\/?(?:p|a|span|picture|source)\b[^>]*>|<br\s*\/?>/gi
@@ -98,7 +101,7 @@ const LEADING_SUMMARY = new RegExp(String.raw`^\s*` + SUMMARY, 'i')
 /** A `<summary>` open tag no `</summary>` follows within the bound: a summary too long to read, which leaves the block as written. */
 const UNREAD_SUMMARY = String.raw`(<summary\b)`
 /** A details tag, which opens or closes a block inside, a summary, or one too long to read. */
-const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
+const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details(?=[\s/>])[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
 
 /** How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. */
 export type DetailsReading = { fold: true; title: string; body: string; afterBlank: boolean } | { fold: false; body: string }
