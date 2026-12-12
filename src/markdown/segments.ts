@@ -791,11 +791,16 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       const raw = throughTags(heading[2], (head) => head.replace(HTML_TAG, '')).trim()
       const text = headingText(raw)
       // A `##` or deeper heading with anything in it (marks, a link, an image) is drawn as runs, so every piece is
-      // a Heading of its level; a `#` one stays Markdown, which draws a link in it but not a link to a note.
+      // a Heading of its level; a `#` one stays Markdown unless it links to a note or a file, which Markdown cannot open.
       // A footnote reference (`[^1]`) in it reads as `^1`, as the plain heading always showed it: it is no reason for runs.
       const noted = (value: string): string => value.replace(/\[\^([^\][\s]+)\]/g, '^$1')
       const written = noted(HEADING.exec(throughTags(lines[i], (head) => head.replace(HTML_TAG, '')))?.[2] ?? '')
-      const form = level > 1 && (text !== noted(raw) || needsRuns(written, notePath)) ? { runs: inlineRuns(written, notePath) } : {}
+      // A `#` one only when it links to a note or a file: its text then is Markdown pieces between buttons.
+      const headRuns = level > 1 || written.includes('[[') || written.includes('](') ? inlineRuns(written, notePath) : []
+      const form =
+        level > 1
+          ? text !== noted(raw) || needsRuns(written, notePath) ? { runs: headRuns } : {}
+          : headRuns.some((run) => run.kind === 'note' || run.kind === 'file') ? { runs: headRuns } : {}
       segments.push({ kind: 'heading', level, text, markdown: `${'#'.repeat(level)} ${raw}`, ...form, ...(icon ? { icon } : {}) })
       continue
     }

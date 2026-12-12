@@ -422,7 +422,7 @@ test('reads the invented note that holds every kind of Markdown without throwing
   assert.ok(segments.some((segment) => segment.kind === 'tasks'))
 })
 
-test('a heading with anything in it carries runs, but for a # one, which stays Markdown', () => {
+test('a heading with anything in it carries runs, but a # one only when it links to a note or a file', () => {
   const [plain, styled, linked, deep, file, top, image] = noteSegments(
     '### Plain one\n\n### A *slanted* [link](https://e.com) and #tag\n\n## See [[Garden target]] and `code`\n\n#### ~~Struck~~ ==marked== **strong**\n\n### The [[plan.docx]] file\n\n# Top [[Garden target]] and *this*\n\n## Logo ![logo](assets/icon.png) ![[pic.png]]',
     'Note.md'
@@ -443,7 +443,16 @@ test('a heading with anything in it carries runs, but for a # one, which stays M
   ])
   assert.deepEqual(deep.kind === 'heading' && [deep.text, deep.runs?.map((run) => (run.kind === 'text' ? run.text : ''))], ['Struck marked strong', ['Struck marked ', 'strong']])
   assert.equal(file.kind === 'heading' && file.runs?.some((run) => run.kind === 'file'), true)
-  assert.deepEqual(top, { kind: 'heading', level: 1, text: 'Top Garden target and this', markdown: '# Top **Garden target** and *this*' })
+  assert.deepEqual(top, {
+    kind: 'heading',
+    level: 1,
+    text: 'Top Garden target and this',
+    markdown: '# Top **Garden target** and *this*',
+    runs: [{ kind: 'text', text: 'Top ' }, { kind: 'note', text: 'Garden target', target: 'Garden target' }, { kind: 'text', text: ' and this' }]
+  })
+  // A `#` heading with marks or a web link but no link to a note or a file stays Markdown, with no runs.
+  const [web] = noteSegments('# A *slanted* [link](https://e.com) and #tag', 'Note.md')
+  assert.equal(web.kind === 'heading' && 'runs' in web, false)
   // An image is its alt text, never a picture: the Markdown of the heading is not what is drawn.
   assert.deepEqual(image.kind === 'heading' && image.runs, [{ kind: 'text', text: 'Logo (logo) (pic.png)' }])
 })

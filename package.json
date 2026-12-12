@@ -1,6 +1,6 @@
 {
   "name": "orca-obsidian-notes",
-  "version": "0.21.5",
+  "version": "0.21.4",
   "private": true,
   "description": "Development tooling and the plugin's version: Orca loads the plugin from source, with no build step.",
   "scripts": {
