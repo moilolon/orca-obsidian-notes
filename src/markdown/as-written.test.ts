@@ -1070,22 +1070,27 @@ test('a details tag in the middle of a line that never closes is text of its lin
   assert.deepEqual(tasks(`Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`).map(({ line, raw }) => ({ line, raw })), [{ line: 5, raw: '- [ ] Task' }])
 })
 
-test('a details tag in an HTML table counts nowhere, and one on an indented line inside a block counts: the block closes where the split paired it', () => {
+test('a details tag in indented code or an HTML table counts nowhere while a strict closing tag pairs the block; a README\'s indented one closes a block none closes', () => {
   const tasks = (text: string) => allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
   const fold = (body: Segment[]): Segment => ({ kind: 'fold', title: 'S', open: false, segments: body })
-  // Inside the block the indented line is the block's: its tag opens one, which takes the closing tag, so the outer never closes.
+  // CommonMark: after a blank line an indented line is code, and its tag counts for nothing, at the start of a line too.
   const code = 'Text <details><summary>S</summary>\n\n    <details> example\n\n</details>\n\n- [ ] t'
-  assert.deepEqual(read(code).slice(0, 1), [{ kind: 'markdown', text: 'Text <details><summary>S</summary>\n\n    <details> example\n\n</details>\n' }])
+  assert.deepEqual(read(code).slice(0, 2), [{ kind: 'markdown', text: 'Text' }, fold([{ kind: 'markdown', text: '    <details> example\n\n' }])])
   assert.deepEqual(tasks(code).map(({ line, raw }) => ({ line, raw })), [{ line: 7, raw: '- [ ] t' }])
+  const own = '<details>\n<summary>S</summary>\n\n    <details> example\n\n</details>\n\n- [ ] t'
+  assert.deepEqual(read(own)[0], fold([{ kind: 'markdown', text: '    <details> example\n\n' }]))
+  assert.deepEqual(tasks(own).map(({ line, raw }) => ({ line, raw })), [{ line: 8, raw: '- [ ] t' }])
   const table = 'Text <details><summary>S</summary>\n\n<table><tr><td><details>b</td></tr></table>\n\n</details> after\n\n- [ ] t'
   assert.deepEqual(read(table).slice(1, 3), [fold([{ kind: 'markdown', text: '<table><tr><td><details>b</td></tr></table>' }]), { kind: 'markdown', text: 'after\n' }])
   assert.deepEqual(tasks(table).map(({ line, raw }) => ({ line, raw })), [{ line: 7, raw: '- [ ] t' }])
-  assert.deepEqual(read('Text <details><summary>S</summary>\n\n    code </details> here\n\n</details> after').slice(1), [
-    fold([{ kind: 'markdown', text: '    code ' }]),
-    // What follows the tag is past the block, where its indented line is code: it stays code, as `noteLinks` reads it.
-    { kind: 'markdown', text: '    here\n\n</details> after' }
-  ])
-  // A details block written as a README has it, its closing tag indented: it closes there, and the task after it keeps its line.
+  assert.deepEqual(read('Text <details><summary>S</summary>\n\n    code </details> here\n\n</details> after').slice(1), [fold([{ kind: 'markdown', text: '    code </details> here\n\n' }]), { kind: 'markdown', text: 'after' }])
+  // In the middle of a line a tag the strict reading leaves open is text of its line: a looser reading is never sought, so
+  // a quoted, indented closing tag takes no task into a fold.
+  const quoted = 'Text <details><summary>S</summary>\n\nb\n- [ ] task\n\n>     </details>\na'
+  assert.equal(allSegments(read(quoted)).some((segment) => segment.kind === 'fold'), false)
+  assert.deepEqual(tasks(quoted).map(({ line, raw }) => ({ line, raw })), [{ line: 4, raw: '- [ ] task' }])
+  // A details block written as a README has it, its closing tag indented, closes nowhere strictly: it closes there, and the
+  // task after it keeps its line.
   const readme = read('<details>\n<summary>S</summary>\n\n    </details>\n\n- [ ] t')
   assert.deepEqual(readme[0], fold([]))
   assert.deepEqual(tasks('<details>\n<summary>S</summary>\n\n    </details>\n\n- [ ] t').map(({ line, raw }) => ({ line, raw })), [{ line: 6, raw: '- [ ] t' }])
@@ -1142,9 +1147,10 @@ test('a closing tag of any HTML block counts nowhere in a code span, escaped or 
   ])
   assert.deepEqual(read('<div>\n\nbody \\</div> here\n\n</div>\n\nafter'), [{ kind: 'markdown', text: '\n\nbody \\</div> here\n\n' }, { kind: 'markdown', text: '\nafter' }])
   assert.deepEqual(read('<div>\n\n```\n</div>\n```\n\nmore\n\n</div>\n\nafter'), [{ kind: 'markdown', text: '\n\n```\n</div>\n```\n\nmore\n\n' }, { kind: 'markdown', text: '\nafter' }])
-  // An indented line inside the block is the block's (CommonMark: no indented code interrupts it), so its tag closes it;
-  // what follows the tag is past the block, where the line is code, and stays code.
-  assert.deepEqual(read('<div>\n\n    </div> indented\n\nmore\n\n</div>\n\nafter'), [{ kind: 'markdown', text: '    indented\n\nmore\n\n</div>\n\nafter' }])
+  // After a blank line an indented line is code (CommonMark): its tag counts only when no strict one closes the block.
+  assert.deepEqual(read('<div>\n\n    </div> indented\n\nmore\n\n</div>\n\nafter'), [{ kind: 'markdown', text: '\n\n    </div> indented\n\nmore\n\n' }, { kind: 'markdown', text: '\nafter' }])
+  // None does: it closes there, and what follows the tag is past the block, where the line is code, and stays code.
+  assert.deepEqual(read('<div>\n\n    </div> indented\n\nmore'), [{ kind: 'markdown', text: '    indented\n\nmore' }])
   assert.deepEqual(read('<p>a</p> b'), [{ kind: 'markdown', text: 'a' }, { kind: 'markdown', text: 'b' }])
   assert.deepEqual(read('<div>\na\n</div>word after'), [{ kind: 'markdown', text: '\na\n' }, { kind: 'markdown', text: 'word after' }])
   // A line holds at most eight blocks one after another: past them, its rest goes on as written.
@@ -1332,4 +1338,48 @@ test('a strong mark that can only open stops the search for a closing one: what 
     { kind: 'text', text: ' b', bold: true },
     { kind: 'text', text: 'c' }
   ])
+})
+
+test('an HTML block closes by the strictest reading that closes it: code tags only where no other closes it, a tag in a code span last', () => {
+  const tasks = (text: string) => allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+  const lines = (text: string) => tasks(text).map(({ line }) => line)
+  // CommonMark first: the indented code example is code, and the table and the div close at their own tags.
+  assert.deepEqual(read('<table>\n<tr><td>a</td></tr>\n\n    <table> example\n\n</table>\n\n- [ ] t')[0], { kind: 'markdown', text: '<table>\n<tr><td>a</td></tr>\n\n    <table> example\n\n</table>' })
+  assert.deepEqual(lines('<table>\n<tr><td>a</td></tr>\n\n    <table> example\n\n</table>\n\n- [ ] t'), [8])
+  assert.deepEqual(lines('<div align="center">\n\nUse this:\n\n    <div> example\n\n</div>\n\n- [ ] t'), [9])
+  // A div only a tag in a code span closes: it closes there, and the link after it is drawn and counted.
+  const span = '<table> W\n\nUse `</table>` x\nb [x](n.md) a'
+  assert.deepEqual(read(span)[0], { kind: 'markdown', text: '<table> W\n\nUse `</table>` x' })
+  assert.deepEqual(noteLinks(span, 'Docs/Note.md'), [{ label: 'x', target: 'Docs/n.md' }])
+  assert.deepEqual(lines('<p>\n\nUse `</p>` here\n\n- [ ] t'), [5])
+  // A tag in a code span counts for nothing while a real one closes the block: the task between them is inside.
+  assert.deepEqual(lines('<div>\nUse `</div>` here\n\n- [ ] t\n\n</div>'), [undefined])
+})
+
+test("what follows a block's closing tag on its line opens a block only where one closes it, never a details block or a table", () => {
+  const lines = (text: string) => allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items.map(({ line }) => line) : []))
+  assert.deepEqual(lines('<div>a</div><details>b\n\n- [ ] t'), [3])
+  assert.deepEqual(lines('<div>a</div><table>b\n\n- [ ] t'), [3])
+  assert.deepEqual(lines('<div>a</div><p>b\n\n- [ ] t'), [3])
+  assert.deepEqual(read('<div>a</div><p>b</p>').map((segment) => segment.kind), ['markdown', 'markdown'])
+})
+
+test('at the top of a note a line indented four columns that goes on a paragraph starts no HTML block, as in CommonMark', () => {
+  const text = '> q\n    <p><div>x\n\n1. [ ] t</p>'
+  assert.deepEqual(allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items.map(({ line }) => line) : [])), [4])
+  // Inside a block a README indents the blocks it holds: they are read as blocks.
+  assert.deepEqual(read('<div align="center">\n  <p align="right">\n    x\n  </p>\n</div>')[0], { kind: 'markdown', text: '\n    x\n  ', align: 'right' })
+})
+
+test("the lines of an HTML table whose opening tag a block took in go on as written after it, where noteLinks reads no link", () => {
+  const text = '<details>\n<summary>S</summary>\n\n<table> x\n\n    </details>\nw [[L]] text'
+  const segments = read(text)
+  assert.deepEqual(segments.at(-1), { kind: 'markdown', text: 'w [[L]] text' })
+  assert.deepEqual(noteLinks(text, 'Note.md'), [])
+})
+
+test("a strong mark that can only open, by CommonMark's flanking, stops the search for a closing one: punctuation before it too", () => {
+  const runs = (line: string) => inlineRuns(`[[N]] ${line}`, 'Note.md').slice(1)
+  assert.deepEqual(runs('**a `x**`**b**'), [{ kind: 'text', text: ' **a ' }, { kind: 'text', text: 'x**', code: true }, { kind: 'text', text: 'b', bold: true }])
+  assert.deepEqual(runs('__a `x__`__b__'), [{ kind: 'text', text: ' __a ' }, { kind: 'text', text: 'x__', code: true }, { kind: 'text', text: 'b', bold: true }])
 })

@@ -287,6 +287,124 @@ function blockTags(line: string, name: string): { from: number; to: number; clos
   return tags
 }
 
+/** Every tag of an HTML block name a line holds, in code, escaped or in a link's text too: the loosest reading (`READINGS`). */
+const EVERY_TAG = new Map([...BLOCK_TAGS].map(([name, pattern]) => [name, new RegExp(pattern.source, 'gi')]))
+function everyTag(line: string, name: string): { from: number; to: number; closing: boolean }[] {
+  const lower = line.toLowerCase()
+  if (!lower.includes(`<${name}`) && !lower.includes(`</${name}`)) return []
+  return [...line.matchAll(EVERY_TAG.get(name)!)].map((match) => ({ from: match.index, to: match.index + match[0].length, closing: !!match[1] }))
+}
+
+/**
+ * The readings of an HTML block's tags, strictest first; a block closes by the first that closes it, the same for every
+ * block, details included. 0, as CommonMark: the tags `blockTags` counts, on no line of code (`codeLines`: an indented or
+ * quoted line goes on the HTML only with no blank line before it) or of a fence. 1: those of indented and quoted lines too
+ * (a README's tags, indented inside a div with blank lines between them). 2: every tag outside a fence, in code, escaped
+ * or in a link's text too, as `main` read them, so no block it closed is left open. A block none closes holds the rest of
+ * the note.
+ */
+const READINGS = 3
+/** The tags of `name` a line holds by a reading (`READINGS`). */
+function readTags(line: string, name: string, reading: number, isCode: boolean, fenced: boolean): { from: number; to: number; closing: boolean }[] {
+  if (fenced || (reading === 0 && isCode)) return []
+  return reading === 2 ? everyTag(line, name) : blockTags(line, name)
+}
+
+/** How many tags a list opens, less those it closes. */
+function netDepth(tags: readonly { closing: boolean }[]): number {
+  return tags.reduce((depth, tag) => depth + (tag.closing ? -1 : 1), 0)
+}
+
+/** The lines inside a fence, its own included. */
+function fencedLines(lines: readonly string[]): boolean[] {
+  let fence: string | null = null
+  return lines.map((line) => {
+    const next = fenceAfter(line, fence)
+    const inside = fence !== null || next !== null
+    fence = next
+    return inside
+  })
+}
+
+/** The first of `values` from `from` on that is at most `limit`, or -1: a tree of their least values, each answer in time that grows with the logarithm of their number. */
+function lowest(values: readonly number[]): (from: number, limit: number) => number {
+  let size = 1
+  while (size < values.length) size *= 2
+  const least = new Array<number>(2 * size).fill(Infinity)
+  values.forEach((value, at) => (least[size + at] = value))
+  for (let node = size - 1; node > 0; node--) least[node] = Math.min(least[2 * node], least[2 * node + 1])
+  return (from, limit) => {
+    if (from >= values.length) return -1
+    let node = from + size
+    for (;;) {
+      if (least[node] <= limit) {
+        while (node < size) node = least[2 * node] <= limit ? 2 * node : 2 * node + 1
+        return node - size
+      }
+      // Up while this is a right child, then on to the next subtree to the right.
+      while (node & 1) {
+        node >>= 1
+        if (node <= 1) return -1
+      }
+      node++
+    }
+  }
+}
+
+/**
+ * Where an HTML block closes (`READINGS`): for one whose opening tag is on line `at`, which reads `line` now (the rest of a
+ * line after a block on it), the line of its closing tag, the reading that closes it and the block's depth before that
+ * line; undefined when none does. Each reading of a name is read once over the lines, when first asked, as the depth after
+ * each line that holds its tags; a block is then found in time that grows with the logarithm of those lines, so however
+ * many blocks only a looser reading closes, the note is read in time that grows with its size.
+ */
+function blockCloser(lines: readonly string[], code: readonly boolean[]): (at: number, name: string, line: string) => { at: number; reading: number; before: number } | undefined {
+  const written = [...lines]
+  const fenced = fencedLines(written)
+  const built = new Map<string, { at: number[]; depth: number[]; firstAtMost: (from: number, limit: number) => number }>()
+  // The tags `blockTags` finds on each line, which the first two readings share.
+  const counted = new Map<string, ReturnType<typeof blockTags>[]>()
+  const build = (name: string, reading: number) => {
+    const key = `${name} ${reading}`
+    const known = built.get(key)
+    if (known) return known
+    const at: number[] = []
+    const depth: number[] = []
+    let sum = 0
+    const shared = reading < 2 ? counted.get(name) ?? counted.set(name, written.map((line, index) => (fenced[index] ? [] : blockTags(line, name)))).get(name)! : undefined
+    written.forEach((line, index) => {
+      const tags = shared ? (reading === 0 && code[index] ? [] : shared[index]) : readTags(line, name, reading, code[index], fenced[index])
+      if (!tags.length) return
+      sum += netDepth(tags)
+      at.push(index)
+      depth.push(sum)
+    })
+    const found = { at, depth, firstAtMost: lowest(depth) }
+    built.set(key, found)
+    return found
+  }
+  return (at, name, line) => {
+    for (let reading = 0; reading < READINGS; reading++) {
+      const own = netDepth(readTags(line, name, reading, false, false))
+      if (own <= 0) return { at, reading, before: 0 }
+      const { at: lineAt, depth, firstAtMost } = build(name, reading)
+      // The first line after `at` that holds its tags, and the depth of the note through `at`.
+      let from = 0
+      for (let to = lineAt.length; from < to; ) {
+        const middle = (from + to) >> 1
+        if (lineAt[middle] <= at) from = middle + 1
+        else to = middle
+      }
+      const through = from ? depth[from - 1] : 0
+      // The block closes where the note's depth is back to what it was before its own tags.
+      const limit = through - own
+      const found = firstAtMost(from, limit)
+      if (found >= 0) return { at: lineAt[found], reading, before: (found > from ? depth[found - 1] : through) - limit }
+    }
+    return undefined
+  }
+}
+
 /**
  * A piece of text that starts a line only because a tag was cut out before it, kept text: its first mark
  * escaped when a line starting so would start a block (`BLOCK_MARK`, a reference definition). An HTML block
@@ -313,40 +431,73 @@ function asText(piece: string): string {
  * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
  * `origins` are given and answered line for line.
  */
-function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[] } {
-  type Found = ReturnType<typeof blockTags>[number] & { block: boolean; paired: boolean }
-  // First every tag that counts, paired over the whole note: a closing tag with the last one still open.
-  const found: Found[][] = []
-  const open: Found[] = []
-  // How many of them open a block: inside one a line is the block's, indented or quoted, and only a fence keeps its tags.
-  let blocks = 0
-  let fence: string | null = null
-  lines.forEach((line, at) => {
-    const next = fenceAfter(line, fence)
-    const inCode = fence !== null || next !== null
-    fence = next
-    // `raw` holds the code lines too: one that is raw but no code is an HTML table's, where no tag counts.
-    const tags = inCode || (raw[at] && !code[at]) || (code[at] && !blocks) ? [] : blockTags(line, 'details')
-    const prose = tags.length > 0 && !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
-    found.push(
-      tags.map((tag) => {
-        const entry: Found = { ...tag, block: prose, paired: false }
-        if (!tag.closing) {
-          open.push(entry)
-          if (prose) blocks++
-        } else {
-          const opener = open.pop()
-          if (opener?.block) blocks--
-          if (opener) {
-            opener.paired = true
-            entry.paired = true
-            entry.block = opener.block
-          } else entry.block = false
+function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[], inHtml: boolean): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[] } {
+  type Found = ReturnType<typeof blockTags>[number] & { block: boolean; paired: boolean; counts: boolean }
+  // Every tag of each reading (`READINGS`), paired over the whole note: a closing tag with the last one still open. Never in
+  // a fence or an HTML table. The first two share the tags `blockTags` finds; each past the first is read only when asked.
+  const fenced = fencedLines(lines)
+  type Read = { at: number; from: number; to: number; closing: boolean; partner: number }
+  const counted = lines.map((line, at) => (fenced[at] || (raw[at] && !code[at]) ? [] : blockTags(line, 'details')))
+  const readings: Read[][] = []
+  const reading = (which: number): Read[] => {
+    const known = readings[which]
+    if (known) return known
+    const list: Read[] = []
+    const open: number[] = []
+    lines.forEach((line, at) => {
+      const tags = which === 2 ? (fenced[at] || (raw[at] && !code[at]) ? [] : everyTag(line, 'details')) : which === 0 && code[at] ? [] : counted[at]
+      for (const tag of tags) {
+        const entry: Read = { at, ...tag, partner: -1 }
+        if (!tag.closing) open.push(list.length)
+        else if (open.length) {
+          const opener = open.pop()!
+          entry.partner = opener
+          list[opener].partner = list.length
         }
-        return entry
-      })
-    )
-  })
+        list.push(entry)
+      }
+    })
+    return (readings[which] = list)
+  }
+  // Where each tag of a reading is in it, by line and place: asked only for an opening tag the readings before leave open.
+  const places: Map<string, number>[] = []
+  const indexIn = (which: number, tag: Read): number => {
+    places[which] ??= new Map(reading(which).map((entry, index) => [`${entry.at} ${entry.from}`, index]))
+    return places[which].get(`${tag.at} ${tag.from}`) ?? -1
+  }
+  // Where a tag opens a block: on a paragraph's line (no heading, quote, table row, list item or setext heading's), but not
+  // first on a line indented four columns at the top, which starts no block (`INDENTED_FOUR`).
+  const prose = (tag: Read): boolean => {
+    const line = lines[tag.at]
+    if (STRUCTURED.test(line) || LIST_ITEM.test(line) || (tag.at + 1 < lines.length && SETEXT.test(lines[tag.at + 1]))) return false
+    return inHtml || !INDENTED_FOUR.test(line) || !!line.slice(0, tag.from).trim()
+  }
+  // Then each block by the strictest reading that closes it, the tags it holds paired by that reading; a tag of no block
+  // stays text of its line: an opening one still counts, as a block that holds the rest of the note, a closing one not.
+  const found: Found[][] = lines.map(() => [])
+  const strict = reading(0)
+  for (let t = 0; t < strict.length; ) {
+    const tag = strict[t]
+    // A tag in the middle of a line that the strict reading leaves open is text of its line, never a block that holds the
+    // rest of the note, so no looser reading is sought for it: one would only take in what follows it.
+    const tried = lines[tag.at].slice(0, tag.from).trim() ? 1 : READINGS
+    let which = 0
+    let start = t
+    if (!tag.closing) for (; which < tried; which++) if ((start = which ? indexIn(which, tag) : t) >= 0 && reading(which)[start].partner >= 0) break
+    if (tag.closing || which === tried) {
+      found[tag.at].push({ from: tag.from, to: tag.to, closing: tag.closing, block: !tag.closing && prose(tag), paired: false, counts: !tag.closing })
+      t++
+      continue
+    }
+    const list = reading(which)
+    const last = list[list[start].partner]
+    for (let k = start; list[k] !== last; k++) {
+      const entry = list[k]
+      found[entry.at].push({ from: entry.from, to: entry.to, closing: entry.closing, block: prose(entry.closing ? list[entry.partner] : entry), paired: true, counts: true })
+    }
+    found[last.at].push({ from: last.from, to: last.to, closing: true, block: prose(list[start]), paired: true, counts: true })
+    while (t < strict.length && (strict[t].at < last.at || (strict[t].at === last.at && strict[t].from <= last.from))) t++
+  }
   // Then the cuts, only at the tags of a block that pairs: one that never closes is text of its line.
   const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[], depths: [] as number[] }
   const push = (line: string, at: number, tags: readonly Found[]): void => {
@@ -354,7 +505,7 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     out.code.push(code[at])
     out.raw.push(raw[at])
     out.origins.push(origins[at])
-    out.depths.push(tags.reduce((depth, tag) => depth + (tag.closing ? -1 : 1), 0))
+    out.depths.push(tags.reduce((depth, tag) => depth + (!tag.counts ? 0 : tag.closing ? -1 : 1), 0))
   }
   lines.forEach((line, at) => {
     const tags = found[at]
@@ -383,23 +534,20 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
   return out
 }
 
-/** The code lines, and those of each HTML table block, from its opening tag to its closing one. */
-function htmlTableLines(lines: readonly string[], code: readonly boolean[]): boolean[] {
+/** A line indented four columns or more (a tab to the next stop of four): at the top of a note it starts no HTML block, as in CommonMark. */
+const INDENTED_FOUR = /^(?: {4}| {0,3}\t)/
+
+/** The code lines, and those of each HTML table block, from its opening tag to its closing one (`blockCloser`); `inHtml` as `readNote` has it. */
+function htmlTableLines(lines: readonly string[], code: readonly boolean[], inHtml: boolean): boolean[] {
   const raw = [...code]
+  let closer: ReturnType<typeof blockCloser> | undefined
   for (let at = 0; at < lines.length; at++) {
-    const block = code[at] ? null : HTML_BLOCK_OPEN.exec(lines[at])
+    const block = code[at] || (!inHtml && INDENTED_FOUR.test(lines[at])) ? null : HTML_BLOCK_OPEN.exec(lines[at])
     if (!block || block[1].toLowerCase() !== 'table') continue
+    closer ??= blockCloser(lines, code)
+    const end = closer(at, 'table', lines[at])?.at ?? lines.length - 1
+    for (; at < end; at++) raw[at] = true
     raw[at] = true
-    let depth = tagDepth(lines[at], 'table')
-    // Inside the block a line is the block's, indented or quoted: only a fence keeps its tags.
-    let fence: string | null = null
-    while (depth > 0 && at + 1 < lines.length) {
-      at++
-      raw[at] = true
-      const next = fenceAfter(lines[at], fence)
-      if (fence === null && next === null) depth += tagDepth(lines[at], 'table')
-      fence = next
-    }
   }
   return raw
 }
@@ -643,7 +791,7 @@ function readNote(stripped: string, inHtml: boolean = false, origins?: number[])
   const commented = origins !== undefined || /%%|<!--/.test(stripped)
   const uncommented = commented ? stripComments(stripped, origins, lineCode(stripped)) : stripped
   const code = lineCode(uncommented)
-  return { uncommented, code, raw: htmlTableLines(uncommented.split(/\r?\n/), code) }
+  return { uncommented, code, raw: htmlTableLines(uncommented.split(/\r?\n/), code, inHtml) }
 }
 
 /** The lines as the panel reads them for what it draws: reference links written out and display math as code, each line for line. */
@@ -769,7 +917,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   const body = stripBlockIds(uncommented, rawOf)
   // A details tag in the middle of a line, put on a line of its own (the lines after it carry on as before).
   // Display math is made code first, line for line, so no tag in it is moved.
-  const { lines: bodyLines, code, raw, origins, depths } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins)
+  const { lines: bodyLines, code, raw, origins, depths } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins, inHtml)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
@@ -865,6 +1013,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   // The line whose rest after a block's closing tag is read again, and how many blocks of it were read.
   let restAt = -1
   let rests = 0
+  // Where each block but a details one closes (`blockCloser`), from the lines as the first block finds them: the loop changes only the line it is on.
+  let closeOf: ReturnType<typeof blockCloser> | undefined
   for (let i = 0; i < lines.length; i++) {
     if (fence === null && MERMAID_FENCE.test(lines[i])) {
       const open = fenceAfter(lines[i], null)
@@ -887,39 +1037,61 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       pending.push(lines[i])
       continue
     }
+    // A line of an HTML table whose opening tag a block before took in (`htmlTableLines` reads the note whole) goes on as
+    // written, as the table's own lines do: `noteLinks` reads no link there.
+    if (raw[i] && !(HTML_BLOCK_OPEN.exec(lines[i])?.[1].toLowerCase() === 'table')) {
+      const held = [lines[i]]
+      while (i + 1 < lines.length && raw[i + 1] && !code[i + 1]) held.push(lines[++i])
+      flushMarkdown()
+      for (const chunk of chunkMarkdown(held.join('\n'))) segments.push({ kind: 'markdown', text: chunk })
+      continue
+    }
     // An HTML block (a README's `<div align="center">`): what it holds is read like the rest of
     // the note, its tags dropped, and lined up as the block says. Orca's Markdown cannot do it
     // with the tags kept: it draws every image the whole width of the panel.
     // Past `MAX_NESTING` blocks inside one another a block is no more than its lines: tags never closed (a `<p>` or a `<div>` on each line) would nest to the end of the note from each.
     // A line holds at most `MAX_NESTING` blocks one after another (`<p>a</p><p>b</p>`): past them its rest is its text, as
     // written, or each would read the rest of the line again.
-    const block = nesting < MAX_NESTING && (i !== restAt || rests < MAX_NESTING) ? HTML_BLOCK_OPEN.exec(lines[i]) : null
+    // At the top of a note a line indented four columns that is no code goes on a paragraph (a lazy line of a quote, an
+    // item's text): it starts no block. Inside one, a README indents the blocks it holds.
+    let block = nesting < MAX_NESTING && (i !== restAt || rests < MAX_NESTING) && (inHtml || !INDENTED_FOUR.test(lines[i])) ? HTML_BLOCK_OPEN.exec(lines[i]) : null
+    // What follows a block's closing tag on its line opens a block only where one closes it: a tag in the middle of a line
+    // never holds the rest of the note. Never a details block (the split cuts one that pairs onto a line of its own) or a
+    // table (`htmlTableLines` reads only those that start a line).
+    if (block && i === restAt) {
+      const name = block[1].toLowerCase()
+      if (name === 'details' || name === 'table' || !(closeOf ??= blockCloser(lines, code))(i, name, lines[i])) block = null
+    }
     if (block) {
       const held = [lines[i]]
       const name = block[1].toLowerCase()
       // A details block is closed where the split paired its tag: it counts the same tags on every line (`depths`).
       const isDetails = name === 'details'
-      let depth = isDetails ? depths[i] : tagDepth(lines[i], name)
-      // The depth before the line read last, where the block closes.
+      let depth = 1
+      // The depth before the line read last, where the block closes, and the reading that closes it (`READINGS`).
       let before = 0
-      let blockFence: string | null = null
-      while (depth > 0 && i + 1 < lines.length) {
-        i++
-        held.push(lines[i])
-        before = depth
-        const after = fenceAfter(lines[i], blockFence)
-        const inFence = blockFence !== null || after !== null
-        blockFence = after
-        // Inside the block a line is the block's, indented or quoted (CommonMark: no indented code interrupts it), so its
-        // tags count: only a fence's, or a code span's (`blockTags`), count for nothing.
-        if (isDetails) depth += depths[i]
-        else if (!inFence) depth += tagDepth(lines[i], name)
+      let reading = 0
+      if (isDetails) {
+        depth = depths[i]
+        while (depth > 0 && i + 1 < lines.length) {
+          i++
+          held.push(lines[i])
+          depth += depths[i]
+        }
+      } else {
+        closeOf ??= blockCloser(lines, code)
+        const found = closeOf(i, name, lines[i])
+        const end = found ? found.at : lines.length - 1
+        while (i < end) held.push(lines[++i])
+        if (found) ({ before, reading } = found)
+        depth = found ? 0 : 1
       }
-      // Any other block closes at the tag of its last line that brings the depth to none (`blockTags`); what follows that tag on
-      // its line is no part of it, and is read next as a line of its own, as the split leaves the text after a `</details>`.
-      // But a table's: its lines are handed on whole (`htmlTableLines`), the last one too, so `noteLinks` reads no link there.
+      // Any other block closes at the tag of its last line that brings the depth to none, by the reading that closes it;
+      // what follows that tag on its line is no part of it, and is read next as a line of its own, as the split leaves the
+      // text after a `</details>`. But a table's: its lines are handed on whole (`htmlTableLines`), the last one too, so
+      // `noteLinks` reads no link there.
       let closing: { from: number; to: number } | undefined
-      if (!isDetails && name !== 'table' && depth <= 0) for (const tag of blockTags(lines[i], name)) if (!closing && (before += tag.closing ? -1 : 1) <= 0) closing = tag
+      if (!isDetails && name !== 'table' && depth <= 0) for (const tag of readTags(lines[i], name, reading, false, false)) if (!closing && (before += tag.closing ? -1 : 1) <= 0) closing = tag
       const whole = held.join('\n')
       const lastStart = whole.length - lines[i].length
       const text = closing ? whole.slice(0, lastStart + closing.to) : whole

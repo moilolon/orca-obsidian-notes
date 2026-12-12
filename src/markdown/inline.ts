@@ -40,6 +40,8 @@ const INLINE = new RegExp(
 const STRONG_MARKS = new RegExp(`${STRONG}|${UNDERSCORE_STRONG}`, 'gu')
 /** The code spans of a label, their content as group 2. */
 const CODE_SPANS = /(`+)([\s\S]*?)\1/g
+/** A punctuation mark or symbol, as CommonMark's flanking rule reads one. */
+const PUNCTUATION = /[\p{P}\p{S}]/u
 
 /** An address with its scheme in lower case (`<HTTPS://e.com>` opens `https://e.com`): a scheme is read in any case. */
 function lowerScheme(address: string): string {
@@ -154,7 +156,8 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
   }
   // Where strong text opened at `open` closes when its first closing mark, at `first`, is inside a whole piece: the next
   // mark of its kind after each piece that holds one, within `EMPHASIS_MAX`, that ends it as `STRONG` would; -1 for none,
-  // or when a mark that can only open comes first (`**a \`x**\` **b**`: `b` is the strong text).
+  // or when a mark that can only open comes first, by CommonMark's flanking (`**a \`x**\` **b**` and `**a \`x**\`**b**`: `b` is
+  // the strong text).
   const laterClose = (open: number, first: number): number => {
     if (pieceAt(open)) return -1
     const mark = line.slice(open, open + 2)
@@ -162,11 +165,17 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const piece = pieceAt(from)
       const next = line.indexOf(mark, piece ? piece.to : from + 1)
       if (next < 0 || next - open > EMPHASIS_MAX + 2) return -1
-      const ends = /\S/u.test(line[next - 1]) && (mark === '**' || !/[\p{L}\p{N}]/u.test(line[next + 2] ?? ''))
+      // CommonMark's flanking: the characters on either side, a line's ends as white space, say whether it can close or open.
+      const before = line[next - 1] ?? ' '
+      const after = line[next + 2] ?? ' '
+      const left = !/\s/u.test(after) && (!PUNCTUATION.test(after) || /\s/u.test(before) || PUNCTUATION.test(before))
+      const right = !/\s/u.test(before) && (!PUNCTUATION.test(before) || /\s/u.test(after) || PUNCTUATION.test(after))
+      const ends = mark === '**' ? right : right && (!left || PUNCTUATION.test(after))
+      const opens = mark === '**' ? left : left && (!right || PUNCTUATION.test(before))
       if (!pieceAt(next)) {
         if (ends && marked(open, next + 2)) return next
         // A mark that can only open starts a pair of its own, which takes the closing marks after it.
-        if (!ends && /\S/u.test(line[next + 2] ?? '')) return -1
+        if (!ends && opens) return -1
       }
       from = next
     }

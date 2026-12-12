@@ -216,6 +216,14 @@ test("each pattern of a link in a link's text, an address, a tag's name, an HTML
     ['blocks and text on one line', line('', '<p>a</p> '), readAll],
     ['closing tags after a block', line('<div>\na\n</div>', '</div>'), readAll],
     ['tables and text on one line', line('', '<table><tr><td>a</td></tr></table> [[N]] '), readAll],
+    // Blocks only a looser reading closes (`READINGS`, `blockCloser`): each one sought once, never by a reading per line.
+    ['blocks closed by an indented tag', line('', '<div>\n\n    </div> [a](b.md)\n\n'), readAll],
+    ['blocks closed by a tag in code', line('', '<p>\nUse `</p>` x\n\n'), readAll],
+    ['tables closed by an indented tag', line('', '<table>\n\n    </table>\n\n'), readAll],
+    ['tables closed by a tag in code', line('', '<table> W\n\nUse `</table>` x\n\n'), readAll],
+    ['details closed by an indented tag', line('', '<details>\n<summary>S</summary>\n\n    </details>\n\n'), readAll],
+    ['details closed by a tag in code', line('', '<details>\nUse `</details>` x\n\n'), readAll],
+    ['details in a line closed nowhere strictly', line('', 'Text <details><summary>S</summary>\n\n    </details>\n\n'), readAll],
     // Quote marks and the tabs after them (`unquoted`).
     ['quote marks and tabs', line('', '>\t'), readAll],
     ['quote marks, spaces and tabs', line('', '> \t'), readAll],
