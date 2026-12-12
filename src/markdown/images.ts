@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { fenceAfter, mapOutsideCode } from './code'
+import { ADDRESS_MAX, DATA_ADDRESS, fenceAfter, IMAGE_ALT_MAX, IMG_TAG_MAX, mapOutsideCode, TITLE_MAX } from './code'
 import { HTML_IMAGE, INLINE_WRAPPER, alignOf, htmlAttribute, throughTags } from './html'
 import { isImageName, joinNotePath, safeDecode } from './paths'
 import type { Align, BadgeImage, InlineImage } from './types'
@@ -68,7 +68,7 @@ export function htmlImageOnLine(line: string, notePath: string): { target: strin
 }
 
 /** `![alt](address "title")`: the address in group 2 or 3. */
-const MARKDOWN_IMAGE = /!\[([^\]]{0,1000})\]\(\s*(?:<([^>]{1,1000})>|([^)\s]{1,1000}))(?:\s+"[^"]{0,1000}")?\s*\)/g
+const MARKDOWN_IMAGE = new RegExp(String.raw`!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(\s*(?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)`, 'g')
 
 /**
  * The text with each image's address changed by `change`, given the image as written: Markdown
@@ -120,7 +120,16 @@ function imageOf(src: string, alt: string, notePath: string): InlineImage | null
 }
 
 /** A badge as Markdown (`![alt](url)`, maybe inside a link) or as an HTML `<img>`. */
-const BADGE_TOKEN = /\[!\[([^\]]{0,1000})\]\(\s*<?([^)\s>]{1,1000})>?[^)]{0,1000}\)\]\([^)]{0,1000}\)|!\[([^\]]{0,1000})\]\(\s*<?([^)\s>]{1,1000})>?[^)]{0,1000}\)|<img\b[^>]{0,2000}>/gi
+// The title starts after white space, so the address and the title never match the same characters.
+const BADGE_ADDRESS = String.raw`\s*<?(${DATA_ADDRESS}|[^)\s>]{1,${ADDRESS_MAX}})>?(?:\s[^)]{0,${TITLE_MAX}})?`
+const BADGE_TOKEN = new RegExp(
+  [
+    String.raw`\[!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${BADGE_ADDRESS}\)\]\((?:${DATA_ADDRESS}|[^)]{0,${ADDRESS_MAX}})\)`,
+    String.raw`!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${BADGE_ADDRESS}\)`,
+    String.raw`<img\b[^>]{0,${IMG_TAG_MAX}}>`
+  ].join('|'),
+  'gi'
+)
 
 /**
  * The web images a line holds and nothing else, links and wrappers aside: a README's badges,

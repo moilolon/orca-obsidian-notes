@@ -5,15 +5,19 @@
  *
  * @module
  */
-import { eachProse, fenceAfter, mathParts, replaceInProse, stripComments } from './code'
+import { ADDRESS_MAX, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
 /** A target may hold a lone `]`, as in `[[[V] Hours.json]]`: only `]]` ends it. */
-const WIKILINK = /(!?)\[\[((?:[^\]|#]|\](?!\])){1,300})(#[^\]|]{0,300})?(?:\|([^\]]{1,500}))?\]\]/g
+const WIKILINK = new RegExp(String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 /** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
-const MARKDOWN_LINK = /(!?)\[((?:!\[[^\][]{0,300}\]\([^)]{0,500}\)|[^\]]){0,1000})\]\((?:<([^>]{1,1000})>|([^)\s]{1,1000}))(?:\s+"[^"]{0,1000}")?\)/g
+// The image the text may hold has the bounds of an image on its own: past them it is no image and the text stays as written.
+const MARKDOWN_LINK = new RegExp(
+  String.raw`(!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\((?:<[^>]{1,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}})(?:\s+"[^"]{0,${TITLE_MAX}}")?\)|[^\]]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
+  'g'
+)
 
 /** An embed's `|200` or `|200x100`: a size, not a name to show. */
 export const EMBED_SIZE = /^\d+(?:x\d+)?$/
@@ -146,7 +150,7 @@ export function fileLineLinks(line: string, notePath: string): NoteLink[] | null
 }
 
 /** `![[pic.png|120]]`: the target, and what follows the bar. */
-const EMBED = /!\[\[([^\]|#]{1,300})(?:\|([^\]]{0,500}))?\]\]/g
+const EMBED = new RegExp(String.raw`!\[\[([^\]|#]{1,${WIKI_TARGET_MAX}})(?:\|([^\]]{0,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 
 /**
  * Embedded images in a line of text as Markdown images, which the panel draws (Obsidian finds the
@@ -199,11 +203,11 @@ export function definitionTitleOnNextLine(line: string): boolean {
  * `[text][label]` and `[text][]`, with the `!` of an image if there is one, not after a backslash.
  * The text may hold brackets one deep, as an image does (`[![CI][badge]][ci]`).
  */
-const REFERENCE_LINK = /(?<!\\)(!?)\[((?:[^\][]|\[[^\][]{0,999}\]){1,999})\]\[([^\][]{0,999})\]/g
+const REFERENCE_LINK = new RegExp(String.raw`(?<!\\)(!?)\[((?:[^\][]|\[[^\][]{0,${LABEL_MAX}}\]){1,${LINK_TEXT_MAX}})\]\[([^\][]{0,${LABEL_MAX}})\]`, 'g')
 /** `[label]` or `![label]`, not after a backslash, nor before `[` or `(`, where it would be another kind of link. */
-const SHORTCUT_LINK = /(?<!\\)(!?)\[([^\][]{1,999})\](?![[(])/g
+const SHORTCUT_LINK = new RegExp(String.raw`(?<!\\)(!?)\[([^\][]{1,${LABEL_MAX}})\](?![[(])`, 'g')
 /** A label in brackets, not after a backslash: what is left of a reference once the note is read. */
-const LABEL = /(?<!\\)\[([^\][]{1,999})\]/g
+const LABEL = new RegExp(String.raw`(?<!\\)\[([^\][]{1,${LABEL_MAX}})\]`, 'g')
 /** What a list item or a callout puts before a task's box or a callout's type. */
 const BEFORE_BOX = /^(?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+$/
 const BEFORE_CALLOUT = /^(?:[ \t]*>)+[ \t]*$/

@@ -6,7 +6,7 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
+import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
@@ -21,6 +21,9 @@ const MAX_NESTING = 8
 
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\]([+-]?)\s*(.*)$/
 const QUOTE_LINE = /^>\s?/
+
+/** An inline footnote, `^[text]`: its text may hold a link, an image or code whole, never start or end inside one; at most `FOOTNOTE_MAX` pieces. */
+const FOOTNOTE = new RegExp(String.raw`\^\[((?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\](?:\([^)\n]{0,${ADDRESS_MAX}}\)|(?!\([^)\n]{0,${ADDRESS_MAX}}\)))){1,${FOOTNOTE_MAX}})\]`, 'g')
 
 const MERMAID_FENCE = /^\s*(`{3,}|~{3,})\s*mermaid\s*$/i
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
@@ -484,7 +487,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         // A footnote may hold a link, an image or code whole, never start or end inside one.
         return replaceInProse(
           line,
-          /\^\[((?:[^[\]\n]|\[[^[\]\n]{0,1000}\](?:\([^)\n]{0,1000}\))?){1,2000})\]/g,
+          FOOTNOTE,
           (match) => {
             notes.push(`[^inline${++inlineNotes}]: ${match[1].trim()}`)
             return `[^inline${inlineNotes}]`

@@ -761,3 +761,51 @@ test('a definition whose title is on the next line is read with its title, and h
   assert.equal(only('[r]: https://r.com\n  "Title" and more'), '\n  "Title" and more')
   assert.equal(only('Label in brackets \\[r] and [r][].\n\n[r]: https://r.com\n  "Title"').includes('"Title"'), true)
 })
+
+test('a wikilink is read to the same length wherever it is read: the bounds of its parts, whole', () => {
+  const long = `[[${'F/'.repeat(100)}Note#${'h'.repeat(100)}|alias $x$ ==y==]]`
+  assert.ok(long.length > 300 && long.length < 1100)
+  const [callout] = noteSegments(`> [!note] T\n> ${long} text`, 'Note.md')
+  assert.ok(callout.kind === 'callout' && callout.text === '**alias $x$ ==y==** text', JSON.stringify(callout))
+  assert.deepEqual(noteLinks(long, 'Note.md').map((link) => link.target), [`${'F/'.repeat(100)}Note`])
+  // Past the bound of a part it is no link, in the list and in the callout alike: as written, whole.
+  const tooLong = `[[${'a'.repeat(301)}]] $x$`
+  assert.deepEqual(noteLinks(tooLong, 'Note.md'), [])
+  assert.equal(only(tooLong), `[[${'a'.repeat(301)}]] \`x\``)
+})
+
+test('an image inside a link is read with the bounds of an image on its own, and past them the text stays as written, whole', () => {
+  const kinds = (text: string) => noteSegments(`- ${text}`, 'Docs/Note.md')
+  const long = `[![${'a'.repeat(400)}](pic.png)](Target.md)`
+  const [list] = kinds(long)
+  assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'note' && run.target === 'Docs/Target.md'), JSON.stringify(list))
+  assert.deepEqual(noteLinks(long, 'Docs/Note.md').map((link) => link.target), ['Docs/Target.md'])
+  assert.deepEqual(fileLinks(long, 'Docs/Note.md'), [])
+  const tooLong = `[![${'a'.repeat(1001)}](pic.png)](Target.md)`
+  assert.deepEqual(noteLinks(tooLong, 'Docs/Note.md'), [])
+  assert.deepEqual(fileLinks(tooLong, 'Docs/Note.md'), [])
+  assert.deepEqual(kinds(tooLong).map((segment) => segment.kind), ['markdown'])
+})
+
+test('a data: address is read whole: its == is no highlight, and a link around the image stays a link', () => {
+  const data = `data:image/png;base64,${'A'.repeat(3000)}==`
+  const text = `a ![x](${data}) b ![y](${data}) c ==d==`
+  assert.equal(only(text), `a ![x](${data}) b ![y](${data}) c **d**`)
+  assert.deepEqual(noteLinks(`[![x](${data})](Target.md)`, 'Note.md').map((link) => link.target), ['Target.md'])
+})
+
+test('a web address of up to 2,000 characters is a link when its line becomes runs', () => {
+  const address = `https://e.com/${'a'.repeat(1500)}`
+  const [list] = noteSegments(`- [[Note]] [t](${address})`, 'Note.md')
+  assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'link' && run.href === address), JSON.stringify(list))
+})
+
+test('a summary past its bound leaves the block as written, not a fold with no title', () => {
+  const block = `<details>\n<summary>${'x'.repeat(2500)}</summary>\nbody ==y==\n</details>`
+  const segments = noteSegments(block, 'Note.md')
+  assert.ok(segments.every((segment) => segment.kind !== 'fold'), JSON.stringify(segments).slice(0, 300))
+  const text = segments.map((segment) => (segment.kind === 'markdown' ? segment.text : '')).join('')
+  assert.ok(text.includes(`<summary>${'x'.repeat(2500)}</summary>`) && text.includes('body'), text.slice(0, 200))
+  // One that is read still folds.
+  assert.equal(noteSegments('<details>\n<summary>Title</summary>\nbody\n</details>', 'Note.md')[0].kind, 'fold')
+})

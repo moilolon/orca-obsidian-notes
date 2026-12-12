@@ -21,7 +21,7 @@ code.
 - `src/markdown/`: a note's text into what the panel draws. Pure: each module imports only the
   files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
   them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
-  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
+  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, but an item of indented code splits it (tasks, Markdown, tasks), an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
   wrapped lines joined because Orca's `Markdown` breaks wherever the file does (but never
   indented code outside a list, display math, a setext underline, a link reference definition or a
   line of a definition list), README HTML blocks read like the rest of the note with their `align`
@@ -57,12 +57,22 @@ code.
   fetched).
     - Time: a note is read in time that grows with its size, never with its square (`long-lines.test.ts`
       holds it on lines of every opening mark that never closes, long paragraphs, lists, tables and quotes).
-      A pattern that starts at an opening mark and scans for its closing one is bounded (a link's text or
-      destination, a wikilink's target at 300 characters, a reference label at 999 as CommonMark has it),
-      since it would otherwise scan to the end of the line from each mark; a tag is searched only up to the
+      A pattern that starts at an opening mark and scans for its closing one is bounded, each bound a
+      constant of `code.ts` that every pattern reading the construct shares, so one construct is read
+      to one length everywhere (past a bound the text stays as written, whole, never half-read): a
+      link's text 1,000 (`LINK_TEXT_MAX`), an image's alt 1,000 (`IMAGE_ALT_MAX`), an address 2,000
+      (`ADDRESS_MAX`, an image inside a link takes the same), a title 1,000 (`TITLE_MAX`), a wikilink's
+      target 300, heading 300 and alias 500 (`WIKI_*_MAX`, 1,102 whole), a reference label 999 as
+      CommonMark has it (`LABEL_MAX`), an inline footnote 2,000 (`FOOTNOTE_MAX`), a tag 1,000, an
+      `<img>` tag and a `<summary>` 2,000, a table cell 5,000 and a row 20,000. A `data:` address is
+      read whole, to its closing parenthesis (`DATA_ADDRESS`): it excludes brackets, so no two marks
+      scan the same characters and the read stays linear. Two bounded runs that can match the same
+      characters cost their product, so they are kept apart (a title must start after white space).
+      A `<details>` block nests at most 8 deep (`MAX_NESTING`); one deeper, and one whose summary is
+      over its bound, is left as written. A tag is searched only up to the
       last `>` of the text (`throughTags`), where one that opens always closes; and what a paragraph, a
       line or a pass learns about the text after it is worked out once, not again from each line. A new
-      pattern of the kind is bounded the same way and gets a line in that test.
+      pattern of the kind is bounded the same way, from a constant, and gets a line in that test.
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
       as in a browser, "back to top", the vault and its actions; a band of segments, as Orca's

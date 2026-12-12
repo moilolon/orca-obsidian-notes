@@ -6,6 +6,42 @@
  * @module
  */
 
+/**
+ * The bounds of the patterns that scan from an opening mark to its closing one: without them each mark
+ * that never closes scans to the end of the line, and a line of such marks costs the square of its length.
+ * One number for each construct, whichever pattern reads it (a construct read in two places has the one
+ * bound in both, or one half-reads it), and at a bound the text stays as written, whole.
+ */
+/** The text of a link, `[text](address)`, and the alt text of an image. */
+export const LINK_TEXT_MAX = 1000
+export const IMAGE_ALT_MAX = 1000
+/** A link's or an image's address (the web ones of Maps or SharePoint reach a thousand), and its title. */
+export const ADDRESS_MAX = 2000
+export const TITLE_MAX = 1000
+/** A wikilink's target (a file name is at most 255, with a few folders), its heading and its alias. */
+export const WIKI_TARGET_MAX = 300
+export const WIKI_HEADING_MAX = 300
+export const WIKI_ALIAS_MAX = 500
+/** A whole wikilink, `[[target#heading|alias]]` less its brackets: every part at its bound, and the `#` and the `|`. */
+export const WIKI_WHOLE_MAX = WIKI_TARGET_MAX + WIKI_HEADING_MAX + WIKI_ALIAS_MAX + 2
+/** A reference label, as CommonMark has it. */
+export const LABEL_MAX = 999
+/** An inline footnote `^[text]`, in pieces (a character, or a link or an image with its brackets). */
+export const FOOTNOTE_MAX = 2000
+/** The attributes of an HTML tag, and of an `<img>`, which may hold a long `alt` or a `src`. */
+export const TAG_MAX = 1000
+export const IMG_TAG_MAX = 2000
+/** The text of a `<summary>` or of a `<code>` in one, a table cell and a table row. */
+export const SUMMARY_MAX = 2000
+export const CELL_MAX = 5000
+export const ROW_MAX = 20000
+/**
+ * A `data:` address, the one an address bound would always cut (a picture written in the note): it has no
+ * space, parenthesis, angle or bracket, so it is read whole to its end. That is linear without a bound,
+ * since the scan stops at the next `]` or `[` and no two marks scan the same characters.
+ */
+export const DATA_ADDRESS = String.raw`data:[^\s()[\]<>]*`
+
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
@@ -197,9 +233,9 @@ const WHOLE = new RegExp(
     /(`+)[\s\S]*?\1/.source,
     /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
     /<(?:https?:|mailto:)[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>/.source,
-    /!\[(?:[^[\]\n]|\[[^[\]\n]{0,1000}\]){0,2000}\]\((?:<[^>\n]{0,1000}>|[^)\s]{0,1000})(?:\s+"[^"\n]{0,1000}")?\)/.source,
-    /\]\((?:<[^>\n]{0,1000}>|[^)\s]{0,1000})(?:\s+"[^"\n]{0,1000}")?\)/.source,
-    /!?\[\[(?:[^\]\n]|\](?!\])){1,300}\]\]/.source,
+    String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    String.raw`!?\[\[(?:[^\]\n]|\](?!\])){1,${WIKI_WHOLE_MAX}}\]\]`,
     // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
     /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source
   ].join('|'),
