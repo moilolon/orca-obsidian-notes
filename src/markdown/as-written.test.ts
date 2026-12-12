@@ -1,8 +1,9 @@
 import { assert, test } from 'orca/testing'
 import { stripComments } from './code'
 import { fileLinks, isReferenceDefinition, noteLinks, replaceWikilinks } from './links'
+import { inlineRuns } from './inline'
 import { allSegments, joinWrappedLines, noteSegments } from './segments'
-import type { Segment } from './types'
+import type { Inline, Segment } from './types'
 
 /** What a note reads as, and what its CRLF twin reads as: the same, which every test below asserts too. */
 function read(text: string, notePath: string = 'Note.md'): Segment[] {
@@ -818,54 +819,161 @@ test('an image inside a link may have spaces in its destination, as it always co
   }
 })
 
-/** The words a note's segments draw, in order: a fold's title, then what it holds; no mark, no tag, no escape. */
-function drawnWords(segments: Segment[]): string[] {
-  const texts = (list: Segment[]): string[] =>
-    list.flatMap((segment): string[] => {
-      if (segment.kind === 'fold') return [segment.title, ...texts(segment.segments)]
-      if (segment.kind === 'tasks') return segment.items.map((item) => item.text)
-      return 'text' in segment ? [segment.text] : []
+/** The text runs draw: each run's text as it is, a link's and a note's label. */
+function runsText(runs: readonly Inline[]): string {
+  return runs.map((run) => (run.kind === 'ref' ? run.label : run.text)).join('')
+}
+
+/**
+ * What a note's segments draw, in order, a line each: a fold's title, then what it holds. Markdown as Orca's
+ * draws it, its escapes taken out (CommonMark's, of ASCII punctuation); runs as the panel draws them, as they are.
+ */
+function drawn(segments: readonly Segment[]): string {
+  const markdown = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  return segments
+    .map((segment): string => {
+      switch (segment.kind) {
+        case 'fold':
+          return `${segment.title}\n${drawn(segment.segments)}`
+        case 'markdown':
+          return markdown(segment.text)
+        case 'heading':
+          return segment.runs ? runsText(segment.runs) : segment.text
+        case 'rich':
+          return runsText(segment.runs)
+        case 'list':
+          return segment.items.map((item) => runsText(item.runs)).join('\n')
+        case 'tasks':
+          return segment.items.map((item) => `${item.marker ?? ''} ${item.runs ? runsText(item.runs) : markdown(item.text)}${item.due ? ` 📅 ${item.due}` : ''}`).join('\n')
+        case 'callout':
+          return `${segment.title}\n${markdown(segment.text)}`
+        default:
+          return ''
+      }
     })
-  return texts(segments).join(' ').replace(/<[^>]*>/g, ' ').replace(/\\(.)/g, '$1').replace(/[*#>|`]/g, ' ').split(/\s+/).filter(Boolean)
+    .join('\n')
 }
 
-/** The words of an input as it is written, but for its tags and marks. */
-function writtenWords(input: string): string[] {
-  return input.replace(/<[^>]*>/g, ' ').replace(/[*#>|`]/g, ' ').split(/\s+/).filter(Boolean)
+/** A text's letters and digits but those of its tags and of a callout's type: what must be drawn, in order. */
+function letters(text: string): string {
+  return text
+    .replace(/<[^>]*>/g, '')
+    .replace(/\[![a-z]+\]/gi, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
 }
 
-test('a details block that opens or closes in the middle of a line leaves no tag as text and loses no text, in order', () => {
-  const inFold = (inner: string): string => `<details>\n<summary>Out</summary>\n\n${inner}\n\n</details>`
-  const inputs = [
-    inFold('Before <details><summary>In</summary>\nbody\n</details>'),
-    inFold('Before <details>\n<summary>In</summary>\nbody\n</details>'),
-    inFold('Before <details>\nbody\n</details>'),
-    inFold('<details>\n<summary>In</summary>\nbody </details> After'),
-    inFold('Before <details><summary>In</summary>body</details> After'),
-    'Before <details><summary>In</summary>\nbody\n</details>\nAfter',
-    'Before <details><summary>In</summary>body</details> After <details><summary>Two</summary>more</details> End',
-    '<details><summary>S</summary>\n\n- one\n- two </details> After\n\nEnd',
-    '<details><summary>S</summary>\n\n> quoted </details> After\n\nEnd',
-    '<details><summary>S</summary>\n\n| x | y </details> After\n\nEnd',
-    '<details><summary>S</summary>\n\n## Head </details> After\n\nEnd',
-    '#tag and <details><summary>S</summary>x</details> after'
-  ]
-  for (const input of inputs) {
-    const segments = read(input)
-    assert.ok(!/<\/?(?:details|summary)/i.test(JSON.stringify(segments)), `${JSON.stringify(input)} -> ${JSON.stringify(segments)}`)
-    assert.deepEqual(drawnWords(segments), writtenWords(input), JSON.stringify(input))
+const DETAILS = '<details><summary>S</summary>x</details>'
+const IN_FOLD = (inner: string): string => `<details>\n<summary>Out</summary>\n\n${inner}\n\n</details>`
+/** One line of each kind, a text put in its middle. */
+const LINE_KINDS: Record<string, (text: string) => string> = {
+  paragraph: (text) => `Para ${text}`,
+  heading: (text) => `## Head ${text}`,
+  table: (text) => `| a | b |\n|---|---|\n| ${text} | y |\n| z | w |`,
+  task: (text) => `- [ ] task ${text} 📅 2026-12-20`,
+  numbered: (text) => `1. [ ] task ${text}\n2. [ ] next`,
+  list: (text) => `- item ${text}\n- next`,
+  quote: (text) => `> quoted ${text}\n> more`,
+  callout: (text) => `> [!note] Title\n> body ${text}\n> more`
+}
+/** A details block that opens and closes on the line, with text after it or none; one that opens there; a stray closing tag. */
+const TAG_FORMS: Record<string, string> = { both: `${DETAILS} after`, bothAtEnd: DETAILS, opens: '<details><summary>S</summary>\nbody\n</details>', stray: '</details> after' }
+/** The text after a block's closing tag, on a line of each kind, the block opened on an earlier line. */
+const CLOSERS: Record<string, string> = {
+  paragraph: 'body </details> after',
+  heading: '## Head </details> after',
+  table: '| x | y </details> after',
+  task: '- [ ] task </details> after',
+  list: '- two </details> after',
+  quote: '> quoted </details> after'
+}
+/** What may follow a block's closing tag on its line, which would start a block of its own on a line of its own. */
+const TAILS = ['``` B', '# Heading', '#', '> quoted', '> see [[Note]]', '- [ ] do it', '- item', '-', '*', '+', '1.', '1. item', '---', '=', '[a]: https://x.y', '[^1]: note', ': def', '<div>x</div>', '<div align="center">[[Note]]</div>']
+
+/** Every input of the table, named: each line kind with each tag form, in a fold and not; each closer; each tail; and the earlier rounds'. */
+const MID_LINE: [string, string][] = [
+  ...Object.entries(LINE_KINDS).flatMap(([kind, line]) =>
+    Object.entries(TAG_FORMS).flatMap(([form, text]): [string, string][] => [
+      [`${kind}, ${form}`, line(text)],
+      [`${kind}, ${form}, in a fold`, IN_FOLD(line(text))]
+    ])
+  ),
+  ...Object.entries(CLOSERS).flatMap(([kind, closer]): [string, string][] => [
+    [`closes on a ${kind}`, `<details><summary>S</summary>\n\n${closer}\n\nEnd`],
+    [`closes on a ${kind}, in a fold`, IN_FOLD(`<details><summary>S</summary>\n\n${closer}\n\nEnd`)]
+  ]),
+  ...TAILS.map((tail): [string, string] => [`tail ${tail}`, `A ${DETAILS} ${tail}\n\nMore *text*`]),
+  ['inner opens after text, summary on its line', IN_FOLD('Before <details><summary>In</summary>\nbody\n</details>')],
+  ['inner opens after text, summary below', IN_FOLD('Before <details>\n<summary>In</summary>\nbody\n</details>')],
+  ['inner opens after text, no summary', IN_FOLD('Before <details>\nbody\n</details>')],
+  ['inner closes before text', IN_FOLD('<details>\n<summary>In</summary>\nbody </details> After')],
+  ['inner on one line', IN_FOLD('Before <details><summary>In</summary>body</details> After')],
+  ['opens after text', 'Before <details><summary>In</summary>\nbody\n</details>\nAfter'],
+  ['two on one line', `Before <details><summary>In</summary>body</details> After <details><summary>Two</summary>more</details> End`],
+  ['a tag at the start, text after', `${DETAILS} after`],
+  ['a hashtag before', `#tag and ${DETAILS} after`],
+  ['a wrapped, indented line', `Para\n    more ${DETAILS} after`],
+  ['a stray closing tag in a paragraph', 'text </details> more']
+]
+
+test('a details tag in the middle of a line: no text lost, in order, and no backslash drawn, whatever the line', () => {
+  for (const [name, input] of MID_LINE) {
+    const shown = drawn(read(input))
+    assert.equal(letters(shown), letters(input), `${name}: ${JSON.stringify(shown)}`)
+    assert.ok(!shown.includes('\\'), `${name}: ${JSON.stringify(shown)}`)
   }
 })
 
-test('a details block that opens in the middle of a line folds under its own summary, in its place', () => {
+test('on a paragraph\'s line a details block is a block: no tag left as text, the text after it a paragraph', () => {
+  for (const [name, input] of MID_LINE.filter(([name]) => /^(?:paragraph, (?:both|bothAtEnd|opens)|closes on|tail|inner|opens after|two on|a tag at|a hashtag|a wrapped)/.test(name))) {
+    const segments = read(input)
+    assert.ok(!/<\/?(?:details|summary)/i.test(JSON.stringify(segments)), `${name}: ${JSON.stringify(segments)}`)
+  }
   const [before, fold, after] = read('Before <details><summary>In</summary>\nbody\n</details> After') as Segment[]
-  assert.equal((before as Extract<Segment, { kind: 'markdown' }>).text, 'Before')
-  assert.equal((fold as Extract<Segment, { kind: 'fold' }>).kind, 'fold')
-  assert.equal((fold as Extract<Segment, { kind: 'fold' }>).title, 'In')
-  assert.equal((after as Extract<Segment, { kind: 'markdown' }>).text, 'After')
+  assert.deepEqual(before, { kind: 'markdown', text: 'Before' })
+  assert.equal(fold.kind === 'fold' && fold.title, 'In')
+  assert.deepEqual(after, { kind: 'markdown', text: 'After' })
   const [outer] = read('<details>\n<summary>Out</summary>\n\nText <details>\n<summary>In</summary>\nbody\n</details>\n\n</details>') as Extract<Segment, { kind: 'fold' }>[]
   assert.deepEqual(outer.segments.map((segment) => segment.kind), ['markdown', 'fold'])
   assert.equal((outer.segments[1] as Extract<Segment, { kind: 'fold' }>).title, 'In')
+  assert.deepEqual(read(`${DETAILS} after`), [{ kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'x' }] }, { kind: 'markdown', text: 'after' }])
+})
+
+test('on a heading, a table row, a task, a list item, a quote or a callout a tag that opens and closes there stays inline', () => {
+  const table = `| a | b |\n|---|---|\n| ${DETAILS} | y |\n| z | w |`
+  assert.deepEqual(read(table), [{ kind: 'markdown', text: table }])
+  assert.deepEqual(read(IN_FOLD(`| a | b |\n|---|---|\n| <details><summary>S</summary>\nbody\n</details> | y |\n| z | w |`))[0], {
+    kind: 'fold',
+    title: 'Out',
+    open: false,
+    segments: [{ kind: 'markdown', text: '| a | b |\n|---|---|\n| <details><summary>S</summary>\nbody\n</details> | y |\n| z | w |\n\n' }]
+  })
+  assert.deepEqual(read(`## Head ${DETAILS} after`), [{ kind: 'heading', level: 2, text: 'Head Sx after', markdown: '## Head Sx after' }])
+  const [task] = (read(`- [ ] task ${DETAILS} 📅 2026-12-20`)[0] as Extract<Segment, { kind: 'tasks' }>).items
+  assert.equal(task.text, `task ${DETAILS}`)
+  assert.equal(task.due, '2026-12-20')
+  assert.equal(task.line, 1)
+  assert.deepEqual(read(`> [!note] Title\n> body ${DETAILS} after`), [{ kind: 'callout', tone: 'accent', title: 'Title', text: `body ${DETAILS} after` }])
+  assert.equal((read('- [ ] task </details> after')[0] as Extract<Segment, { kind: 'tasks' }>).items[0].text, 'task </details> after')
+  assert.deepEqual(read(`- item ${DETAILS}\n- next`), [{ kind: 'markdown', text: `- item ${DETAILS}\n- next` }])
+})
+
+test('a closing tag on such a line that closes a block opened on an earlier line puts the text after it on a line of its own', () => {
+  const [fold, after] = read('<details><summary>S</summary>\n\n- [ ] task </details> after 📅 2026-12-20\n\nEnd')
+  assert.deepEqual(fold, { kind: 'fold', title: 'S', open: false, segments: [{ kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'task' }] }] })
+  assert.deepEqual(after, { kind: 'markdown', text: 'after 📅 2026-12-20\n\nEnd' })
+  assert.deepEqual(read('<details><summary>S</summary>\n\n## Head </details> after')[1], { kind: 'markdown', text: 'after' })
+})
+
+test('a piece after a cut is text: a block mark escaped (drawn without its backslash), an HTML block read as one', () => {
+  const after = (tail: string): Segment[] => read(`A ${DETAILS} ${tail}`)
+  for (const [tail, text] of [['``` B', '\\``` B'], ['# Heading', '\\# Heading'], ['> quoted', '\\> quoted'], ['- [ ] do it', '\\- [ ] do it'], ['*', '\\*'], ['+', '\\+'], ['1.', '1\\.'], ['1) item', '1\\) item'], ['---', '\\---'], ['=', '\\='], ['[a]: https://x.y', '\\[a]: https://x.y'], ['[^1]: note', '\\[^1]: note'], [': def', '\\: def']]) {
+    assert.deepEqual(after(tail).slice(2), [{ kind: 'markdown', text }], tail)
+  }
+  assert.deepEqual(after('> see [[Note]]')[2], { kind: 'rich', runs: [{ kind: 'text', text: '> see ' }, { kind: 'note', text: 'Note', target: 'Note' }] })
+  assert.deepEqual(after('<div align="center">[[Note]]</div>')[2], { kind: 'rich', runs: [{ kind: 'note', text: 'Note', target: 'Note' }] })
+  assert.deepEqual(after('[link](https://x.y) and [a] text').slice(2), [{ kind: 'markdown', text: '[link](https://x.y) and [a] text' }])
+  const indented = read(`Para\n    more ${DETAILS} after`)
+  assert.deepEqual(indented[indented.length - 1], { kind: 'markdown', text: 'after' })
 })
 
 test('one that has no summary, or never closes, is read like the rest, as on its own lines', () => {
@@ -874,44 +982,34 @@ test('one that has no summary, or never closes, is read like the rest, as on its
   assert.ok(!/<\/?details/.test(JSON.stringify(plain)))
   const open = read('Before <details><summary>In</summary>\nbody\n\nMore.')
   assert.ok(!/<\/?details/i.test(JSON.stringify(open)), JSON.stringify(open))
-  assert.ok(drawnWords(open).includes('More.'))
+  assert.ok(drawn(open).includes('More.'))
 })
 
-test('a details tag in code, a fence or a quote stays as written when it opens in the middle of a line', () => {
+test('a details tag in code, a fence or an indented block, escaped, or in a link text stays as written', () => {
   assert.equal(only('Use `<details>` here <b>x</b>'), 'Use `<details>` here <b>x</b>')
   assert.equal(only('```\ntext <details>\n```'), '```\ntext <details>\n```')
   assert.equal(only('    text <details>'), '    text <details>')
-})
-
-test('a task line keeps its own line number when text with a details tag comes before it', () => {
-  const last = read('A <details><summary>S</summary>b</details> C\n- [ ] Task').find((segment) => segment.kind === 'tasks') as Extract<Segment, { kind: 'tasks' }>
-  assert.equal(last.items[0].line, 2)
-  assert.equal(last.items[0].raw, '- [ ] Task')
-})
-
-test('a tag that is escaped, in code or in a link text is no block, and the paragraph stays one', () => {
   assert.equal(only('Use \\<details> as a tag.\n\nMore text.'), 'Use \\<details> as a tag.\n\nMore text.')
   assert.equal(only('Use \\</details> as a tag.\n\nMore text.'), 'Use \\</details> as a tag.\n\nMore text.')
   assert.equal(only('See [the <details> tag](https://x.y) here.\n\nMore.'), 'See [the <details> tag](https://x.y) here.\n\nMore.')
   assert.equal(only('See [the </details> tag](https://x.y) here.'), 'See [the </details> tag](https://x.y) here.')
+  assert.equal(only('text </details> more'), 'text </details> more')
 })
 
-test('a piece after a cut is text, never a fence, heading, quote, task, list item or indented code', () => {
-  const after = (tail: string): Segment[] => read(`A <details><summary>S</summary>x</details> ${tail}\n\nMore *text*`)
-  for (const tail of ['``` B', '# Heading', '> quoted', '- [ ] do it', '- item', '1. item', '---', '<div>x</div>']) {
-    const segments = after(tail)
-    assert.deepEqual(segments.map((segment) => segment.kind), ['markdown', 'fold', 'markdown'], tail)
-    assert.ok(!allSegments(segments).some((segment) => segment.kind === 'tasks' || segment.kind === 'heading' || segment.kind === 'callout'), tail)
-    assert.deepEqual(drawnWords(segments).slice(-2), ['More', 'text'], tail)
-  }
-  const [, , text] = after('``` B') as Extract<Segment, { kind: 'markdown' }>[]
-  assert.equal(text.text, '\\``` B\n\nMore *text*')
-  const indented = read('Para\n    more <details><summary>S</summary>x</details> after')
-  assert.ok(!JSON.stringify(indented).includes('    after'), JSON.stringify(indented))
-  assert.deepEqual(drawnWords(indented), ['Para', 'more', 'S', 'x', 'after'])
+test('a task line keeps its own line number when text with a details tag comes before it', () => {
+  const last = read(`A ${DETAILS} C\n- [ ] Task`).find((segment) => segment.kind === 'tasks') as Extract<Segment, { kind: 'tasks' }>
+  assert.equal(last.items[0].line, 2)
+  assert.equal(last.items[0].raw, '- [ ] Task')
 })
 
-test('a line a setext underline follows is left as it was, whole: Orca\'s Markdown reads the heading, the tag its text', () => {
+test("a line a setext underline follows is a heading's: a tag that opens and closes on it stays its text", () => {
   assert.equal(only('Title <details>\n==='), 'Title <details>\n===')
-  assert.equal(only('Title <details><summary>S</summary>x</details> after\n---'), 'Title <details><summary>S</summary>x</details> after\n---')
+  assert.equal(only(`Title ${DETAILS} after\n---`), `Title ${DETAILS} after\n---`)
+})
+
+test('runs draw an escaped mark without its backslash, and an escaped tag as text', () => {
+  const runs = (line: string): string => runsText(inlineRuns(line, 'Note.md'))
+  assert.equal(runs('\\> \\< \\= \\: \\$ \\" see [[Note]]'), '> < = : $ " see Note')
+  assert.equal(runs('\\<b>bold\\</b> [[Note]]'), '<b>bold</b> Note')
+  assert.equal(runs('<b>bold</b> \\\\<i>x</i> [[Note]]'), 'bold \\x Note')
 })

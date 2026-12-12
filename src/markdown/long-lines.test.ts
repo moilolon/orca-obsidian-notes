@@ -28,10 +28,11 @@ function inTime(name: string, text: string): void {
 }
 
 test('a long line of an opening mark that never closes is read in time that grows with its length', () => {
-  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "', 'a <details ', 'a <details>', 'a </details> b ', 'a <details><summary>b</summary> ']) {
+  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "', 'a <details ', 'a <details>', 'a </details> b ', 'a <details><summary>b</summary> ', 'a <details></details> [^a', '\\<b [[c]] ', '\\\\<b [[c]] ']) {
     inTime(`line of ${JSON.stringify(mark)}`, repeated(mark))
   }
   inTime('line of one-line definitions', repeated('[a]: b '))
+  inTime('a long piece after a cut', `a <details></details> [^${'a'.repeat(SIZE)}`)
   inTime('a label of spaces', `[${' '.repeat(SIZE)}`)
   inTime('a label of one long word', `[${'a'.repeat(SIZE)}`)
 })
@@ -50,6 +51,9 @@ test('the same marks on the lines of a paragraph, a list, a task list, a table, 
   inTime('one long task', `- [ ] ${repeated('[a ![b [[c ^[d <e ')}`)
   inTime('one long table row', `| ${repeated('[a ![b [[c ')}`)
   inTime('one long callout line', `> [!note] t\n> ${repeated('[a ![b [[c ^[d <e ')}`)
+  inTime('details tags a list item keeps', repeated('- a <details>\n'))
+  inTime('details tags a quote closes', `<details>\n${repeated('> a </details> b\n')}`)
+  inTime('details blocks a paragraph cuts out', repeated('a <details>x</details> > b\n'))
 })
 
 test('a paragraph of thousands of wrapped lines is joined in time that grows with its length', () => {

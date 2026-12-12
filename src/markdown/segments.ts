@@ -6,7 +6,7 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, TAG_MAX, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
+import { ADDRESS_MAX, FOOTNOTE_MAX, LABEL_MAX, LINK_TEXT_MAX, TAG_MAX, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
@@ -231,35 +231,39 @@ function tagDepth(line: string, tag: string): number {
 const DETAILS_TAG = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>`, 'gi')
 /** A link's text or a bracketed one: a tag inside is its text, not a block. */
 const BRACKETED = new RegExp(String.raw`\[(?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]`, 'g')
-/** A line that is a heading, a quote, a table row or a list item: its tags stay where they are, but for the text after a closing one. */
+/** A line of its own kind, not a paragraph's: a heading, a quote or callout, or a table row (a list item and a task are `LIST_ITEM`). */
 const STRUCTURED = /^\s{0,3}(?:#{1,6}(?:\s|$)|>|\|)/
 /** A line that underlines the one above it as a heading. */
 const SETEXT = /^ {0,3}(?:=+|-+)\s*$/
+/** How a line read alone would start a block: a fence, a heading, a quote, a list item or task, a rule, an underline, a definition, a footnote's definition. */
+const BLOCK_MARK = new RegExp(String.raw`^(?:\`{3,}|~{3,}|#{1,6}(?:\s|$)|>|[-+*](?:\s|$)|[-*_](?:\s*[-*_]){2,}\s*$|=+\s*$|-+\s*$|:\s|\[\^[^\]\n]{1,${LABEL_MAX}}\]:)`)
 
 /**
- * A piece of text that starts a line only because a tag was cut out before it, made text: its first mark
- * escaped when a line starting so would be read as a fence, a heading, a quote, a list item or task, a rule,
- * an underline or an HTML block.
+ * A piece of text that starts a line only because a tag was cut out before it, kept text: its first mark
+ * escaped when a line starting so would start a block (`BLOCK_MARK`, a reference definition). An HTML block
+ * it starts with is read as one, as on a line of its own.
  */
 function asText(piece: string): string {
-  const starts = /^(?:`{3,}|~{3,}|#{1,6}(?:\s|$)|>|[-+*]\s|[-*_](?:\s*[-*_]){2,}\s*$|=+\s*$|-+\s*$|\d{1,9}[.)]\s)/.test(piece) || HTML_BLOCK_OPEN.test(piece)
-  if (!starts) return piece
-  const digits = /^\d+/.exec(piece)
-  return digits ? `${digits[0]}\\${piece.slice(digits[0].length)}` : `\\${piece}`
+  const numbered = /^(\d{1,9})([.)])(?=\s|$)/.exec(piece)
+  if (numbered) return `${numbered[1]}\\${piece.slice(numbered[1].length)}`
+  return BLOCK_MARK.test(piece) || isReferenceDefinition(piece) ? `\\${piece}` : piece
 }
 
 /**
- * The lines with each `<details>` that opens after text on its line, and each text after a `</details>`,
- * on a line of its own: a block starts and ends at a line, so a tag in the middle of one would be drawn as
- * text and what follows a closing one lost. Never in code, an HTML table, a line a setext underline follows,
- * or a tag that is escaped, in code or in a link's text (`replaceInProse`, `BRACKETED`). A heading, a quote,
- * a table row or a list item keeps its opening tags as written (only the text after its closing tag goes on
- * a line). A piece after a cut starts with no indentation, and is text whatever it starts with (`asText`).
- * Each piece keeps the origin of its line. `code`, `raw` and `origins` are given and answered line for line.
+ * The lines with each details block's tags on lines of their own, by one rule: a `<details>` opens a block only
+ * on a paragraph's line (one that is no heading, setext's included, quote, callout, table row, list item or
+ * task), and there it starts a line; a `</details>` that closes a block (the last tag still open is a block's,
+ * opened on that line or an earlier one) ends its line, the text after it on a line of its own. Every other tag
+ * stays where it is, as text of its line. Never in code or an HTML table, nor a
+ * tag that is escaped, in code or in a link's text (`replaceInProse`, `BRACKETED`). A piece after a cut starts
+ * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
+ * `origins` are given and answered line for line.
  */
 function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[] } {
   const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[] }
   let fence: string | null = null
+  // The tags the lines before left open, innermost last, each a block's (true) or a line's text (false): a closing tag pairs with the last, as the block reader pairs them.
+  const open: boolean[] = []
   const push = (line: string, at: number): void => {
     out.lines.push(line)
     out.code.push(code[at])
@@ -270,8 +274,8 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     const next = fenceAfter(line, fence)
     const inCode = fence !== null || next !== null
     fence = next
-    if (inCode || code[at] || raw[at] || !/<\/?details\b/i.test(line) || (at + 1 < lines.length && SETEXT.test(lines[at + 1]))) return push(line, at)
-    const prose = !STRUCTURED.test(line) && !LIST_ITEM.test(line)
+    if (inCode || code[at] || raw[at] || !/<\/?details\b/i.test(line)) return push(line, at)
+    const prose = !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
     const brackets = [...line.matchAll(BRACKETED)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
     const tags: { from: number; to: number; closing: boolean }[] = []
     replaceInProse(
@@ -287,19 +291,12 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
       () => true,
       brackets
     )
-    // Where the line is cut: before an opening tag that follows text, after a closing one that text follows.
     const cuts: number[] = []
-    let text = false
     tags.forEach((tag, index) => {
-      if (line.slice(index ? tags[index - 1].to : 0, tag.from).trim()) text = true
-      if (!tag.closing && text && prose) {
-        cuts.push(tag.from)
-        text = false
-      }
-      if (tag.closing && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) {
-        cuts.push(tag.to)
-        text = false
-      }
+      if (!tag.closing) {
+        open.push(prose)
+        if (prose && line.slice(cuts[cuts.length - 1] ?? 0, tag.from).trim()) cuts.push(tag.from)
+      } else if (open.pop() && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) cuts.push(tag.to)
     })
     if (!cuts.length) return push(line, at)
     let from = 0
