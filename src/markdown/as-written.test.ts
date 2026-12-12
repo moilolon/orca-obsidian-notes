@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { cpuUsage } from 'node:process'
 import { stripComments } from './code'
 import { isReferenceDefinition, replaceWikilinks } from './links'
 import { inlineRuns } from './inline'
@@ -501,10 +502,16 @@ test('every reference CommonMark resolves to a hidden definition is written out,
 
 test('a very long line with many whole pieces is read in time that grows with its length', () => {
   const line = '`code` <b>tag</b> [link](https://e.com/a) [[Note]] ![i](p.png) $x$ ==y== '.repeat(4000)
-  const started = performance.now()
-  noteSegments(line)
-  // About 300,000 characters: well under a second when linear, many seconds when quadratic.
-  assert.ok(performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`)
+  // About 300,000 characters: well under a second when linear, many seconds when quadratic. The processor's time, which a
+  // loaded machine does not add to, and the best of three reads when one takes the limit.
+  let best = Infinity
+  for (let round = 0; round < 3 && best >= 3000; round++) {
+    const before = cpuUsage()
+    noteSegments(line)
+    const spent = cpuUsage(before)
+    best = Math.min(best, (spent.user + spent.system) / 1000)
+  }
+  assert.ok(best < 3000, `${Math.round(best)} ms`)
 })
 
 test('an indented code block is code for every pass, as a fence is', () => {

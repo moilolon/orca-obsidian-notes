@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { fenceAfter, stripComments } from './code'
+import { codeSpans, fenceAfter, stripComments } from './code'
 
 test('hides Obsidian comments, inline and over several lines, but not inside code', () => {
   assert.equal(stripComments('Keep %%hidden%% this\n%%\nall\nof this\n%%\nAfter\n```\n%% code %%\n```'), 'Keep  this\nAfter\n```\n%% code %%\n```')
@@ -38,4 +38,30 @@ test('a fence closes only with its own marker', () => {
   assert.equal(fenceAfter('~~~', '```'), '```')
   assert.equal(fenceAfter('````', '```'), null)
   assert.equal(fenceAfter('```js', '```'), '```')
+})
+
+test('finds inline code as the pattern of a code span reads it, from each place and from the left', () => {
+  // A seeded mix of runs of backticks, text and line ends: the pattern `(`+)[\s\S]*?\1`, sticky at each place and global from the start, is what is matched.
+  let seed = 7
+  const random = (below: number): number => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    return seed % below
+  }
+  const pieces = ['`', '`', '``', '```', 'a', ' ', '\n']
+  for (let round = 0; round < 3000; round++) {
+    const text = Array.from({ length: random(16) }, () => pieces[random(pieces.length)]).join('')
+    const spans = codeSpans(text)
+    for (let at = 0; at < text.length; at++) {
+      const sticky = /(`+)[\s\S]*?\1/y
+      sticky.lastIndex = at
+      const match = sticky.exec(text)
+      assert.deepEqual(spans.at(at), match ? { from: at, to: at + match[0].length, open: match[1].length } : null, JSON.stringify(text))
+    }
+    const found: number[][] = []
+    for (let span = spans.next(0); span; span = spans.next(span.to)) found.push([span.from, span.to])
+    assert.deepEqual(found, [...text.matchAll(/(`+)[\s\S]*?\1/g)].map((match) => [match.index, match.index + match[0].length]), JSON.stringify(text))
+  }
+  // A run longer than any after it opens with half of itself, or closes at the first later run as long as what opens it.
+  assert.deepEqual(codeSpans('a `````` b').next(0), { from: 2, to: 8, open: 3 })
+  assert.deepEqual(codeSpans('a ```` b ``` c').next(0), { from: 2, to: 12, open: 3 })
 })

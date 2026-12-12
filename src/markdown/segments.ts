@@ -439,6 +439,18 @@ function contentColumn(line: string): number {
   return start + (gap > 4 || !text ? 1 : gap)
 }
 
+/** How many of the open items' text columns (`items`, which grow from the outermost) are at most `column`: found by halving, so a deep list costs its lines, not their depth each. */
+function itemsUpTo(items: readonly number[], column: number): number {
+  let low = 0
+  let high = items.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (items[middle] <= column) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
 /** Whether a list item line's own text is an indented code block: nothing but four or more spaces separate it from the marker, and it has text. */
 function itemTextIsCode(line: string): boolean {
   const [, indent, marker, text] = LIST_ITEM.exec(line)!
@@ -507,18 +519,19 @@ function readLines(lines: readonly string[]): { joined: string[]; joinedCode: bo
     if (content.trim() && !LIST_ITEM.test(content)) {
       const column = indentColumn(content)
       // The item this line is inside: the innermost whose text starts at or before it.
-      const base = items.filter((start) => start <= column).pop() ?? 0
+      const inside = itemsUpTo(items, column)
+      const base = inside ? items[inside - 1] : 0
       // Indented four columns past it where no paragraph is open: a block of code.
       if (!open && !wasDefinition && column >= base + 4) {
         push(line, true)
         continue
       }
       // A paragraph that starts left of an item's text is no part of it, and ends it (and the items inside it).
-      if (!open) items = items.filter((start) => start <= column)
+      if (!open) items.length = inside
     } else if (content.trim()) {
       const start = contentColumn(content)
       // A new item closes those whose text starts past its marker.
-      items = items.filter((before) => before <= indentColumn(content))
+      items.length = itemsUpTo(items, indentColumn(content))
       items.push(start)
       // Five or more spaces after the marker: the item's text is itself an indented code block.
       if (itemTextIsCode(content)) {
