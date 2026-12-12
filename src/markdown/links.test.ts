@@ -106,3 +106,34 @@ test('an escaped bracket is text, no link, as in Obsidian; an escaped backslash 
     { label: 'Third', target: 'Third' }
   ])
 })
+
+test('a link is counted alike whatever else the note holds: the reading of a note with nothing to change matches the full one', () => {
+  assert.deepEqual(noteLinks('-     [[Five]]', 'N.md'), [])
+  assert.deepEqual(noteLinks('1)\t\t[[Tabs]]', 'N.md'), [])
+  assert.deepEqual(noteLinks('<!-- c -->    [[After a comment]]', 'N.md'), [])
+  // Seeded notes of pieces of every kind, each read alone and with a fence after it, which takes the full reading.
+  // Lines of prose are the most of a note and the rest rarer, so that many notes are read the short way.
+  const prose = [
+    '', '', 'Plain words', 'see [[Alpha]] and [b](Beta.md)', '[x][r]', '[r]', '"title"', '- [[Item]]', '   [[Three]]', '> [[Quote]]', '- [ ] task [[T]]',
+    '`[[InCode]]`', '\\[[Escaped]]', '![[Embed]]', '![[pic.png]]', '[[file.pdf]]', '[f](files/a.pdf)', '# Head [[H]]', '<!--', '-->', '%%',
+    '<details>', '</details>', '<summary>[[S]]</summary>', '---', 'tags: [a]', '$ [[Dollar]] $', '1. [[One]]', '>  - [[QList]]'
+  ]
+  const edges = [
+    '-     [[Five]]', '-    [[Four]]', '*\t[[Tab]]', '+ \t [[Mixed]]', '1.\t[[NumTab]]', '1)     [[NumP]]', '10.    [[Ten]]', '  -     [[Nested]]',
+    '- - \t[[Deep]]', ' \t-\t\t[[Lead]]', ' \t[[SpaceTab]]', '>     [[QCode]]', '> -     [[QItem]]', '>  -    [[QFour]]', '>\t[[QTab]]',
+    '<!-- c -->    [[AfterComment]]', '<!-- c -->- \t [[CItem]]', '%% hide %%\t[[Shown]]', '    [[Indented]]', '\t[[TabInd]]',
+    '```', '~~~', '$$', '$$ [[M]] $$', '<table>', '</table>', '<td>[[Cell]]</td>', '[r]: Ref.md', '[r]: Ref.md "t"'
+  ]
+  let seed = 99
+  const next = (below: number): number => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    return (seed >>> 8) % below
+  }
+  for (let round = 0; round < 3000; round++) {
+    const lines = Array.from({ length: 1 + next(8) }, () => (next(6) === 0 ? edges[next(edges.length)] : prose[next(prose.length)]))
+    const text = lines.join(next(4) === 0 ? '\r\n' : '\n')
+    const fenced = `${text}\n\n\`\`\`\n\`\`\`\n`
+    assert.deepEqual(noteLinks(text, 'N.md'), noteLinks(fenced, 'N.md'), JSON.stringify(text))
+    assert.deepEqual(fileLinks(text, 'N.md'), fileLinks(fenced, 'N.md'), JSON.stringify(text))
+  }
+})

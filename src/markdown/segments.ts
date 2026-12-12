@@ -478,14 +478,16 @@ function readableLines(body: string, code: readonly boolean[], raw: readonly boo
  * A note's prose as its links count it, the one reading `noteLinks` and `fileLinks` share, and the one the
  * panel draws: the lines `noteSegments` reads (`readNote`), reference links written out and display math as
  * code, with no line of code (a fence, a quote's or an item's, an indented block, display math) and none of
- * an HTML table handed on whole, nor inline code. A note with none of what changes a line (no indented line, fence,
- * `$$`, `<table` or definition) is its lines as they are, with no `codeLines` pass.
+ * an HTML table handed on whole, nor inline code. A note with none of what changes a line (`needsReading`, before
+ * and after its comments go) is its lines as they are, with no `codeLines` pass: the same answer, sooner.
  */
 function eachNoteProse(text: string, visit: (prose: string) => void): void {
   if (read?.text !== text) {
     const stripped = stripFrontMatter(text)
-    if (!NEEDS_READING.test(stripped)) {
-      const lines = stripComments(stripped).split(/\r?\n/)
+    // As `readNote` takes the comments out; one taken out can leave a line indented, so what is left is tested too.
+    const uncommented = needsReading(stripped) ? null : /%%|<!--/.test(stripped) ? stripComments(stripped) : stripped
+    if (uncommented !== null && (uncommented === stripped || !needsReading(uncommented))) {
+      const lines = uncommented.split(/\r?\n/)
       read = { text, lines, skip: lines.map(() => false) }
     } else {
       const { uncommented, code, raw } = readNote(stripped)
@@ -507,8 +509,18 @@ function eachNoteProse(text: string, visit: (prose: string) => void): void {
 /** The last note read for its links: the panel asks for its notes and its files in turn, and the worker for one note at a time. */
 let read: { text: string; lines: string[]; skip: boolean[] } | undefined
 
-/** What makes a note's lines differ from its text for the links: an indented line, a fence, display math, an HTML table, a reference definition. Linear: each alternative is anchored at a line start. */
-const NEEDS_READING = /^[> \t]*(?: {4}|\t)|`{3}|~{3}|\$\$|<table|^ {0,3}\[[^\]\n]*\]:/im
+/** A line whose quote marks and indentation, or those and a list item's marker and the spaces after it, hold four spaces or a tab; or a reference definition. Linear: a marker can only start where the quote marks and indentation end. */
+const NEEDS_READING_LINE = /^(?:[> \t]*(?:(?:[-*+]|\d+[.)])[ \t]*?)?(?: {4}|\t)| {0,3}\[[^\]\n]*\]:)/m
+
+/**
+ * Whether a note's lines may differ from its text for the links, a superset of what `readNote` and `readableLines`
+ * act on: a fence, display math, an HTML table, a reference definition, or a line `NEEDS_READING_LINE` finds, which
+ * every line `codeLines` calls code but a fence's is (an item whose text is code included). `links.test.ts` compares
+ * both readings on seeded notes.
+ */
+function needsReading(text: string): boolean {
+  return text.includes('```') || text.includes('~~~') || text.includes('$$') || /<table/i.test(text) || NEEDS_READING_LINE.test(text)
+}
 
 /**
  * The distinct notes a note links to, in order: `[[wikilinks]]` by their target, Markdown links
