@@ -105,7 +105,119 @@ export const AUTOLINK_LITERAL = new RegExp(
   'g'
 )
 
-const INLINE_CODE = /(`+)[\s\S]*?\1/g
+/** A piece of inline code: where it starts and ends, and how many backticks open it (and close it). */
+export interface CodeSpan {
+  from: number
+  to: number
+  open: number
+}
+
+/** What `codeSpans` answers. */
+export interface CodeSpans {
+  /** The inline code that starts at `at`, or null when none does there. */
+  at(at: number): CodeSpan | null
+  /** The first inline code that starts at `from` or after it. */
+  next(from: number): CodeSpan | null
+}
+
+/**
+ * The inline code of a text, read as the pattern `` (`+)[\s\S]*?\1 `` reads it, but in time that grows with the text: the
+ * pattern tries each shorter opening run against the rest of the text, so a long run of backticks that never closes cost
+ * the square of its length. At a backtick that starts a run of `own` backticks (to the run's end), the pattern takes the
+ * longest opening that closes: one longer than half the run closes only at the first later run at least as long, any
+ * other inside its own run. So the opening is the longer of the longest later run (at most `own`) and half the run.
+ */
+export function codeSpans(text: string): CodeSpans {
+  const starts: number[] = []
+  const lengths: number[] = []
+  for (let at = text.indexOf('`'); at >= 0; at = text.indexOf('`', at)) {
+    let end = at
+    while (text.charCodeAt(end) === 96) end++
+    starts.push(at)
+    lengths.push(end - at)
+    at = end
+  }
+  const count = starts.length
+  // The longest run from each run on, and the next run longer than each: the first later run at least `k` long is
+  // found by jumping over runs too short, and what it jumps over lies inside the code it finds.
+  const longest = new Array<number>(count + 1).fill(0)
+  const longer = new Array<number>(count).fill(count)
+  const stack: number[] = []
+  for (let run = count - 1; run >= 0; run--) {
+    longest[run] = Math.max(lengths[run], longest[run + 1])
+    while (stack.length && lengths[stack[stack.length - 1]] <= lengths[run]) stack.pop()
+    if (stack.length) longer[run] = stack[stack.length - 1]
+    stack.push(run)
+  }
+  const at = (from: number): CodeSpan | null => {
+    if (text.charCodeAt(from) !== 96) return null
+    let low = 0
+    let high = count - 1
+    while (low < high) {
+      const middle = (low + high + 1) >> 1
+      if (starts[middle] <= from) low = middle
+      else high = middle - 1
+    }
+    const own = starts[low] + lengths[low] - from
+    const half = own >> 1
+    const later = Math.min(own, longest[low + 1])
+    if (later > half) {
+      let close = low + 1
+      while (lengths[close] < later) close = longer[close]
+      return { from, to: starts[close] + later, open: later }
+    }
+    return half ? { from, to: from + 2 * half, open: half } : null
+  }
+  // The last answer of `next`, kept: a caller asks from one place after another, and the search is not done again.
+  let askedFrom = Infinity
+  let found: CodeSpan | null = null
+  const next = (from: number): CodeSpan | null => {
+    if (from < askedFrom || (found !== null && found.from < from)) {
+      const tick = text.indexOf('`', from)
+      found = tick < 0 ? null : at(tick)
+      askedFrom = from
+    }
+    return found
+  }
+  return { at, next }
+}
+
+/** Whether a backtick of the text opens no inline code (`codeSpans`): one that is left when the code is taken out. */
+function strayBacktick(text: string): boolean {
+  const code = codeSpans(text)
+  let from = 0
+  for (let span = code.next(from); span; span = code.next(from)) from = span.to
+  return text.includes('`', from)
+}
+
+/**
+ * A matcher of `search` (global, with the code alternative it holds turned off by a `(?!)` before it) with the inline code
+ * of `text` (`codeSpans`) put back as that alternative's matches, the opening backticks as group 1 and the content as
+ * group 2: what `search` with the code alternative on would find, from its `lastIndex`, which the caller may set. Neither
+ * search is done again from each match: the code is found once, and `search`'s last match is kept while it lies ahead.
+ */
+export function withCode(search: RegExp, text: string): () => RegExpExecArray | null {
+  const code = codeSpans(text)
+  let ahead: RegExpExecArray | null | undefined
+  let aheadFrom = -1
+  return () => {
+    const from = search.lastIndex
+    if (ahead === undefined || from < aheadFrom || (ahead !== null && ahead.index < from)) {
+      ahead = search.exec(text)
+      aheadFrom = from
+    }
+    const span = code.next(from)
+    if (span && (ahead === null || span.from < ahead.index)) {
+      search.lastIndex = span.to
+      const match = [text.slice(span.from, span.to), text.slice(span.from, span.from + span.open), text.slice(span.from + span.open, span.to - span.open)]
+      return Object.assign(match, { index: span.from, input: text, groups: undefined }) as RegExpExecArray
+    }
+    const match = ahead
+    ahead = undefined
+    if (match) search.lastIndex = match.index + match[0].length
+    return match
+  }
+}
 
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
 
@@ -124,8 +236,6 @@ export function fenceAfter(line: string, open: string | null): string | null {
 
 /** What opens a comment, or code that holds the marks of one, in a line that is not in a comment. */
 const COMMENT_OPEN = /(`+)|%%|<!--/g
-/** The inline code that starts where `lastIndex` is: a copy of `INLINE_CODE` of its own, since `matchAll` reads the lastIndex of the one it is given. */
-const CODE_HERE = /(`+)[\s\S]*?\1/y
 
 /**
  * Whether a `-->` comes after `from` in the line, or in the lines after it up to a blank one. What
@@ -185,6 +295,8 @@ export function stripComments(text: string, origins?: number[], code?: readonly 
     let from = 0
     // The line's whole pieces, read once and only for a `<!--`.
     let parts: WholePart[] | undefined
+    // The line's inline code, found once and only for a backtick.
+    let spans: CodeSpans | undefined
     while (from < line.length) {
       if (inComment !== null) {
         const close = line.indexOf(inComment === 'obsidian' ? '%%' : '-->', from)
@@ -202,10 +314,10 @@ export function stripComments(text: string, origins?: number[], code?: readonly 
       out += line.slice(from, open.index)
       if (open[1] !== undefined) {
         // Inline code goes through as written, its marks with it; backticks that never close are plain text.
-        CODE_HERE.lastIndex = open.index
-        const span = CODE_HERE.exec(line)?.[0] ?? open[0]
-        out += span
-        from = open.index + span.length
+        const span = (spans ??= codeSpans(line)).at(open.index)
+        const to = span ? span.to : open.index + open[0].length
+        out += line.slice(open.index, to)
+        from = to
       } else if (open[0] === '<!--' && (code?.[at] || insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4, below)))) {
         // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
         // Nor is one inside an HTML tag (`alt="<!-- x"`) a comment: the tag stays whole.
@@ -225,18 +337,27 @@ export function stripComments(text: string, origins?: number[], code?: readonly 
   return kept.map((line, index) => line + (carriage[index] && (index < kept.length - 1 || last === lines.length - 1) ? '\r' : '')).join('\n')
 }
 
-/** Whether `at` is inside an HTML tag among a line's whole pieces, as `WHOLE` reads one. */
+/** Whether `at` is inside an HTML tag among a line's whole pieces, as `WHOLE` reads one: the last piece that starts before it, found by halving (they are in order and never overlap). */
 function insideTag(parts: readonly WholePart[], at: number): boolean {
-  return parts.some((part) => /^<\/?[A-Za-z]/.test(part.text) && part.from < at && at < part.to)
+  let low = 0
+  let high = parts.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (parts[middle].from < at) low = middle + 1
+    else high = middle
+  }
+  const part = parts[low - 1]
+  return part !== undefined && at < part.to && /^<\/?[A-Za-z]/.test(part.text)
 }
 
 /** Runs `change` over the parts of a line that are not inline code, and joins them back. */
 export function mapOutsideCode(line: string, change: (prose: string) => string): string {
+  const code = codeSpans(line)
   let out = ''
   let last = 0
-  for (const match of line.matchAll(INLINE_CODE)) {
-    out += change(line.slice(last, match.index)) + match[0]
-    last = (match.index || 0) + match[0].length
+  for (let span = code.next(0); span; span = code.next(last)) {
+    out += change(line.slice(last, span.from)) + line.slice(span.from, span.to)
+    last = span.to
   }
   return out + change(line.slice(last))
 }
@@ -293,7 +414,8 @@ export function stripBlockIds(text: string, code?: readonly boolean[]): string {
  */
 const WHOLE = new RegExp(
   [
-    /(`+)[\s\S]*?\1/.source,
+    // Inline code, found by `codeSpans` (`withCode`): the pattern would read a long run of backticks in the square of its length.
+    /(?!)(`+)[\s\S]*?\1/.source,
     /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
     `<(?:${AUTOLINK_TEXT})>`,
     String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
@@ -314,7 +436,11 @@ export interface WholePart {
 
 /** The pieces of a line every pass leaves whole (`WHOLE`), in order. */
 export function wholeParts(line: string): WholePart[] {
-  return [...line.matchAll(WHOLE)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
+  const search = new RegExp(WHOLE.source, WHOLE.flags)
+  const next = withCode(search, line)
+  const parts: WholePart[] = []
+  for (let match = next(); match; match = next()) parts.push({ from: match.index, to: match.index + match[0].length, text: match[0] })
+  return parts
 }
 
 /**
@@ -408,7 +534,7 @@ const INLINE_MATH = /(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
  * line with a backtick that opens no code span keeps its math as written: a new one would pair with it.
  */
 export function inlineMathAsCode(line: string): string {
-  if (line.replace(INLINE_CODE, '').includes('`')) return line
+  if (strayBacktick(line)) return line
   return replaceInProse(line, INLINE_MATH, (match) => (match[1].includes('`') ? match[0] : `\`${match[1]}\``), (part) => part.startsWith('[['))
 }
 
@@ -422,7 +548,7 @@ const INLINE_DISPLAY_MATH = /\$\$[^$\n]+?\$\$/g
  */
 export function mathParts(line: string): WholePart[] {
   const parts: WholePart[] = []
-  if (line.replace(INLINE_CODE, '').includes('`')) return parts
+  if (strayBacktick(line)) return parts
   const collect = (match: RegExpExecArray): string => {
     parts.push({ from: match.index, to: match.index + match[0].length, text: match[0] })
     return match[0]
@@ -453,8 +579,10 @@ export function mathBlocksAsCode(lines: readonly string[], code?: readonly boole
     if (code?.[at] || indent.replace(/\t/g, '    ').length >= 4) continue
     const text = out[at].trim()
     if (text === '$$') {
-      const close = out.findIndex((line, index) => index > at && line.trim() === '$$' && !code?.[index])
-      if (close < 0) continue
+      // The first `$$` after it: one that finds none is the last, since any `$$` after it would close it.
+      let close = at + 1
+      while (close < out.length && (out[close].trim() !== '$$' || code?.[close])) close++
+      if (close === out.length) continue
       out[at] = `${indent}\`\`\`latex`
       out[close] = `${indent}\`\`\``
       at = close

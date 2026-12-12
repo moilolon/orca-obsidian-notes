@@ -5,13 +5,18 @@
  *
  * @module
  */
-import { AUTOLINK, INNER_DESTINATION, mapOutsideCode, WIKI_WHOLE_MAX } from './code'
+import { AUTOLINK, INNER_DESTINATION, LINK_TEXT_MAX, mapOutsideCode, WIKI_WHOLE_MAX } from './code'
 
 /** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets, and a link's destination (`INNER_DESTINATION`: a title, spaces and parentheses that pair). */
 const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(${INNER_DESTINATION}\)|\]`, 'g')
 
 /** `\[[text]]`, an escaped wikilink, read as far as a wikilink is. */
 const ESCAPED_WIKILINK = new RegExp(String.raw`\\\[\[([^\]\n]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')
+
+/** A wikilink or an embed in a piece of a note, its alias as group 2 (or its target, when it has none): each part read as far as a wikilink is. */
+const SNIPPET_WIKILINK = new RegExp(String.raw`!?\[\[([^\]|]{0,${WIKI_WHOLE_MAX}}\|)?([^\]]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')
+/** A link or an image in a piece of a note, its text as group 1 (read as far as a link's is), its destination to the `)` or to the end. */
+const SNIPPET_LINK = new RegExp(String.raw`!?\[([^\]]{0,${LINK_TEXT_MAX}})\]\([^)]*\)?`, 'g')
 
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
@@ -34,8 +39,8 @@ export function headingText(raw: string): string {
  */
 export function plainSnippet(snippet: string): string {
   return snippet
-    .replace(/!?\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+    .replace(SNIPPET_WIKILINK, '$2')
+    .replace(SNIPPET_LINK, '$1')
     .replace(/\]\([^)]*\)?/g, '')
     .replace(/(^|\s)#{1,6}\s/g, '$1')
     .replace(/(^|\s)[-*+]\s\[.\]\s/g, '$1')

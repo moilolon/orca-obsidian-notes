@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { AUTOLINK_LITERAL } from './code'
 import { noteTags } from './front-matter'
 import { inlineRuns } from './inline'
-import { headingText } from './plain'
+import { headingText, plainSnippet } from './plain'
 import { fileLinks, noteLinks, noteSegments } from './segments'
 
 /** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
@@ -87,25 +87,60 @@ test('references, nested lists, many images and chunks of a very long line are r
   inTime('chunks of one long line', 'a'.repeat(SIZE * 2))
 })
 
+/** The time the smaller read of `grows` is brought to, at least and at most: below it what every read costs once hides how the read grows, above it the test is slow. */
+const SETTLE_MS = 2
+const SETTLED_MS = 8
+/** The smaller sizes `grows` may halve or double `SIZE` to: past the bounds of `code.ts` several times over, so no read is cut short by the text's end. */
+const MIN_SIZE = SIZE / 4
+const MAX_SIZE = SIZE * 2
+/** The most the larger text of `grows` holds: past about a million characters V8 reads some patterns another way, a step in time that is no power. */
+const LARGEST = 1_000_000
+/** How many times larger the larger text of `grows` is: a linear read takes about as many times as long, one that grows with the square that many times squared. */
+const FACTOR = 16
+/** A few milliseconds for the noise of a read still quick at `MAX_SIZE`, where a square would take seconds. */
+const NOISE_MS = 5
+
+/** The time `read` takes over `text`. */
+function timeOf(read: (text: string) => unknown, text: string): number {
+  const started = performance.now()
+  read(text)
+  return performance.now() - started
+}
+
 /**
- * `read` over `make(size)` at two sizes, the larger eight times the smaller, each the best of two rounds: a linear read
- * takes about eight times as long, one that grows with the square sixty-four times. Fails past sixteen times, with a few
- * milliseconds for the noise of a quick read.
+ * `read` over `make(size)` at two sizes, the larger `factor` times the smaller: a linear read takes about `factor` times as
+ * long, one that grows with the size to the power `power` that many times to that power. The smaller size is `SIZE`,
+ * halved or doubled until the read takes from `SETTLE_MS` to `SETTLED_MS` (within `MIN_SIZE` and `MAX_SIZE`), so a quick
+ * read is timed where a square would show and a slow one does not slow the test; the two are then read in turn, the best
+ * of three each, so a burst of load on the machine falls on both. Fails past half way, by ratio, between linear and
+ * `power` (64 times for a square at `FACTOR`), and at once when the smaller read is too slow for the larger, at that limit,
+ * to end within `LIMIT_MS`. Says how it failed, or nothing.
  */
-function grows(name: string, make: (size: number) => string, read: (text: string) => unknown): void {
-  const took = (size: number): number => {
-    const text = make(size)
-    let best = Infinity
-    for (let round = 0; round < 2; round++) {
-      const started = performance.now()
-      read(text)
-      best = Math.min(best, performance.now() - started)
-    }
-    return best
+function grows(name: string, make: (size: number) => string, read: (text: string) => unknown, factor: number = FACTOR, power: number = 2): string | undefined {
+  const largest = Math.min(MAX_SIZE, LARGEST / factor)
+  let size = Math.min(SIZE, largest)
+  let smallText = make(size)
+  // The first read of a pattern compiles it: it is not timed.
+  read(smallText)
+  let small = Math.min(timeOf(read, smallText), timeOf(read, smallText))
+  for (let step = small < SETTLE_MS ? 2 : small > SETTLED_MS ? 0.5 : 1; step !== 1; ) {
+    const next = size * step
+    if (next < MIN_SIZE || next > largest) break
+    size = next
+    smallText = make(size)
+    small = Math.min(timeOf(read, smallText), timeOf(read, smallText))
+    if ((step > 1 && small >= SETTLE_MS) || (step < 1 && small <= SETTLED_MS)) break
   }
-  const small = took(SIZE)
-  const large = took(SIZE * 8)
-  assert.ok(large < LIMIT_MS && large < 16 * small + 30, `${name}: ${Math.round(small)} ms for ${SIZE} characters, ${Math.round(large)} ms for ${SIZE * 8}`)
+  const limit = factor ** ((1 + power) / 2)
+  const said = (large: number): string => `${name}: ${Math.round(small)} ms for ${smallText.length} characters, ${Math.round(large)} ms for ${factor} times as many`
+  if (small * limit >= LIMIT_MS) return said(NaN)
+  const largeText = make(size * factor)
+  let large = Infinity
+  for (let round = 0; round < 3; round++) {
+    small = Math.min(small, timeOf(read, smallText))
+    large = Math.min(large, timeOf(read, largeText))
+  }
+  return large < LIMIT_MS && large < limit * small + NOISE_MS ? undefined : said(large)
 }
 
 /** `before`, then `unit` repeated up to `size` characters, then `after`. */
@@ -115,6 +150,11 @@ const runsAndLinks = (text: string): void => {
   noteLinks(text, 'Docs/Note.md')
 }
 const segments = (text: string): unknown => noteSegments(text, 'Docs/Note.md')
+/** A list nested as deep as its lines are long, about `size` characters: each level as far in as the text of the item before it. */
+const nested = (marker: string) => (size: number) => {
+  const step = marker.length + 1
+  return Array.from({ length: Math.round(Math.sqrt((2 * size) / step)) }, (_unused, level) => `${' '.repeat(level * step)}${marker} item\n`).join('')
+}
 
 test('images inside a link text that never closes are read once each, not two ways each', () => {
   inTime('a few images', `Some text [${'![a](b)'.repeat(28)}] more`)
@@ -158,7 +198,34 @@ test('each pattern of a link, an address, a mark and a heading reads its worst l
     // A heading (`headingOf`) and its plain text (`INLINE_MARKS` of `plain.ts`).
     ['a heading of spaces and hashes', line('## [[N]] a', ' #', ' b'), segments],
     ['destinations in a plain heading', line('## ', '](a '), headingText],
-    ['parentheses in a plain heading', line('## ', ']((a)'), headingText]
+    ['parentheses in a plain heading', line('## ', ']((a)'), headingText],
+    // Inline code (`codeSpans`): a long run of backticks, after text so it is no fence, and runs of fewer and fewer.
+    ['a run of backticks', line('a ', '`'), readAll],
+    ['a run of backticks in the runs', line('[[N]] ', '`'), runsAndLinks],
+    ['a run of backticks in a plain heading', line('## ', '`'), headingText],
+    ['runs of backticks, each shorter', (size) => `a ${Array.from({ length: Math.round(Math.sqrt(size * 2)) }, (_unused, at) => '`'.repeat(at + 1)).reverse().join(' ')}`, readAll],
+    // A search hit as plain text (`plainSnippet`): links and wikilinks that never close.
+    ['brackets in a search hit', line('', '[a '), plainSnippet],
+    ['wikilinks in a search hit', line('', '[[a '), plainSnippet],
+    ['images in a search hit', line('', '![a '), plainSnippet],
+    // Alternatives that read the same characters: a `data:` address and a bare one, strong text and emphasis.
+    ['data addresses a bracket ends', line('[[N]] ', '](data:a]'), runsAndLinks],
+    ['strong marks and emphasis', line('[[N]] ', '**a *b '), runsAndLinks],
+    // Display math (`mathBlocksAsCode`): each `$$` line closes the one before it.
+    ['lines of display math marks', (size) => '$$\n'.repeat(Math.ceil(size / 3)), readAll],
+    // An HTML comment's opening in a line of tags (`stripComments`, which asks whether it is inside one).
+    ['comment openings among tags', line('a ', '<b> <!--'), segments]
   ]
-  for (const [name, make, read] of cases) grows(name, make, read)
+  const failed = cases.map(([name, make, read]) => grows(name, make, read)).filter(Boolean)
+  assert.deepEqual(failed, [])
+})
+
+test('a list as deep as its lines are long is read in time that grows with its size, not with its depth too', () => {
+  // The items a line is inside (`readLines`): a size that grows with the square of the depth, so a cost per line that grows
+  // with the depth makes the size to the power 1.5, which a larger factor tells from linear.
+  const failed = [
+    grows('a deep list', nested('-'), readAll, 64, 1.5),
+    grows('a deep numbered list', nested('1.'), readAll, 64, 1.5)
+  ].filter(Boolean)
+  assert.deepEqual(failed, [])
 })
