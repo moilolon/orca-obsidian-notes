@@ -5,13 +5,26 @@
  *
  * @module
  */
+import { mapOutsideCode, WIKI_WHOLE_MAX } from './code'
 
 /** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets. */
 const INLINE_MARKS = /\*\*|__|~~|\*|`|\[|\]\([^)]*\)|\]/g
 
+/** `\[[text]]`, an escaped wikilink, read as far as a wikilink is. */
+const ESCAPED_WIKILINK = new RegExp(String.raw`\\\[\[([^\]\n]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')
+
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
-  return raw.replace(INLINE_MARKS, '').trim()
+  // An escaped bracket outside code is text, as `inline.ts` reads it: set aside while the marks go, then put back without its backslash.
+  return mapOutsideCode(raw, (prose) =>
+    prose
+      .replace(ESCAPED_WIKILINK, '\uE002\uE002$1\uE003\uE003')
+      .replace(/\\([[\]])/g, (_whole, bracket: string) => (bracket === '[' ? '\uE002' : '\uE003'))
+  )
+    .replace(INLINE_MARKS, '')
+    .replace(/\uE002/g, '[')
+    .replace(/\uE003/g, ']')
+    .trim()
 }
 
 /**

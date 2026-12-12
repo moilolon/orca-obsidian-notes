@@ -1,7 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { noteTags } from './front-matter'
-import { fileLinks, noteLinks } from './links'
-import { noteSegments } from './segments'
+import { fileLinks, noteLinks, noteSegments } from './segments'
 
 /** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
 const SIZE = 20_000
@@ -34,6 +33,7 @@ test('a long line of an opening mark that never closes is read in time that grow
   inTime('line of one-line definitions', repeated('[a]: b '))
   inTime('a label of spaces', `[${' '.repeat(SIZE)}`)
   inTime('a label of one long word', `[${'a'.repeat(SIZE)}`)
+  inTime('a list marker and its spaces', `> > -${'   '.repeat(SIZE / 3)}x\n${'1'.repeat(SIZE)}x\n> 1)${' '.repeat(SIZE)}`)
 })
 
 test('the same marks on the lines of a paragraph, a list, a task list, a table, a quote and a callout, in time too', () => {
