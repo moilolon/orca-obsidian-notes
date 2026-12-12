@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { eachProse, fenceAfter, replaceInProse, stripComments } from './code'
+import { eachProse, fenceAfter, mathParts, replaceInProse, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
@@ -188,6 +188,12 @@ const BEFORE_CALLOUT = /^(?:[ \t]*>)+[ \t]*$/
 /** A link's text or label may hold code, a tag, an image or a wikilink whole, but never a link's destination. */
 const IN_LABEL = (part: string): boolean => !part.startsWith(']')
 
+/** Whether a `[x]` found in a line is a task's box: one character right after a list marker, and a space or the end after it. */
+function isBox(match: RegExpExecArray, label: string): boolean {
+  const after = match.input.charAt(match.index + match[0].length)
+  return label.length === 1 && BEFORE_BOX.test(match.input.slice(match.input.lastIndexOf('\n', match.index) + 1, match.index)) && (after === '' || /\s/.test(after))
+}
+
 /** A label as CommonMark matches it: spaces collapsed, case folded. */
 function referenceKey(label: string): string {
   return label.trim().replace(/\s+/g, ' ').toUpperCase().toLowerCase()
@@ -198,16 +204,18 @@ function referenceKey(label: string): string {
  * the images of each form, become `[text](address "title")`) as CommonMark resolves them, a label of
  * any length and case; a task's box and a callout's type are never one. A definition is blanked, line
  * for line, as Obsidian shows it, only when no label in brackets is left in the note that names it,
- * so that no address is lost; code stays as written. Lines of a note with no definition come back as
- * they were.
+ * so that no address is lost (a task's box names none); code, a fence or `code` (`codeLines`: an
+ * indented code block), and math stay as written. So does a line of `html` (a block of HTML no
+ * Markdown reads), whose labels still keep their definitions in view. Lines of a note with no
+ * definition come back as they were.
  */
-export function resolveReferenceLinks(lines: readonly string[]): string[] {
+export function resolveReferenceLinks(lines: readonly string[], code?: readonly boolean[], html?: readonly boolean[]): string[] {
   const defined = new Map<string, { address: string; title?: string }>()
   const where = new Map<number, string>()
   let fence: string | null = null
   lines.forEach((line, at) => {
     const next = fenceAfter(line.replace(/\r$/, ''), fence)
-    if (fence !== null || next !== null) {
+    if (fence !== null || next !== null || code?.[at] || html?.[at]) {
       fence = next
       return
     }
@@ -229,6 +237,8 @@ export function resolveReferenceLinks(lines: readonly string[]): string[] {
   }
   /** A line with its references written out; `images` alone, for a link's text, which holds no link. Never inside code, a tag, an image, a wikilink or an address (`replaceInProse`). */
   const resolve = (line: string, images: boolean = false): string => {
+    // Math is no prose for a link: `$a[i]$` is an index.
+    const math = mathParts(line)
     const full = replaceInProse(
       line,
       REFERENCE_LINK,
@@ -237,7 +247,8 @@ export function resolveReferenceLinks(lines: readonly string[]): string[] {
         // A label nothing defines: the search goes on inside it, as `[foo][bar][baz]` links `bar`.
         return to === undefined ? undefined : `${bang}[${text.includes('[') ? resolve(text, true) : text}](${to})`
       },
-      IN_LABEL
+      IN_LABEL,
+      math
     )
     return replaceInProse(
       full,
@@ -247,28 +258,30 @@ export function resolveReferenceLinks(lines: readonly string[]): string[] {
         const before = match.input.slice(0, match.index)
         if (images && !bang) return undefined
         // A task's box (`- [x]`, any one character) and a callout's type (`> [!note]`) are not references.
-        if (!bang && ((label.length === 1 && BEFORE_BOX.test(before)) || (label.startsWith('!') && BEFORE_CALLOUT.test(before)))) return undefined
+        if (!bang && (isBox(match, label) || (label.startsWith('!') && BEFORE_CALLOUT.test(before)))) return undefined
         const to = target(label)
         return to === undefined ? undefined : `${bang}[${label}](${to})`
       },
-      IN_LABEL
+      IN_LABEL,
+      mathParts(full)
     )
   }
   fence = null
   const read = lines.map((line, at) => {
     const next = fenceAfter(line.replace(/\r$/, ''), fence)
-    if (fence !== null || next !== null) {
+    if (fence !== null || next !== null || code?.[at]) {
       fence = next
       return { line, code: true }
     }
-    return { line: where.has(at) ? line : resolve(line), code: false }
+    return { line: where.has(at) || html?.[at] ? line : resolve(line), code: false }
   })
   // The labels still in brackets outside code, read a paragraph at a time since one may wrap: a
   // definition one of them names stays, as written.
   const left = new Set<string>()
   let paragraph: string[] = []
   const scan = (): void => {
-    if (paragraph.length) replaceInProse(paragraph.join('\n'), LABEL, (match) => void left.add(referenceKey(match[1])), IN_LABEL)
+    const text = paragraph.join('\n')
+    if (paragraph.length) replaceInProse(text, LABEL, (match) => void (isBox(match, match[1]) || left.add(referenceKey(match[1]))), IN_LABEL, mathParts(text))
     paragraph = []
   }
   read.forEach(({ line, code }, at) => {

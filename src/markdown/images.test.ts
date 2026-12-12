@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { imageOnLine, mapImages } from './images'
+import { imageOnLine, inlineImages, mapImages } from './images'
 
 test('points the images of a text at their copies, and leaves out those not ready', () => {
   const text = '<img src="assets/icon.png" width="40"> ![b](https://x.y/b.svg) ![c](c.png) `![code](x.png)`'
@@ -13,4 +13,11 @@ test('points the images of a text at their copies, and leaves out those not read
 test('reads an image caption, but not a width, as its alt text', () => {
   assert.deepEqual(imageOnLine('![[a/pic.webp|Our logo]]', 'x.md'), { target: 'a/pic.webp', alt: 'Our logo' })
   assert.equal(imageOnLine('![[notes.pdf]]', 'x.md'), null)
+})
+
+test('leaves the images of a code line as written, and finds none there', () => {
+  const text = 'Text.\n\n    ![a](a.png)\n\n![b](b.png)'
+  const code = [false, false, true, false, false]
+  assert.equal(mapImages(text, 'Note.md', () => 'cache/1.png', undefined, code), 'Text.\n\n    ![a](a.png)\n\n![b](cache/1.png)')
+  assert.deepEqual(inlineImages(text, 'Note.md', code).map((image) => image.src), ['b.png'])
 })

@@ -5,6 +5,7 @@
  */
 import { Markdown, read } from 'orca'
 import { mapImages } from '../../markdown/images'
+import { codeLines } from '../../markdown/segments'
 import type { InlineImage, Segment } from '../../markdown/types'
 import { imageSources, note } from '../state'
 import { alignedMarkdown } from '../rules/views'
@@ -21,6 +22,9 @@ function shownInstead(image: InlineImage): string {
  */
 export function MarkdownView(segment: Extract<Segment, { kind: 'markdown' }>) {
   const images = read(imageSources)
-  const content = segment.images ? mapImages(segment.text, read(note)?.path || '', (image) => (image.target ? images[image.target] ?? null : null), shownInstead) : segment.text
+  // An image in code is text: the lines `noteSegments` read as code when it found the images.
+  const content = segment.images
+    ? mapImages(segment.text, read(note)?.path || '', (image) => (image.target ? images[image.target] ?? null : null), shownInstead, codeLines(segment.text.split('\n')))
+    : segment.text
   return <Markdown content={alignedMarkdown(content, segment.align)} />
 }

@@ -73,15 +73,22 @@ const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?
  * The text with each image's address changed by `change`, given the image as written: Markdown
  * images and HTML `<img>`, outside code. `change` answers the new address, or null to drop the
  * image, which `dropped` then stands for (nothing, unless it says: the alt text, say). Web images
- * are passed too; images of no kind it knows keep their address.
+ * are passed too; images of no kind it knows keep their address. `code`, when given, says which
+ * lines are code another way (an indented code block, `codeLines`), whose images are text.
  */
-export function mapImages(text: string, notePath: string, change: (image: InlineImage) => string | null, dropped: (image: InlineImage) => string = () => ''): string {
+export function mapImages(
+  text: string,
+  notePath: string,
+  change: (image: InlineImage) => string | null,
+  dropped: (image: InlineImage) => string = () => '',
+  code?: readonly boolean[]
+): string {
   let fence: string | null = null
   return text
     .split('\n')
-    .map((line) => {
+    .map((line, at) => {
       const next = fenceAfter(line, fence)
-      const inCode = fence !== null || next !== null
+      const inCode = fence !== null || next !== null || Boolean(code?.[at])
       fence = next
       if (inCode) return line
       return mapOutsideCode(line, (prose) =>
@@ -130,12 +137,18 @@ export function badgesOnLine(line: string): BadgeImage[] | null {
   return found.length && !rest.replace(INLINE_WRAPPER, '').trim() ? found : null
 }
 
-/** The images a piece of Markdown shows, each once. */
-export function inlineImages(text: string, notePath: string): InlineImage[] {
+/** The images a piece of Markdown shows, each once; `code` as `mapImages` reads it. */
+export function inlineImages(text: string, notePath: string, code?: readonly boolean[]): InlineImage[] {
   const found = new Map<string, InlineImage>()
-  mapImages(text, notePath, (image) => {
-    if (!found.has(image.src)) found.set(image.src, image)
-    return image.src
-  })
+  mapImages(
+    text,
+    notePath,
+    (image) => {
+      if (!found.has(image.src)) found.set(image.src, image)
+      return image.src
+    },
+    undefined,
+    code
+  )
   return [...found.values()]
 }

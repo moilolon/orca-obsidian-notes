@@ -221,6 +221,23 @@ function tagDepth(line: string, tag: string): number {
   return opens - closes
 }
 
+/** The code lines, and those of each HTML table block, from its opening tag to its closing one. */
+function htmlTableLines(lines: readonly string[], code: readonly boolean[]): boolean[] {
+  const raw = [...code]
+  for (let at = 0; at < lines.length; at++) {
+    const block = code[at] ? null : HTML_BLOCK_OPEN.exec(lines[at])
+    if (!block || block[1].toLowerCase() !== 'table') continue
+    raw[at] = true
+    let depth = tagDepth(lines[at], block[1])
+    while (depth > 0 && at + 1 < lines.length) {
+      at++
+      raw[at] = true
+      if (!code[at]) depth += tagDepth(lines[at], block[1])
+    }
+  }
+  return raw
+}
+
 /** HTML that sits inside a line of text, which does not start a block: what carries a paragraph on. */
 const INLINE_HTML = 'kbd|mark|b|strong|i|em|code|sub|sup|span|u|s|del|ins|small|abbr|q|cite|var|samp'
 /**
@@ -244,6 +261,86 @@ function continuesProse(line: string): boolean {
   return Boolean(line.trim()) && !BLOCK_START.test(line)
 }
 
+/** One quote mark, `>` and the space after it. */
+const QUOTE_MARK = /^ {0,3}> ?/
+
+/** A line's quote marks, `upTo` at most: how many, and the line without them. */
+function unquoted(line: string, upTo: number = Infinity): { depth: number; content: string } {
+  let depth = 0
+  let content = line
+  while (depth < upTo && QUOTE_MARK.test(content)) {
+    content = content.replace(QUOTE_MARK, '')
+    depth++
+  }
+  return { depth, content }
+}
+
+/**
+ * A block of lines as the reader sees it, in one pass: the lines with each paragraph's wrapped lines
+ * joined (`joined`), and which lines are code, of those joined (`joinedCode`) and of those given
+ * (`code`). Code is a fence, in a quote too, from its opening line to its closing one, and an indented
+ * code block: a line indented four columns, in a quote too, where no paragraph is open and no list is
+ * (a list item's lines and a paragraph's wrapped ones are prose). Display math stays as written and
+ * is not code.
+ */
+function readLines(lines: readonly string[]): { joined: string[]; joinedCode: boolean[]; code: boolean[] } {
+  const joined: string[] = []
+  const joinedCode: boolean[] = []
+  const code: boolean[] = []
+  const push = (line: string, isCode: boolean): void => {
+    joined.push(line)
+    joinedCode.push(isCode)
+    code.push(isCode)
+  }
+  let fence: string | null = null
+  // How many quote marks the open fence is inside, and the lines before.
+  let fenceDepth = 0
+  let depth = 0
+  let open = false
+  let inList = false
+  let math = false
+  for (const [at, line] of lines.entries()) {
+    // A fence in a quote ends with the quote.
+    if (fence !== null && unquoted(line, fenceDepth).depth < fenceDepth) fence = null
+    const quote = unquoted(line, fence !== null ? fenceDepth : Infinity)
+    if (quote.depth !== depth) inList = false
+    depth = quote.depth
+    const content = quote.content
+    const next = fenceAfter(content, fence)
+    const inCode = fence !== null || next !== null
+    if (fence === null && next !== null) fenceDepth = depth
+    fence = next
+    if (inCode) {
+      push(line, true)
+      open = false
+      continue
+    }
+    if (math) {
+      push(line, false)
+      if (line.trimEnd().endsWith('$$')) math = false
+      continue
+    }
+    if (content.trim() && !LIST_ITEM.test(content)) {
+      // Indented four columns where no paragraph is open and no list is: a block of code.
+      if (!inList && !open && /^(?: {4}|\t)/.test(content)) {
+        push(line, true)
+        continue
+      }
+      if (!open && !/^\s/.test(content)) inList = false
+    } else if (content.trim()) inList = true
+    const joins: boolean = open && continuesProse(line)
+    if (joins) {
+      joined[joined.length - 1] = `${joined[joined.length - 1]} ${line.trim()}`
+      code.push(false)
+    } else push(line, false)
+    // A line that starts with `$$` and has no other opens display math, if a line after it ends with `$$`.
+    math = line.trimStart().startsWith('$$') && line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.trimEnd().endsWith('$$'))
+    // A reference definition that starts a line of its own is not prose another line goes on; nor is a blank quote line.
+    open = !math && !(!joins && isReferenceDefinition(line)) && isOpenProse(joined[joined.length - 1]) && Boolean(content.trim())
+  }
+  return { joined, joinedCode, code }
+}
+
 /**
  * The lines with each paragraph's wrapped lines joined into one: Orca's Markdown breaks the line
  * wherever the file does, so text wrapped at 80 columns would be cut short in a narrow panel.
@@ -251,42 +348,12 @@ function continuesProse(line: string): boolean {
  * paragraphs) stay as written.
  */
 export function joinWrappedLines(lines: readonly string[]): string[] {
-  const out: string[] = []
-  let fence: string | null = null
-  let open = false
-  let inList = false
-  let math = false
-  for (const [at, line] of lines.entries()) {
-    const next = fenceAfter(line, fence)
-    const inCode = fence !== null || next !== null
-    fence = next
-    if (inCode) {
-      out.push(line)
-      open = false
-      continue
-    }
-    if (math) {
-      out.push(line)
-      if (line.trimEnd().endsWith('$$')) math = false
-      continue
-    }
-    if (line.trim() && !LIST_ITEM.test(line)) {
-      // Indented four columns where no paragraph is open and no list is: a block of code.
-      if (!inList && !open && /^(?: {4}|\t)/.test(line)) {
-        out.push(line)
-        continue
-      }
-      if (!open && !/^\s/.test(line)) inList = false
-    } else if (line.trim()) inList = true
-    const joins: boolean = open && continuesProse(line)
-    if (joins) out[out.length - 1] = `${out[out.length - 1]} ${line.trim()}`
-    else out.push(line)
-    // A line that starts with `$$` and has no other opens display math, if a line after it ends with `$$`.
-    math = line.trimStart().startsWith('$$') && line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.trimEnd().endsWith('$$'))
-    // A reference definition that starts a line of its own is not prose another line goes on.
-    open = !math && !(!joins && isReferenceDefinition(line)) && isOpenProse(out[out.length - 1])
-  }
-  return out
+  return readLines(lines).joined
+}
+
+/** Which of the lines are code, as `readLines` reads them: what no pass of the reader may rewrite. */
+export function codeLines(lines: readonly string[]): boolean[] {
+  return readLines(lines).code
 }
 
 /**
@@ -310,25 +377,39 @@ function isParagraphLine(line: string): boolean {
  * Front matter and comments are dropped; code is shown as written. An image on a line of its own
  * is a segment too, its Markdown path read from `notePath`.
  */
-export function noteSegments(text: string, notePath: string = ''): Segment[] {
+export function noteSegments(text: string, notePath: string = '', inHtml: boolean = false): Segment[] {
   // The lines of the note left after the front matter and the comments, and each one's line in
   // the file: a task says where it is, so a press can find it again.
   const stripped = stripFrontMatter(text)
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
   const origins: number[] = []
   const written = stripped.split('\n')
-  const body = stripBlockIds(stripComments(stripped, origins))
+  // Which lines are code, a fence or an indented code block: no pass rewrites them, comments,
+  // block ids, display math and references included.
+  // Read from inside an HTML block (`inHtml`), the lines up to the first blank one are the block's
+  // HTML, never indented code, as CommonMark reads them.
+  const lineCode = (text: string): boolean[] => {
+    const lines = text.split('\n').map((line) => line.replace(/\r$/, ''))
+    const code = codeLines(lines)
+    for (let at = 0; inHtml && at < lines.length && (at === 0 || lines[at].trim()); at++) code[at] = false
+    return code
+  }
+  const uncommented = stripComments(stripped, origins, lineCode(stripped))
+  const code = lineCode(uncommented)
+  // An HTML table goes on as HTML, read by no Markdown: the line passes leave it as written too.
+  const raw = htmlTableLines(uncommented.split(/\r?\n/), code)
+  const body = stripBlockIds(uncommented, raw)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
-  /** The lines as one text with each inline footnote, `^[text]`, a reference footnote whose text ends the piece. */
-  const withInlineFootnotes = (lines: readonly string[]): string => {
+  /** The lines as one text with each inline footnote, `^[text]`, a reference footnote whose text ends the piece; `isCode` says which lines are code. */
+  const withInlineFootnotes = (lines: readonly string[], isCode: readonly boolean[]): string => {
     const notes: string[] = []
     let code: string | null = null
     const text = lines
-      .map((line) => {
+      .map((line, at) => {
         const next = fenceAfter(line, code)
-        const inCode = code !== null || next !== null
+        const inCode = code !== null || next !== null || isCode[at]
         code = next
         if (inCode || !line.includes('^[')) return line
         // A footnote may hold a link, an image or code whole, never start or end inside one.
@@ -351,14 +432,21 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
   // lists that link to notes or files, which the panel draws so their links can be pressed.
   const flushMarkdown = (): void => {
     let plain: string[] = []
+    let plainCode: boolean[] = []
     const flushPlain = (): void => {
-      for (const chunk of chunkMarkdown(withInlineFootnotes(plain))) {
-        const images = inlineImages(chunk, notePath)
+      for (const chunk of chunkMarkdown(withInlineFootnotes(plain, plainCode))) {
+        const images = inlineImages(chunk, notePath, codeLines(chunk.split('\n')))
         segments.push(images.length ? { kind: 'markdown', text: chunk, images } : { kind: 'markdown', text: chunk })
       }
       plain = []
+      plainCode = []
     }
-    const gathered = joinWrappedLines(pending)
+    const { joined: gathered, joinedCode: gatheredCode } = readLines(pending)
+    // A line that goes on as written (code) or read (prose).
+    const keep = (line: string, isCode: boolean): void => {
+      plain.push(line)
+      plainCode.push(isCode)
+    }
     let code: string | null = null
     let fenceEnd = -1
     for (let at = 0; at < gathered.length; at++) {
@@ -367,8 +455,8 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       if (code !== null && after === null) fenceEnd = at
       const inCode = code !== null || after !== null
       code = after
-      if (inCode) {
-        plain.push(line)
+      if (inCode || gatheredCode[at]) {
+        keep(line, true)
         continue
       }
       if (LIST_ITEM.test(line)) {
@@ -379,7 +467,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         if (block.some((item, index) => needsRuns(item, notePath, !indentedAfterBlank(gathered, at + index, fenceEnd)))) {
           flushPlain()
           segments.push({ kind: 'list', items: block.map((item) => listLine(item, notePath)!) })
-        } else plain.push(...block.map((item) => proseLine(item, true)))
+        } else for (const item of block) keep(proseLine(item, true), false)
         at = end
         continue
       }
@@ -388,13 +476,17 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         segments.push({ kind: 'rich', runs: inlineRuns(line.trim(), notePath) })
         continue
       }
-      plain.push(proseLine(line, true))
+      keep(proseLine(line, true), false)
     }
     flushPlain()
     pending = []
   }
   // Reference links written out, and display math as code, each line for line: a task finds its line again.
-  const lines = resolveReferenceLinks(mathBlocksAsCode(body.split(/\r?\n/)))
+  const lines = resolveReferenceLinks(
+    mathBlocksAsCode(body.split(/\r?\n/), raw),
+    code,
+    raw.map((isRaw, at) => isRaw && !code[at])
+  )
   // The last line of the list the loop is in, and whether that list holds a numbered task: a numbered
   // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
   let listEnd = -1
@@ -416,7 +508,8 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
     const next = fenceAfter(lines[i], fence)
     const inCode = fence !== null || next !== null
     fence = next
-    if (inCode) {
+    // An indented code block is code too: no image, file, badge, HTML block or diagram is read in it.
+    if (inCode || code[i]) {
       pending.push(lines[i])
       continue
     }
@@ -445,14 +538,14 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         // A table is a Markdown table when it can be one; else the whole block goes on as written, its tags
         // with it: dropping the first and the last would leave rows and cells that mean nothing alone.
         for (const chunk of chunkMarkdown(tableMarkdown(text) ?? text)) {
-          const images = inlineImages(chunk, notePath)
+          const images = inlineImages(chunk, notePath, codeLines(chunk.split('\n')))
           segments.push({ kind: 'markdown', text: chunk, ...(images.length ? { images } : {}), ...(align ? { align } : {}) })
         }
         continue
       }
       // A details block's summary is its title, as bold text above what it folds.
       const inner = summaryAsBold(text.slice(open, close >= open ? close : undefined))
-      for (const segment of noteSegments(inner, notePath)) {
+      for (const segment of noteSegments(inner, notePath, true)) {
         // What is inside is read from a piece of the file: its line numbers are not the file's.
         if (segment.kind === 'tasks') {
           segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) })
@@ -543,12 +636,14 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       continue
     }
     flushMarkdown()
-    const inner: string[] = []
+    const quoted: string[] = []
     while (i + 1 < lines.length && QUOTE_LINE.test(lines[i + 1])) {
       i++
-      inner.push(proseLine(lines[i].replace(QUOTE_LINE, '')))
+      quoted.push(lines[i].replace(QUOTE_LINE, ''))
     }
-    segments.push(calloutOf(start[1], start[2], inner))
+    // Code in a callout, a fence or an indented block, stays as written.
+    const quotedCode = codeLines(quoted)
+    segments.push(calloutOf(start[1], start[2], quoted.map((line, at) => (quotedCode[at] ? line : proseLine(line)))))
   }
   flushMarkdown()
   return segments

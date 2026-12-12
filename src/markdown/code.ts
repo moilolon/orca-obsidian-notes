@@ -39,9 +39,10 @@ function closesAhead(lines: readonly string[], at: number, from: number): boolea
  * The text without Obsidian's `%% comments %%` and HTML's `<!-- comments -->`, inline or over
  * several lines; code, in a fence or between backticks, keeps them. `origins`, when given, gets for
  * each line kept the number (from 0) of the line it was in `text`: a line that was only a comment
- * goes, so the numbers skip.
+ * goes, so the numbers skip. `code`, when given, says which lines are code another way (an indented
+ * code block, `codeLines`): a `<!--` there is text, as it always was, and `%%` hides as it always did.
  */
-export function stripComments(text: string, origins?: number[]): string {
+export function stripComments(text: string, origins?: number[], code?: readonly boolean[]): string {
   const kept: string[] = []
   // Whether each line kept had a `\r` before its line end: a CRLF note reads like its LF twin.
   const carriage: boolean[] = []
@@ -96,7 +97,7 @@ export function stripComments(text: string, origins?: number[]): string {
         const span = CODE_HERE.exec(line)?.[0] ?? open[0]
         out += span
         from = open.index + span.length
-      } else if (open[0] === '<!--' && (insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
+      } else if (open[0] === '<!--' && (code?.[at] || insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
         // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
         // Nor is one inside an HTML tag (`alt="<!-- x"`) a comment: the tag stays whole.
         out += open[0]
@@ -155,15 +156,23 @@ export function mapOutsideFences(text: string, change: (outside: string) => stri
 /**
  * The text without the ids of its blocks (`A paragraph. ^sample-block`, or `^id` alone on a line),
  * which Obsidian reads and shows nowhere. Only at the end of a line, after a space; code, in a fence,
- * indented or between backticks, keeps what it holds. A line's count and order do not change.
+ * indented or between backticks, keeps what it holds: `code`, when given, says which lines are code
+ * (`codeLines`), else a line indented four columns that is no list item is taken for code. A line's
+ * count and order do not change.
  */
-export function stripBlockIds(text: string): string {
-  return mapOutsideFences(text, (outside) =>
-    outside
-      .split('\n')
-      .map((line) => (/\^[A-Za-z0-9-]+\s*$/.test(line) && !/^(?: {4}|\t)(?![ \t]*(?:[-*+]|\d+[.)])\s)/.test(line) && !line.trimEnd().endsWith('`') ? line.replace(/(?:^|\s)\^[A-Za-z0-9-]+\s*$/, '') : line))
-      .join('\n')
-  )
+export function stripBlockIds(text: string, code?: readonly boolean[]): string {
+  let fence: string | null = null
+  return text
+    .split('\n')
+    .map((line, at) => {
+      const next = fenceAfter(line.replace(/\r$/, ''), fence)
+      const inFence = fence !== null || next !== null
+      fence = next
+      const indented = code ? code[at] : /^(?: {4}|\t)(?![ \t]*(?:[-*+]|\d+[.)])\s)/.test(line)
+      if (inFence || indented || !/\^[A-Za-z0-9-]+\s*$/.test(line) || line.trimEnd().endsWith('`')) return line
+      return line.replace(/(?:^|\s)\^[A-Za-z0-9-]+\s*$/, '')
+    })
+    .join('\n')
 }
 
 /**
@@ -222,12 +231,20 @@ export function outsideWhole(parts: readonly WholePart[], from: number, to: numb
 
 /**
  * The line with each match of `pattern` (global) replaced by `replace`, but where the match would
- * reach inside a whole piece (`WHOLE`) or hold one `holds` does not allow, or `replace` answers
- * undefined: there the line stays as written, and the search goes on from the next character. The
- * one way a pass rewrites prose.
+ * reach inside a whole piece (`WHOLE`, and the pieces `more` adds, which hold whatever they cover) or
+ * hold one `holds` does not allow, or `replace` answers undefined: there the line stays as written,
+ * and the search goes on from the next character. The one way a pass rewrites prose.
  */
-export function replaceInProse(line: string, pattern: RegExp, replace: (match: RegExpExecArray) => string | undefined, holds?: (part: string) => boolean): string {
-  const parts = wholeParts(line)
+export function replaceInProse(
+  line: string,
+  pattern: RegExp,
+  replace: (match: RegExpExecArray) => string | undefined,
+  holds?: (part: string) => boolean,
+  more: readonly WholePart[] = []
+): string {
+  const parts = more.length
+    ? [...wholeParts(line).filter((part) => !more.some((extra) => extra.from <= part.from && part.to <= extra.to)), ...more].sort((a, b) => a.from - b.from)
+    : wholeParts(line)
   // A copy of its own: `replace` may search with the same pattern (a link's text inside a link).
   const search = new RegExp(pattern.source, pattern.flags)
   let out = ''
@@ -258,14 +275,35 @@ export function inlineMathAsCode(line: string): string {
   return replaceInProse(line, INLINE_MATH, (match) => (match[1].includes('`') ? match[0] : `\`${match[1]}\``), (part) => part.startsWith('[['))
 }
 
+/** `$$math$$` inside a line of text, which no pass turns into code. */
+const INLINE_DISPLAY_MATH = /\$\$[^$\n]+?\$\$/g
+
 /**
- * Display math as code, line for line: a line of `$$` alone, to the next one, becomes a fence with
+ * The math of a line, `$x$` where `inlineMathAsCode` reads it and `$$x$$` inside text, as pieces a
+ * pass that runs before math is code (the reference links) leaves whole. None in a line with a
+ * backtick that opens no code span, where the math stays as written.
+ */
+export function mathParts(line: string): WholePart[] {
+  const parts: WholePart[] = []
+  if (line.replace(INLINE_CODE, '').includes('`')) return parts
+  const collect = (match: RegExpExecArray): string => {
+    parts.push({ from: match.index, to: match.index + match[0].length, text: match[0] })
+    return match[0]
+  }
+  replaceInProse(line, INLINE_DISPLAY_MATH, collect)
+  replaceInProse(line, INLINE_MATH, (match) => (match[1].includes('`') ? undefined : collect(match)), (part) => part.startsWith('[['))
+  return parts.sort((a, b) => a.from - b.from)
+}
+
+/**
+ * Display math as code, line for line (`code`, when given, says which lines are code another way, as
+ * an indented code block, and is left alone): a line of `$$` alone, to the next one, becomes a fence with
  * the indentation of its first `$$` (inside a list item it stays in the item), and `$$ math $$` alone
  * on a line inline code. Code fences are left as they are, and so is math whose `$$` share a line
  * with other text, which cannot change the number of lines, and math indented four columns or more,
  * which could be an indented code block.
  */
-export function mathBlocksAsCode(lines: readonly string[]): string[] {
+export function mathBlocksAsCode(lines: readonly string[], code?: readonly boolean[]): string[] {
   const out = [...lines]
   let fence: string | null = null
   for (let at = 0; at < out.length; at++) {
@@ -275,10 +313,10 @@ export function mathBlocksAsCode(lines: readonly string[]): string[] {
       continue
     }
     const indent = /^[ \t]*/.exec(out[at])![0]
-    if (indent.replace(/\t/g, '    ').length >= 4) continue
+    if (code?.[at] || indent.replace(/\t/g, '    ').length >= 4) continue
     const text = out[at].trim()
     if (text === '$$') {
-      const close = out.findIndex((line, index) => index > at && line.trim() === '$$')
+      const close = out.findIndex((line, index) => index > at && line.trim() === '$$' && !code?.[index])
       if (close < 0) continue
       out[at] = `${indent}\`\`\`latex`
       out[close] = `${indent}\`\`\``

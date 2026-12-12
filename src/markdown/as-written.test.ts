@@ -440,10 +440,13 @@ test('every reference CommonMark resolves to a hidden definition is written out,
   }
   // A label nothing defines stays as written, and so does its definition-less neighbour.
   assert.equal(only('A [nothing] and [1].' + defs).split('\n')[0], 'A [nothing] and [1](https://one.com).')
-  // A task's box, a callout's type and a footnote are no reference; a definition a box names stays, as on main.
+  // A task's box, a callout's type and a footnote are no reference, and a box keeps no definition in view.
   const [tasks, rest] = read('- [x] Done and [x]\n\n[x]: https://x.com\n')
   assert.ok(tasks.kind === 'tasks' && tasks.items[0].status === 'done' && tasks.items[0].text === 'Done and [x](https://x.com)')
-  assert.ok(rest.kind === 'markdown' && rest.text.includes('[x]: https://x.com'))
+  assert.ok(rest === undefined || (rest.kind === 'markdown' && !rest.text.includes('[x]:')), JSON.stringify(rest))
+  assert.equal(read('- [x] done\n\n[x]: https://x.com\n').length, 1)
+  // `[x]` with no space after it is no box: a link, as CommonMark reads it.
+  assert.equal(only('- [x]no space\n\n[x]: https://x.com').split('\n')[0], '- [x](https://x.com)no space')
   const [callout] = read('> [!note] Title\n> body [1]\n\n[!note]: https://n.com\n[1]: https://one.com')
   assert.ok(callout.kind === 'callout' && callout.title === 'Title' && callout.text === 'body [1](https://one.com)')
   // An address holds the brackets and parentheses that pair in it: no reference and no mark is read there.
@@ -460,4 +463,53 @@ test('a very long line with many whole pieces is read in time that grows with it
   noteSegments(line)
   // About 300,000 characters: well under a second when linear, many seconds when quadratic.
   assert.ok(performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`)
+})
+
+test('an indented code block is code for every pass, as a fence is', () => {
+  // The marks, the addresses and the references of prose are read nowhere in it.
+  const marks = 'Text before.\n\n    if (a==b==c) { $x$ = 1; }\n    s = "<mark>m</mark> ^[f] <www.e.com> ![[pic.png]] [[N]] ^abc"\n\nAfter.'
+  assert.equal(only(marks), marks)
+  assert.equal(only('    total == $sum$ ==x==\n    <www.e.com>'), '    total == $sum$ ==x==\n    <www.e.com>')
+  const refs = only('Text.\n\n    let v = a[i] + b[todo]\n    [i]: https://not.a/definition\n\nAfter [todo].\n\n[todo]: https://todo.com\n[i]: https://i.com')
+  assert.equal(refs.split('\n\n').slice(0, 3).join('\n\n'), 'Text.\n\n    let v = a[i] + b[todo]\n    [i]: https://not.a/definition\n\nAfter [todo](https://todo.com).')
+  // The block keeps a comment of HTML, display math and an image as written: an image there is no picture.
+  const kept = 'Text.\n\n    <!-- kept -->\n    $$\n    x\n    $$\n    ![a](pic.png)'
+  assert.equal(only(kept), kept)
+  assert.deepEqual(noteSegments('Text.\n\n    ![a](pic.png)\n\n    [[Note]]', 'Note.md').map(segment => segment.kind), ['markdown'])
+  // Tabs, a heading before it and a block at the start of a quote or a callout are code too.
+  assert.equal(only('Text.\n\n\t$x$ ==y=='), 'Text.\n\n\t$x$ ==y==')
+  assert.equal(read('# Title\n    $x$ ==y==')[1].kind === 'markdown' && (read('# Title\n    $x$ ==y==')[1] as Extract<Segment, { kind: 'markdown' }>).text, '    $x$ ==y==')
+  assert.equal(only('> Quote.\n>\n>     $x$ ==y==\n\n$z$'), '> Quote.\n>\n>     $x$ ==y==\n\n`z`')
+  const [callout] = read('> [!note] Title\n> Text $a$.\n>\n>     $x$ ==y==')
+  assert.ok(callout.kind === 'callout' && callout.text === 'Text `a`.\n\n    $x$ ==y==', JSON.stringify(callout))
+})
+
+test('a line indented four spaces that goes on a paragraph or a list item is prose, not code', () => {
+  assert.equal(only('Text $a$\n    ==b== $c$'), 'Text `a` **b** `c`')
+  assert.equal(only('- item\n\n    $x$ ==y=='), '- item\n\n    `x` **y**')
+  assert.equal(only('1. item\n    $x$'), '1. item `x`')
+})
+
+test('a fence inside a quote, a callout or a list item is code for every pass, and the prose after it is not', () => {
+  // A label in code is no reference, so its definition is hidden.
+  assert.equal(only('> ```\n> $x$ ==y== [i]\n> ```\n> $z$\n\n[i]: https://i.com'), '> ```\n> $x$ ==y== [i]\n> ```\n> `z`\n\n')
+  const [callout] = read('> [!note] Title\n> ```\n> $x$ ==y==\n> ```\n> $z$')
+  assert.ok(callout.kind === 'callout' && callout.text === '```\n$x$ ==y==\n```\n`z`', JSON.stringify(callout))
+  assert.equal(only('- item\n  ```\n  $x$ ==y==\n  ```\n- $z$'), '- item\n  ```\n  $x$ ==y==\n  ```\n- `z`')
+})
+
+test('an HTML table handed on whole is left to HTML: no reference is read in it, and its definition stays', () => {
+  const table = '<table><tr><td>a[i] $x$</td></tr>\n<tr><td>b</td></tr></table>\n\n[i]: https://i.com'
+  const text = read(table).map(segment => (segment.kind === 'markdown' ? segment.text : '')).join('\n')
+  assert.ok(text.includes('a[i]') && !text.includes('(https://i.com)') && text.includes('[i]: https://i.com'), text)
+})
+
+test('front matter and the delimiter row of a table are read by no pass', () => {
+  assert.equal(only('---\ntitle: a[i] $x$\n---\n| a[i] | b |\n| :-- | --: |\n\n[i]: https://i.com'), '| a[i](https://i.com) | b |\n| :-- | --: |\n\n')
+})
+
+test('a reference inside math is not read: the math is code, its brackets with it', () => {
+  assert.equal(only('$a[i]$ and $$x[i]$$ and [i]\n\n[i]: https://i.com').split('\n')[0], '`a[i]` and $$x[i]$$ and [i](https://i.com)')
+  // A label in math, as one in code, is no reference: its definition is hidden, as Obsidian hides it.
+  assert.equal(only('$a[i]$\n\n[i]: https://i.com'), '`a[i]`\n\n')
 })
