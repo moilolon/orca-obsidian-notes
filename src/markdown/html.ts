@@ -99,7 +99,7 @@ const UNREAD_SUMMARY = String.raw`(<summary\b)`
 const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
 
 /** How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. */
-export type DetailsReading = { fold: true; title: string; body: string } | { fold: false; body: string }
+export type DetailsReading = { fold: true; title: string; body: string; afterBlank: boolean } | { fold: false; body: string }
 
 /**
  * A details block, read by one rule. Its own summaries are the `<summary>` elements it holds outside the
@@ -110,17 +110,19 @@ export type DetailsReading = { fold: true; title: string; body: string } | { fol
  * `<img>`, which stays whole. The blank lines after a summary go and the line after them keeps its
  * indentation (the summary ended: it may be code); a line right after it, still the block's, loses it,
  * since a blank line between would make it code. A block with an own summary too long to read (past
- * `SUMMARY_MAX`) is left as written, not a fold with no title and a tag in its body.
+ * `SUMMARY_MAX`) is left as written, not a fold with no title and a tag in its body. A fold says whether its
+ * body follows a blank line (`afterBlank`): then it is Markdown from its first line, which may be indented code.
  */
 export function readDetails(inner: string, closes: boolean): DetailsReading {
   const leading = LEADING_SUMMARY.exec(inner)
   if (closes && leading) {
     const rest = ownSummariesAsBold(inner.slice(leading[0].length))
-    return rest.unread ? { fold: false, body: inner } : { fold: true, title: summaryText(leading[1]), body: rest.text }
+    // A blank line after the summary ends the block's HTML: its body is read as Markdown from its first line.
+    return rest.unread ? { fold: false, body: inner } : { fold: true, title: summaryText(leading[1]), body: rest.text, afterBlank: /<\/summary\s*>[ \t]*\r?\n[ \t]*\r?\n/i.test(leading[0]) }
   }
   const { text, found, unread } = ownSummariesAsBold(inner)
   if (unread) return { fold: false, body: inner }
-  return closes && !found ? { fold: true, title: '', body: text } : { fold: false, body: text }
+  return closes && !found ? { fold: true, title: '', body: text, afterBlank: false } : { fold: false, body: text }
 }
 
 /** A text's own summaries (outside the details blocks it holds and outside fences) as bold lines, and whether it had one. */

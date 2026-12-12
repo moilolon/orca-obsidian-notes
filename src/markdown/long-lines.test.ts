@@ -27,10 +27,11 @@ function inTime(name: string, text: string): void {
 }
 
 test('a long line of an opening mark that never closes is read in time that grows with its length', () => {
-  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "']) {
+  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "', 'a <details ', 'a <details>', 'a </details> b ', 'a <details><summary>b</summary> ', 'a <details></details> [^a', '\\<b [[c]] ', '\\\\<b [[c]] ']) {
     inTime(`line of ${JSON.stringify(mark)}`, repeated(mark))
   }
   inTime('line of one-line definitions', repeated('[a]: b '))
+  inTime('a long piece after a cut', `a <details></details> [^${'a'.repeat(SIZE)}`)
   inTime('a label of spaces', `[${' '.repeat(SIZE)}`)
   inTime('a label of one long word', `[${'a'.repeat(SIZE)}`)
   inTime('a list marker and its spaces', `> > -${'   '.repeat(SIZE / 3)}x\n${'1'.repeat(SIZE)}x\n> 1)${' '.repeat(SIZE)}`)
@@ -50,6 +51,16 @@ test('the same marks on the lines of a paragraph, a list, a task list, a table, 
   inTime('one long task', `- [ ] ${repeated('[a ![b [[c ^[d <e ')}`)
   inTime('one long table row', `| ${repeated('[a ![b [[c ')}`)
   inTime('one long callout line', `> [!note] t\n> ${repeated('[a ![b [[c ^[d <e ')}`)
+  inTime('details tags a list item keeps', repeated('- a <details>\n'))
+  inTime('details tags a quote closes', `<details>\n${repeated('> a </details> b\n')}`)
+  inTime('details blocks a paragraph cuts out', repeated('a <details>x</details> > b\n'))
+  inTime('details tags the block reader leaves uncounted', `<details>\n${repeated('a `</details>` [b </details>](c) \\</details> <details>\n')}`)
+  inTime('details tags that never close, a line each, a task after each', repeated('Use a <details> tag.\n- [ ] Task\n'))
+  inTime('details tags that never close, then one pair at the end', `${repeated('a <details> ')}\n\nA <details>x</details> b`)
+  inTime('setext headings cut after a closing tag', repeated('a <details>x</details> b\n---\n'))
+  inTime('details tags in indented code inside a block', `x <details>\n\n${repeated('    a </details> <details>\n')}\n</details> b`)
+  inTime('details tags in an HTML table inside a block', `x <details>\n\n<table>\n${repeated('<tr><td></details><details></td></tr>\n')}</table>\n\n</details> b`)
+  inTime('one long line of uncounted tags in a block', `<details>\n${repeated('`</details>` [</details>] ')}`)
 })
 
 test('a paragraph of thousands of wrapped lines is joined in time that grows with its length', () => {

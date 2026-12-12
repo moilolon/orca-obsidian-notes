@@ -37,13 +37,20 @@ const INLINE = new RegExp(
   'g'
 )
 
-/** Text with the marks the panel cannot draw taken out: HTML tags, emphasis, strikethrough, escapes. */
+/** Whether the character at `at` is escaped: an odd number of backslashes before it. */
+function escapedAt(text: string, at: number): boolean {
+  let slashes = 0
+  while (at - slashes > 0 && text[at - slashes - 1] === '\\') slashes++
+  return slashes % 2 === 1
+}
+
+/** Text with the marks the panel cannot draw taken out: HTML tags (an escaped `<` is none), emphasis, strikethrough, escapes (of any ASCII punctuation, as CommonMark has them). */
 function plainInline(text: string): string {
-  return throughTags(text, (head) => head.replace(HTML_TAG, ''))
+  return throughTags(text, (head) => head.replace(HTML_TAG, (tag: string, at: number) => (escapedAt(head, at) ? tag : '')))
     .replace(/~~/g, '')
     .replace(/==(?=\S)([^=\n]+?)(?<=\S)==/g, '$1')
     .replace(/(^|[^*\\])\*(?=\S)([^*]+?)\*/g, '$1$2')
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~])/g, '$1')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
 
 /**
