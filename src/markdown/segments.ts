@@ -188,11 +188,19 @@ function headingLevel(hashes: string): HeadingLevel {
  * Each pass but the links' rewrites only through `replaceInProse`, which leaves whole code, HTML tags,
  * images, wikilinks, link destinations and addresses, what an earlier pass made of them included.
  */
-function proseLine(line: string, images: boolean = false): string {
+function proseLine(line: string, images: boolean = false, escape: boolean = true): string {
   // Embeds first, so that an image's caption is whole for the rest; math next, so that what it became (code) is too.
   const embeds = images ? imageEmbedsAsMarkdown(line) : line
   const math = inlineMathAsCode(replaceInProse(embeds, /<(www\.[^\s<>]+)>/gi, (match) => match[1], (part) => /^www\./i.test(part)))
-  return mapOutsideCode(readInlineMarks(math), replaceNoteLinks)
+  return mapOutsideCode(readInlineMarks(math), (prose) => replaceNoteLinks(prose, escape))
+}
+
+/**
+ * A line as `proseLine` makes it but for the brackets a note link leaves open, not escaped: what a heading's or a
+ * callout's title is read from as plain text (`headingText`), which drops them as it drops every link's.
+ */
+function plainLine(line: string): string {
+  return proseLine(line, false, false)
 }
 
 /** The lines without the blank ones at either end. */
@@ -209,7 +217,7 @@ function trimmedLines(lines: readonly string[]): string[] {
  * it (a line of `> [!type]` and the quoted lines after it) is one of `nested`, with the text that
  * follows it. With none, the body is its text, as it always was.
  */
-function calloutOf(type: string, fold: string, title: string, body: readonly string[]): CalloutSegment {
+function calloutOf(type: string, fold: string, title: string, body: readonly string[], written: readonly string[]): CalloutSegment {
   // A callout's title is plain text: the bold of a link would show as asterisks.
   const head = { kind: 'callout' as const, tone: calloutTone(type), title: headingText(title) || capitalized(type), ...(fold ? { fold: fold === '-' ? ('closed' as const) : ('open' as const) } : {}) }
   const first = body.findIndex((line) => CALLOUT_START.test(line))
@@ -219,11 +227,13 @@ function calloutOf(type: string, fold: string, title: string, body: readonly str
   let at = first
   while (at < body.length) {
     const start = CALLOUT_START.exec(body[at])!
+    const plain = CALLOUT_START.exec(plainLine(written[at]))
     let end = at + 1
     while (end < body.length && QUOTE_LINE.test(body[end])) end++
     let next = end
     while (next < body.length && !CALLOUT_START.test(body[next])) next++
-    nested.push({ callout: calloutOf(start[1], start[2], start[3], body.slice(at + 1, end).map((line) => line.replace(QUOTE_LINE, ''))), text: text(body.slice(end, next)) })
+    const inner = (lines: readonly string[]): string[] => lines.slice(at + 1, end).map((line) => line.replace(QUOTE_LINE, ''))
+    nested.push({ callout: calloutOf(start[1], start[2], plain ? plain[3] : start[3], inner(body), inner(written)), text: text(body.slice(end, next)) })
     at = next
   }
   return { ...head, text: text(body.slice(0, first)), nested }
@@ -894,15 +904,17 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       }
       // Any other block closes at the tag of its last line that brings the depth to none (`blockTags`); what follows that tag on
       // its line is no part of it, and is read next as a line of its own, as the split leaves the text after a `</details>`.
+      // But a table's: its lines are handed on whole (`htmlTableLines`), the last one too, so `noteLinks` reads no link there.
       let closing: { from: number; to: number } | undefined
-      if (!isDetails && depth <= 0) for (const tag of blockTags(lines[i], name)) if (!closing && (before += tag.closing ? -1 : 1) <= 0) closing = tag
+      if (!isDetails && name !== 'table' && depth <= 0) for (const tag of blockTags(lines[i], name)) if (!closing && (before += tag.closing ? -1 : 1) <= 0) closing = tag
       const whole = held.join('\n')
       const lastStart = whole.length - lines[i].length
       const text = closing ? whole.slice(0, lastStart + closing.to) : whole
       const open = text.indexOf(block[0].trimStart()) + block[0].trimStart().length
       // A block still open at the end of the note has no closing tag: the tags are paired by depth, so the one that closes an inner block is not its.
       const close = depth > 0 ? -1 : closing ? lastStart + closing.from : text.toLowerCase().lastIndexOf(`</${name}`)
-      const rest = closing ? lines[i].slice(closing.to).trim() : ''
+      // Closing tags alone after it close nothing and hold no text: they go, as the block's own tags do.
+      const rest = closing ? lines[i].slice(closing.to).trim().replace(/^(?:<\/[A-Za-z][A-Za-z0-9-]*\s*>\s*){1,64}$/, '') : ''
       if (rest) {
         rests = i === restAt ? rests + 1 : 1
         restAt = i
@@ -992,7 +1004,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       const level = headingLevel(heading[1])
       const icon = headingIcon(lines[i], notePath)
       const raw = throughTags(heading[2], (head) => head.replace(HTML_TAG, '')).trim()
-      const text = headingText(raw)
+      const plain = headingOf(plainLine(lines[i]))
+      const text = plain ? headingText(throughTags(plain[2], (head) => head.replace(HTML_TAG, '')).trim()) : headingText(raw)
       // A `##` or deeper heading with anything in it (marks, a link, an image) is drawn as runs, so every piece is
       // a Heading of its level; a `#` one stays Markdown unless it links to a note or a file, which Markdown cannot open.
       // A footnote reference (`[^1]`) in it reads as `^1`, as the plain heading always showed it: it is no reason for runs.
@@ -1032,6 +1045,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       continue
     }
     flushMarkdown()
+    const titled = CALLOUT_START.exec(plainLine(lines[i]))
     const quoted: string[] = []
     while (i + 1 < lines.length && QUOTE_LINE.test(lines[i + 1])) {
       i++
@@ -1039,7 +1053,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     }
     // Code in a callout, a fence or an indented block, stays as written.
     const quotedCode = codeLines(quoted)
-    segments.push(calloutOf(start[1], start[2], start[3], quoted.map((line, at) => (quotedCode[at] ? line : proseLine(line)))))
+    segments.push(calloutOf(start[1], start[2], titled ? titled[3] : start[3], quoted.map((line, at) => (quotedCode[at] ? line : proseLine(line))), quoted))
   }
   flushMarkdown()
   return segments

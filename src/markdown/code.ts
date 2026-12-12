@@ -78,9 +78,6 @@ export const TEXT_IMAGE_ALT = String.raw`!\[(${TEXT_IMAGE_ALT_TEXT})\]\(${INNER_
 
 /** A character of a link's text that is no bracket, or an escaped one (`\]` is text). */
 const TEXT_CHAR = String.raw`(?:[^\][\\]|\\[\s\S])`
-/** What a bracket pair in a link's text holds: characters, escapes and brackets that pair, one level more. */
-const BRACKETED_TEXT = String.raw`(?:${TEXT_CHAR}|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}`
-
 /**
  * What follows a link's text, `(address "title")`: an address in `<>`, a `data:` address or a bare one (`bareAddress`),
  * and an optional title. The one rule for where a link ends: the links of `links.ts` and `inline.ts` read it, and a link's
@@ -90,6 +87,13 @@ export function linkDestination(captured: boolean): string {
   const group = captured ? '(' : '(?:'
   return String.raw`\((?:<${group}[^>]{1,${ADDRESS_MAX}})>|${group}${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`
 }
+
+/**
+ * What a bracket pair in a link's text holds, read as the text is (`LINK_TEXT`), one level down: characters, escapes,
+ * images and brackets that pair, but none a link's destination follows, so a link two levels deep is still no part of
+ * an outer link's text (`[x [[b](c.md)] y](e)` holds the link `[b](c.md)`); the brackets inside hold no bracket.
+ */
+const BRACKETED_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!]|\\[\s\S]|!(?!\[)|!\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!\(${INNER_DESTINATION}\))|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
 
 /**
  * A link's text, as CommonMark has it: characters, escapes, images (`TEXT_IMAGE`) and brackets that pair, two levels
