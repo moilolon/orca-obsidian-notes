@@ -220,9 +220,8 @@ function headingIcon(line: string, notePath: string): string | undefined {
   return tag ? vaultImage(htmlAttribute(tag, 'src') || '', notePath) : undefined
 }
 
-/** How many of `tag` a line opens, less the ones it closes: of a details tag, those `detailsTags` counts. */
+/** How many of `tag` a line opens, less the ones it closes. */
 function tagDepth(line: string, tag: string): number {
-  if (tag.toLowerCase() === 'details') return detailsTags(line).reduce((depth, found) => depth + (found.closing ? -1 : 1), 0)
   const opens = tagRegion(line).match(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))?.length || 0
   const closes = line.match(new RegExp(`</${tag}\\s*>`, 'gi'))?.length || 0
   return opens - closes
@@ -241,7 +240,7 @@ const BLOCK_MARK = new RegExp(String.raw`^(?:\`{3,}|~{3,}|#{1,6}(?:\s|$)|>|[-+*]
 
 /**
  * The details tags of a line that count, open or closing, in order: none that is escaped, in code or in a link's
- * text (`replaceInProse`, `BRACKETED`). The one answer for `splitDetailsLines` and the block reader (`tagDepth`).
+ * text (`replaceInProse`, `BRACKETED`). The one answer for `splitDetailsLines` and, through its `depths`, the block reader.
  */
 function detailsTags(line: string): { from: number; to: number; closing: boolean }[] {
   const tags: { from: number; to: number; closing: boolean }[] = []
@@ -282,11 +281,14 @@ function asText(piece: string): string {
  * `</details>` that closes a block (the last tag still open is a block's, opened on that line or an earlier one)
  * ends its line, the text after it on a line of its own. Every other tag
  * stays where it is, as text of its line. Never in code, display math (the lines come with it made code) or an
- * HTML table; only the tags `detailsTags` counts, as the block reader does. A piece after a cut starts
+ * HTML table; only the tags `detailsTags` counts; a heading's line a setext underline follows, once cut, is
+ * ended by a blank line, so the underline is a rule, not one piece's heading. Each line
+ * answers how many of the tags it counts it opens, less those it closes (`depths`): the block reader closes a
+ * details block by them, so it pairs the tags the split pairs, line for line. A piece after a cut starts
  * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
  * `origins` are given and answered line for line.
  */
-function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[] } {
+function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[] } {
   type Found = ReturnType<typeof detailsTags>[number] & { block: boolean; paired: boolean }
   // First every tag that counts, paired over the whole note: a closing tag with the last one still open.
   const found: Found[][] = []
@@ -315,12 +317,13 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     )
   })
   // Then the cuts, only at the tags of a block that pairs: one that never closes is text of its line.
-  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[] }
-  const push = (line: string, at: number): void => {
+  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[], depths: [] as number[] }
+  const push = (line: string, at: number, tags: readonly Found[]): void => {
     out.lines.push(line)
     out.code.push(code[at])
     out.raw.push(raw[at])
     out.origins.push(origins[at])
+    out.depths.push(tags.reduce((depth, tag) => depth + (tag.closing ? -1 : 1), 0))
   }
   lines.forEach((line, at) => {
     const tags = found[at]
@@ -330,13 +333,16 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
       if (!tag.closing && line.slice(cuts[cuts.length - 1] ?? 0, tag.from).trim()) cuts.push(tag.from)
       if (tag.closing && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) cuts.push(tag.to)
     })
-    if (!cuts.length) return push(line, at)
+    if (!cuts.length) return push(line, at, tags)
     let from = 0
     for (const cut of [...cuts, line.length]) {
       const piece = line.slice(from, cut)
-      if (piece.trim()) push(!from ? piece.trimEnd() : /^\s*<\/?details\b/i.test(piece) ? piece.trim() : asText(piece.trim()), at)
+      const within = tags.filter((tag) => tag.from >= from && tag.from < cut)
+      if (piece.trim()) push(!from ? piece.trimEnd() : /^\s*<\/?details\b/i.test(piece) ? piece.trim() : asText(piece.trim()), at, within)
       from = cut
     }
+    // The underline of a heading's line that was cut underlines none of its pieces: a blank line ends the last.
+    if (at + 1 < lines.length && SETEXT.test(lines[at + 1])) push('', at, [])
   })
   return out
 }
@@ -587,7 +593,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   const body = stripBlockIds(uncommented, rawOf)
   // A details tag in the middle of a line, put on a line of its own (the lines after it carry on as before).
   // Display math is made code first, line for line, so no tag in it is moved.
-  const { lines: bodyLines, code, raw, origins } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins)
+  const { lines: bodyLines, code, raw, origins, depths } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
@@ -709,15 +715,18 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     const block = nesting < MAX_NESTING ? HTML_BLOCK_OPEN.exec(lines[i]) : null
     if (block) {
       const held = [lines[i]]
-      let depth = tagDepth(lines[i], block[1])
+      // A details block is closed where the split paired its tag: it counts the same tags on every line (`depths`).
+      const isDetails = block[1].toLowerCase() === 'details'
+      let depth = isDetails ? depths[i] : tagDepth(lines[i], block[1])
       let blockFence: string | null = null
       while (depth > 0 && i + 1 < lines.length) {
         i++
         held.push(lines[i])
         const after = fenceAfter(lines[i], blockFence)
-        const code = blockFence !== null || after !== null
+        const inFence = blockFence !== null || after !== null
         blockFence = after
-        if (!code) depth += tagDepth(lines[i], block[1])
+        if (isDetails) depth += depths[i]
+        else if (!inFence) depth += tagDepth(lines[i], block[1])
       }
       const text = held.join('\n')
       const open = text.indexOf(block[0].trimStart()) + block[0].trimStart().length
@@ -735,8 +744,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         continue
       }
       // What is inside is read from a piece of the file: its line numbers are not the file's.
-      const readInner = (inner: string): Segment[] =>
-        noteSegments(inner, notePath, true, nesting + 1).map(function line(segment): Segment {
+      const readInner = (inner: string, inHtml: boolean = true): Segment[] =>
+        noteSegments(inner, notePath, inHtml, nesting + 1).map(function line(segment): Segment {
           // A fold takes the alignment to what it folds.
           if (segment.kind === 'fold') return { ...segment, segments: segment.segments.map(line) }
           if (segment.kind === 'tasks') return { ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) }
@@ -752,7 +761,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       // A details block is read by one rule (`readDetails`): a fold, shut unless it has `open`, or its body
       // with its own summaries as bold lines; the blocks it holds are read the same way, each by its own.
       const details = readDetails(inner, close >= open)
-      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body) })
+      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body, !details.afterBlank) })
       else segments.push(...readInner(details.body))
       continue
     }
