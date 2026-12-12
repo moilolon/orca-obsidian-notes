@@ -266,13 +266,15 @@ test('each pattern of a link, an address, a mark and a heading reads its worst l
 
 test('a deep list and runs of backticks, each shorter, are read in time that grows with their size, not with their depth or count too', () => {
   // A size that grows with the square of the depth or of the count, so a cost per line or per run that grows with it makes
-  // the size to the power 1.5, which a larger factor tells from linear. Each case times the one function that reads it, so
+  // the size to the power 1.5, which a larger factor tells from linear: 256 times for the lists, where a cost per line that
+  // grows with the depth gives 4,096 times against a limit of 1,024 (64 for inline code, past whose million characters V8
+  // reads its patterns another way). Each case times the one function that reads it, so
   // the rest of the reading, linear, does not hide it: the items a line is inside (`codeLines`) and inline code (`mapOutsideCode`).
   const lines = (text: string): unknown => codeLines(text.split('\n'))
   const shorter = (size: number): string => `a ${Array.from({ length: Math.round(Math.sqrt(size * 2)) }, (_unused, at) => '`'.repeat(at + 1)).reverse().join(' ')}`
   const failed = [
-    grows('a deep list', nested('-'), lines, 64, 1.5),
-    grows('a deep numbered list', nested('1.'), lines, 64, 1.5),
+    grows('a deep list', nested('-'), lines, 256, 1.5),
+    grows('a deep numbered list', nested('1.'), lines, 256, 1.5),
     grows('runs of backticks, each shorter', shorter, (text) => mapOutsideCode(text, (prose) => prose), 64, 1.5)
   ].filter(Boolean)
   assert.deepEqual(failed, [])
