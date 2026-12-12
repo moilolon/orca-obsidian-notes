@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { splitTitle } from './sections'
-import { noteSegments, renumberable, taskOnLine, taskParts, taskTickable, tickable } from './segments'
+import { allSegments, noteSegments, renumberable, taskOnLine, taskParts, taskTickable, tickable } from './segments'
 import type { Segment, Task } from './types'
 
 test('turns an Obsidian callout into its own segment', () => {
@@ -225,8 +225,46 @@ test('gives a task the number of its line in the file and that line as the file 
     assert.deepEqual(tasks(crlf), tasks(lf), JSON.stringify(lf))
     assert.deepEqual(noteSegments(crlf), noteSegments(lf), JSON.stringify(lf))
   }
-  // A task in code is no task; one in an HTML block has no line, for the block is read from a piece of the file.
-  assert.deepEqual(tasks('```\n- [ ] Code\n```\n<div align="center">\n\n- [ ] Inside\n\n</div>\n- [ ] After'), [[undefined, undefined], [9, '- [ ] After']])
+  // A task in code is no task; one in an HTML block on a whole line of the file has that line.
+  assert.deepEqual(tasks('```\n- [ ] Code\n```\n<div align="center">\n\n- [ ] Inside\n\n</div>\n- [ ] After'), [[6, '- [ ] Inside'], [9, '- [ ] After']])
+})
+
+test('a task inside a details block or another HTML block keeps its line and that line when it is a whole line of the file', () => {
+  const tasks = (text: string) => allSegments(noteSegments(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : [])).map((task) => [task.text, task.line, task.raw])
+  // In a fold, a div, a fold inside a fold and a fold inside a div, with front matter, a comment and CRLF before.
+  const note = '---\ntags: [a]\n---\n%% c\nd %%\n<details>\n<summary>S</summary>\n\n- [ ] In fold %%x%%\n\n<details><summary>T</summary>\n\n  - [x] Deeper\n\n</details>\n</details>\n\n<div align="center">\n\n- [ ] In div\n\n<details>\n<summary>U</summary>\n\n- [ ] Fold in div\n\n</details>\n\n</div>'
+  const expected = [
+    ['In fold', 9, '- [ ] In fold %%x%%'],
+    ['Deeper', 13, '  - [x] Deeper'],
+    ['In div', 20, '- [ ] In div'],
+    ['Fold in div', 25, '- [ ] Fold in div']
+  ]
+  assert.deepEqual(tasks(note), expected)
+  assert.deepEqual(tasks(note.replace(/\n/g, '\r\n')), expected)
+  // A summary without a blank line after it: the line after it is the block's whole, but one indented loses its indentation.
+  assert.deepEqual(tasks('<details><summary>S</summary>\n- [ ] Whole\n</details>'), [['Whole', 2, '- [ ] Whole']])
+  assert.deepEqual(tasks('<details><summary>S</summary>\n  - [ ] Cut\n</details>'), [['Cut', undefined, undefined]])
+  // A line cut out of a longer one keeps neither: after an opening tag, before a closing one, after a summary, or on a
+  // line a details block opens in the middle of.
+  assert.deepEqual(tasks('<div>- [ ] Cut\n\n</div>'), [['Cut', undefined, undefined]])
+  assert.deepEqual(tasks('<div>\n\n- [ ] Cut</div>'), [['Cut', undefined, undefined]])
+  assert.deepEqual(tasks('<details><summary>S</summary>- [ ] Cut\n\n</details>'), [['Cut', undefined, undefined]])
+  assert.deepEqual(tasks('Text <details><summary>S</summary>\n\n- [ ] Whole\n\n</details> - [ ] After'), [['Whole', 3, '- [ ] Whole']])
+  // What follows a block's closing tag on its line is read again, as no whole line.
+  assert.deepEqual(tasks('<p>a</p><div>- [ ] Cut</div>\n- [ ] Top'), [['Cut', undefined, undefined], ['Top', 2, '- [ ] Top']])
+  // A block that never closes holds the rest of the note, whose lines are whole; a table handed on whole holds no task.
+  assert.deepEqual(tasks('<div>\n\n- [ ] Held'), [['Held', 3, '- [ ] Held']])
+  assert.deepEqual(tasks('<table>\n<tr><td>\n\n- [ ] In a cell\n\n</td></tr>\n</table>'), [])
+})
+
+test('a numbered task that recurs inside a block renumbers only a list of whole lines of the block, as the worker reads the file', () => {
+  const numbered = (text: string) => allSegments(noteSegments(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : [])).filter((task) => !task.plain).map((task) => [task.line, task.renumber, taskTickable(task)])
+  // Its list ends at a blank line inside the fold: it can be renumbered.
+  assert.deepEqual(numbered('<details><summary>S</summary>\n\n1. [ ] Wash 🔁 every week\n2. [ ] Dry\n\n</details>'), [[3, true, true], [4, true, true]])
+  // The closing tag on the line after the list is a shape not held, in the file as here.
+  assert.deepEqual(numbered('<details><summary>S</summary>\n\n1. [ ] Wash 🔁 every week\n2. [ ] Dry\n</details>'), [[3, false, false], [4, false, true]])
+  // The file's list runs onto a line the block cuts: not the block's lines, so not renumbered here.
+  assert.deepEqual(numbered('<div>\n\n1. [ ] Wash 🔁 every week\n2. Dry</div>'), [[3, false, false]])
 })
 
 test('says which task lines can be pressed: [ ], [x] and [X], and, when they recur, only with a rule that is read', () => {

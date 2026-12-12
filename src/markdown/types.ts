@@ -95,7 +95,7 @@ export type TaskPriority = 'highest' | 'high' | 'medium' | 'low' | 'lowest'
  * the fields the Tasks plugin writes at the end of the line. Each field is there only when the line
  * has it; days are `YYYY-MM-DD`. `others` names the fields that have no chip (created, cancelled,
  * id, depends on, on completion): they stay in `text`. `line` and `raw` are there when the reader can
- * say where the task is in the file; a task inside an HTML block has neither.
+ * say where the task is in the file; inside an HTML block, only when its line is a whole line of the file.
  */
 export type Task = {
   level: number

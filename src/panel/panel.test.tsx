@@ -1203,7 +1203,7 @@ test('stays within a few passes over the vault on each render after Expand all r
   await view.unmount()
 })
 
-const TASKS_NOTE = '# Chores\n\n- [ ] Buy milk\n- [x] Sent the form ✅ 2026-03-01\n- [ ] Water the beds 🔁 every month on the 2nd Tuesday\n- [/] Paint the door\n- [-] Drop the plan\n\n<div align="center">\n\n- [ ] Inside a block\n\n</div>\n'
+const TASKS_NOTE = '# Chores\n\n- [ ] Buy milk\n- [x] Sent the form ✅ 2026-03-01\n- [ ] Water the beds 🔁 every month on the 2nd Tuesday\n- [/] Paint the door\n- [-] Drop the plan\n\n<div align="center">- [ ] Cut from its line\n\n</div>\n'
 
 test('pressing the box of a task asks the worker to tick it with the raw line, and shows the note it wrote', async () => {
   const notes: Record<string, string> = { 'Docs/Chores.md': TASKS_NOTE }
@@ -1219,7 +1219,7 @@ test('pressing the box of a task asks the worker to tick it with the raw line, a
     locale: 'en',
     persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
   })
-  // Only an open task of a mark and a line the reader can give has a button; the others keep their box as text.
+  // Only an open task of a mark and a whole line of the file the reader can give has a button; the others keep their box as text.
   assert.equal(view.findAll({ type: 'Button', text: '⬜' }).length, 1)
   assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 1)
   for (const box of ['🔄', '❌']) assert.equal(view.findAll({ type: 'Button', text: box }).length, 0, box)
@@ -1230,6 +1230,34 @@ test('pressing the box of a task asks the worker to tick it with the raw line, a
   assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 2)
   await view.press(view.findAll({ type: 'Button', text: '✅' })[1])
   assert.deepEqual(ticks[1], { vault: VAULT, path: 'Docs/Chores.md', line: 4, raw: '- [x] Sent the form ✅ 2026-03-01', done: false })
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('a task inside a fold is pressed as one outside it, and the fold stays open when the note is read again', async () => {
+  const notes: Record<string, string> = { 'Docs/Chores.md': '# Chores\n\n<details>\n<summary>Weekly</summary>\n\n- [ ] Water the beds\n\n</details>\n' }
+  const ticks: unknown[] = []
+  const view = await mount(panel, {
+    host: host([VAULT], notes, undefined, DOCS, {
+      'notes.tick': (params) => {
+        ticks.push(params)
+        notes[params.path] = notes[params.path].replace(params.raw, '- [x] Water the beds ✅ 2026-03-10')
+        return { done: params.done }
+      }
+    }),
+    locale: 'en',
+    persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Chores.md' } }
+  })
+  const fold = () => view.find({ type: 'Collapsible', label: 'Weekly' })
+  assert.equal(fold()?.props.open, false)
+  await view.toggle({ type: 'Collapsible', label: 'Weekly' })
+  assert.equal(fold()?.props.open, true)
+  await view.press(view.find({ type: 'Button', text: '⬜' })!)
+  assert.deepEqual(ticks, [{ vault: VAULT, path: 'Docs/Chores.md', line: 6, raw: '- [ ] Water the beds', done: true }])
+  // The note is read again: the task is done, its box can untick it, and the fold is as the person left it.
+  assert.equal(view.findAll({ type: 'Button', text: '✅' }).length, 1)
+  assert.equal(fold()?.props.open, true)
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
   await view.unmount()

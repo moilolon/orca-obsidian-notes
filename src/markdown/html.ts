@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, HIGHLIGHT, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, TAG_NAME, UNESCAPED } from './code'
+import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, fenceAfter, HIGHLIGHT, IMG_TAG_MAX, inlineMathAsCode, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, TAG_NAME, UNESCAPED } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -103,8 +103,46 @@ const UNREAD_SUMMARY = String.raw`(<summary\b)`
 /** A details tag, which opens or closes a block inside, a summary, or one too long to read. */
 const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details(?=[\s/>])[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
 
-/** How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. */
-export type DetailsReading = { fold: true; title: string; body: string; afterBlank: boolean } | { fold: false; body: string }
+/**
+ * How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. `lines` says, for each
+ * line of the body, the line of the block's text it is whole (`wholeLinesOf`), or undefined for one made or cut.
+ */
+export type DetailsReading = ({ fold: true; title: string; body: string; afterBlank: boolean } | { fold: false; body: string }) & { lines: (number | undefined)[] }
+
+/** A stretch of a text copied from another: at `at` in it, from `from` in the other, `length` characters. */
+export type Copied = { at: number; from: number; length: number }
+
+/**
+ * For each line of `out`, the line of `source` it is whole: every character from the line's start to its end comes from one
+ * stretch `copied` (in order, from `source` in order), and that stretch holds the whole of a line of `source`. Undefined for a
+ * line made, cut out of a longer one, or empty. Linear in both texts.
+ */
+export function wholeLinesOf(out: string, copied: readonly Copied[], source: string): (number | undefined)[] {
+  const lines: (number | undefined)[] = []
+  let stretch = 0
+  // A place in `source` and how many line ends come before it: the places asked only grow.
+  let place = 0
+  let line = 0
+  for (let start = 0; ; ) {
+    const newline = out.indexOf('\n', start)
+    const end = newline < 0 ? out.length : newline
+    while (stretch < copied.length && copied[stretch].at + copied[stretch].length < end) stretch++
+    const span = copied[stretch]
+    let found: number | undefined
+    if (end > start && span && span.at <= start) {
+      const from = span.from + start - span.at
+      const to = span.from + end - span.at
+      if ((from === 0 || source[from - 1] === '\n') && (to === source.length || source[to] === '\n')) {
+        if (from < place) [place, line] = [0, 0]
+        for (; place < from; place++) if (source[place] === '\n') line++
+        found = line
+      }
+    }
+    lines.push(found)
+    if (newline < 0) return lines
+    start = newline + 1
+  }
+}
 
 /**
  * A details block, read by one rule. Its own summaries are the `<summary>` elements it holds outside the
@@ -119,24 +157,51 @@ export type DetailsReading = { fold: true; title: string; body: string; afterBla
  * body follows a blank line (`afterBlank`): then it is Markdown from its first line, which may be indented code.
  */
 export function readDetails(inner: string, closes: boolean): DetailsReading {
+  const asWritten = (): DetailsReading => ({ fold: false, body: inner, lines: wholeLinesOf(inner, [{ at: 0, from: 0, length: inner.length }], inner) })
   const leading = LEADING_SUMMARY.exec(inner)
   if (closes && leading) {
-    const rest = ownSummariesAsBold(inner.slice(leading[0].length))
+    const cut = leading[0].length
+    const rest = ownSummariesAsBold(inner.slice(cut))
+    if (rest.unread) return asWritten()
+    const lines = wholeLinesOf(rest.text, rest.copied.map((span) => ({ ...span, from: span.from + cut })), inner)
     // A blank line after the summary ends the block's HTML: its body is read as Markdown from its first line.
-    return rest.unread ? { fold: false, body: inner } : { fold: true, title: summaryText(leading[1]), body: rest.text, afterBlank: /<\/summary\s*>[ \t]*\r?\n[ \t]*\r?\n/i.test(leading[0]) }
+    return { fold: true, title: summaryText(leading[1]), body: rest.text, afterBlank: /<\/summary\s*>[ \t]*\r?\n[ \t]*\r?\n/i.test(leading[0]), lines }
   }
-  const { text, found, unread } = ownSummariesAsBold(inner)
-  if (unread) return { fold: false, body: inner }
-  return closes && !found ? { fold: true, title: '', body: text, afterBlank: false } : { fold: false, body: text }
+  const { text, found, unread, copied } = ownSummariesAsBold(inner)
+  if (unread) return asWritten()
+  const lines = wholeLinesOf(text, copied, inner)
+  return closes && !found ? { fold: true, title: '', body: text, afterBlank: false, lines } : { fold: false, body: text, lines }
 }
 
-/** A text's own summaries (outside the details blocks it holds and outside fences) as bold lines, and whether it had one. */
-function ownSummariesAsBold(text: string): { text: string; found: boolean; unread: boolean } {
+/**
+ * A text's own summaries (outside the details blocks it holds and outside fences, read a run of lines outside a fence at a
+ * time, as `mapOutsideFences` reads them) as bold lines, whether it had one, and the stretches of the text kept as written (`copied`).
+ */
+function ownSummariesAsBold(text: string): { text: string; found: boolean; unread: boolean; copied: Copied[] } {
   let depth = 0
   let found = false
   let unread = false
-  const bolded = mapOutsideFences(text, (outside) => {
-    let out = ''
+  let out = ''
+  const copied: Copied[] = []
+  // Where the run of lines read now starts in `out`, and where the white space that ends what it has made so far starts.
+  let base = 0
+  let tail = 0
+  const append = (piece: string): void => {
+    let last = piece.length
+    while (last > 0 && /\s/.test(piece[last - 1])) last--
+    if (last > 0) tail = out.length + last
+    out += piece
+  }
+  const copy = (from: number, to: number): void => {
+    if (to <= from) return
+    const last = copied[copied.length - 1]
+    if (last && last.at + last.length === out.length && last.from + last.length === from) last.length += to - from
+    else copied.push({ at: out.length, from, length: to - from })
+    append(text.slice(from, to))
+  }
+  const bold = (start: number, end: number): void => {
+    base = tail = out.length
+    const outside = text.slice(start, end)
     let at = 0
     for (const match of outside.matchAll(DETAILS_OR_SUMMARY)) {
       const [whole, closing, summary, tooLong] = match
@@ -147,16 +212,41 @@ function ownSummariesAsBold(text: string): { text: string; found: boolean; unrea
       if (summary === undefined) depth = Math.max(0, depth + (closing ? -1 : 1))
       if (summary === undefined || depth > 0) continue
       found = true
-      out += outside.slice(at, match.index)
+      copy(start + at, start + match.index)
       at = match.index + whole.length
       const shown = summary.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
       // A line of its own: text before it, on its line or on the line above, is set apart by a blank line.
-      const apart = !out.trim() || /\n[ \t]*\n[ \t]*$/.test(out) ? '' : /\n[ \t]*$/.test(out) ? '\n' : '\n\n'
-      if (shown) out += `${apart}**${shown}**\n\n`
+      const ending = out.slice(tail)
+      const apart = tail === base || /\n[ \t]*\n[ \t]*$/.test(ending) ? '' : /\n[ \t]*$/.test(ending) ? '\n' : '\n\n'
+      if (shown) append(`${apart}**${shown}**\n\n`)
     }
-    return out + outside.slice(at)
-  })
-  return { text: bolded, found, unread }
+    copy(start + at, end)
+  }
+  // Each run of lines outside a fence is read alone; the fences and the line ends between the runs stay as written.
+  let fence: string | null = null
+  let kept = 0
+  let run = -1
+  let start = 0
+  for (const line of text.split('\n')) {
+    const next = fenceAfter(line.replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      if (run >= 0) {
+        copy(kept, run)
+        bold(run, start - 1)
+        kept = start - 1
+        run = -1
+      }
+    } else if (run < 0) run = start
+    fence = next
+    start += line.length + 1
+  }
+  if (run >= 0) {
+    copy(kept, run)
+    bold(run, text.length)
+    kept = text.length
+  }
+  copy(kept, text.length)
+  return { text: out, found, unread, copied }
 }
 
 /** The tags a table's cell may hold and keep: inline HTML that Orca's Markdown draws within a line. */

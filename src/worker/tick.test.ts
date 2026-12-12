@@ -4,9 +4,9 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { noteSegments, taskTickable } from '../markdown/segments'
+import { allSegments, noteSegments, taskTickable } from '../markdown/segments'
 import { MAX_NOTE_BYTES } from './notes'
-import { seams, tickedLine, tickNote } from './tick'
+import { nextOccurrence, seams, tickedLine, tickNote } from './tick'
 import * as main from './worker'
 
 const DAY = '2026-03-10'
@@ -125,6 +125,72 @@ test('finds the line through the front matter and comments the reader leaves out
     const [, second] = tasks
     await tickNote(file, second.line!, second.raw!, true, DAY)
     assert.equal(readFileSync(file, 'utf8'), text.replace('- [ ] This one %%inline%% 📅 2026-03-04', `- [x] This one %%inline%% 📅 2026-03-04 ✅ ${DAY}`))
+  })
+})
+
+/** The tasks the reader gives a note, those inside folds and blocks included. */
+function tasksOf(text: string) {
+  return allSegments(noteSegments(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+}
+
+test('ticks and unticks a task inside a fold and inside a div by the line and raw the reader gives, and changes no other byte', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const lf = '---\ntags: [a]\n---\n# Blocks\n%% a\ncomment %%\n<details>\n<summary>Week</summary>\n\n- [ ] In fold %%x%% 📅 2026-03-04\n\n<details><summary>Inner</summary>\n\n  - [ ] Deeper\n\n</details>\n</details>\n\n<div align="center">\n\n- [ ] In div\n\n</div>\nLast line'
+    for (const text of [lf, lf.replace(/\n/g, '\r\n'), `﻿${lf.slice(lf.indexOf('# Blocks'))}`]) {
+      const before = Buffer.from(text, 'utf8')
+      const tasks = tasksOf(text)
+      assert.deepEqual(tasks.map((task) => task.text.split(' 📅')[0]), ['In fold', 'Deeper', 'In div'])
+      for (const task of tasks) {
+        assert.ok(taskTickable(task), task.text)
+        writeFileSync(file, before)
+        await tickNote(file, task.line!, task.raw!, true, DAY)
+        const lines = text.split('\n')
+        const end = lines[task.line! - 1].endsWith('\r') ? '\r' : ''
+        lines[task.line! - 1] = tickedLine(task.raw!, true, DAY) + end
+        assert.deepEqual(bytesOf(file), Buffer.from(lines.join('\n'), 'utf8'), task.text)
+        // Read again, the ticked task is at its line, and unticking it gives the bytes back.
+        const ticked = tasksOf(readFileSync(file, 'utf8')).find((item) => item.line === task.line)!
+        assert.equal(ticked.status, 'done')
+        await tickNote(file, ticked.line!, ticked.raw!, false, DAY)
+        assert.deepEqual(bytesOf(file), before, task.text)
+      }
+    }
+  })
+})
+
+test('ticking a task that recurs inside a fold writes its next occurrence above it, inside the block, and renumbers a list of the block', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    const text = '# Chores\n\n<details>\n<summary>Week</summary>\n\n- [ ] Water 🔁 every week 📅 2026-03-06\n1. [ ] Turn 🔁 every week 📅 2026-03-06\n2. [ ] Rake\n\n</details>\n'
+    writeFileSync(file, text)
+    const [water] = tasksOf(text)
+    assert.deepEqual([water.line, water.raw, taskTickable(water)], [6, '- [ ] Water 🔁 every week 📅 2026-03-06', true])
+    await tickNote(file, water.line!, water.raw!, true, DAY)
+    assert.equal(nextOccurrence(water.raw!, DAY), '- [ ] Water 🔁 every week 📅 2026-03-13')
+    const watered = text.replace(water.raw!, `- [ ] Water 🔁 every week 📅 2026-03-13\n- [x] Water 🔁 every week 📅 2026-03-06 ✅ ${DAY}`)
+    assert.equal(readFileSync(file, 'utf8'), watered)
+    // Both occurrences are in the fold, each at its own line.
+    const [fold] = noteSegments(watered).filter((segment) => segment.kind === 'fold')
+    assert.ok(fold && fold.kind === 'fold')
+    const turn = tasksOf(watered).find((task) => task.text.startsWith('Turn'))!
+    assert.deepEqual([turn.line, turn.renumber, taskTickable(turn)], [8, true, true])
+    await tickNote(file, turn.line!, turn.raw!, true, DAY)
+    assert.equal(readFileSync(file, 'utf8'), watered.replace(`${turn.raw!}\n2. [ ] Rake`, `1. [ ] Turn 🔁 every week 📅 2026-03-13\n2. [x] Turn 🔁 every week 📅 2026-03-06 ✅ ${DAY}\n3. [ ] Rake`))
+  })
+})
+
+test('a task on a line cut out of a longer one has no line to press, and the worker refuses its piece, writing nothing', async () => {
+  await inFolder(async (folder) => {
+    const file = join(folder, 'Note.md')
+    for (const text of ['<div>- [ ] Cut</div>\n', '<div>\n\n- [ ] Cut</div>\n', '<details><summary>S</summary>- [ ] Cut\n\n</details>\n']) {
+      writeFileSync(file, text)
+      const [task] = tasksOf(text)
+      assert.deepEqual([task.text, task.line, task.raw, taskTickable(task)], ['Cut', undefined, undefined, false], text)
+      const line = text.split('\n').findIndex((item) => item.includes('Cut')) + 1
+      assert.equal(await refused(tickNote(file, line, '- [ ] Cut', true, DAY)), 'task_line_changed', text)
+      assert.equal(readFileSync(file, 'utf8'), text)
+    }
   })
 })
 

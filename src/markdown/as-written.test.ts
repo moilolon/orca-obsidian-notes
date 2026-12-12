@@ -115,7 +115,7 @@ test('a details block is open only with the open attribute, and says nothing of 
   assert.equal(fold('<details><summary>A **bold** [link](https://e.com)\n  title</summary>x</details>').title, 'A bold link title')
 })
 
-test('a details block inside a details block is a fold inside the fold, and tasks inside it keep no line', () => {
+test('a details block inside a details block is a fold inside the fold, and a task inside it keeps its line in the file', () => {
   const [outer] = read('<details open>\n<summary>Outer</summary>\n\nOuter text.\n\n<details>\n<summary>Inner</summary>\n\n- [ ] A task\n\n</details>\n\n</details>') as Extract<Segment, { kind: 'fold' }>[]
   assert.equal(outer.title, 'Outer')
   assert.equal(outer.segments.length, 2)
@@ -123,7 +123,7 @@ test('a details block inside a details block is a fold inside the fold, and task
   assert.equal(inner.kind, 'fold')
   assert.equal(inner.title, 'Inner')
   assert.equal(inner.open, false)
-  assert.deepEqual(inner.segments, [{ kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'A task' }] }])
+  assert.deepEqual(inner.segments, [{ kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'A task', line: 9, raw: '- [ ] A task' }] }])
 })
 
 test('a details block inside a div is a fold, aligned like what it holds', () => {
@@ -1359,8 +1359,8 @@ test('an HTML block closes by the strictest reading that closes it: code tags on
   assert.deepEqual(read(span)[0], { kind: 'markdown', text: '<table> W\n\nUse `</table>` x' })
   assert.deepEqual(noteLinks(span, 'Docs/Note.md'), [{ label: 'x', target: 'Docs/n.md' }])
   assert.deepEqual(lines('<p>\n\nUse `</p>` here\n\n- [ ] t'), [5])
-  // A tag in a code span counts for nothing while a real one closes the block: the task between them is inside.
-  assert.deepEqual(lines('<div>\nUse `</div>` here\n\n- [ ] t\n\n</div>'), [undefined])
+  // A tag in a code span counts for nothing while a real one closes the block: the task between them is inside, on a whole line of its own.
+  assert.deepEqual(lines('<div>\nUse `</div>` here\n\n- [ ] t\n\n</div>'), [4])
 })
 
 test("what follows a block's closing tag on its line opens a block only where one closes it, never a details block or a table", () => {
@@ -1422,5 +1422,6 @@ test("an HTML block's tag name ends at a space, a slash or a closing bracket, as
   assert.deepEqual(lines('<div</div>\n- [ ] t'), [2])
   assert.deepEqual(lines('<details</details>\n- [ ] t'), [2])
   assert.deepEqual(lines('<div>\n<div</div>\n</div>\n- [ ] t'), [4])
-  assert.deepEqual(lines('<div/>\n- [ ] t'), [undefined])
+  // A block that never closes holds the rest of the note: the task is inside it, on a whole line of its own.
+  assert.deepEqual(lines('<div/>\n- [ ] t'), [2])
 })
