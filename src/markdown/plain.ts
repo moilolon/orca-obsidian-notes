@@ -7,7 +7,7 @@
  */
 
 /** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets. */
-const INLINE_MARKS = /\*\*|__|\*|`|\[|\]\([^)]*\)|\]/g
+const INLINE_MARKS = /\*\*|__|~~|\*|`|\[|\]\([^)]*\)|\]/g
 
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
