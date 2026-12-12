@@ -6,7 +6,7 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, eachProse, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
+import { ADDRESS_MAX, FOOTNOTE_MAX, LABEL_MAX, LINK_TEXT_MAX, TAG_MAX, eachProse, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
@@ -240,6 +240,130 @@ function tagDepth(line: string, tag: string): number {
   const opens = tagRegion(line).match(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))?.length || 0
   const closes = line.match(new RegExp(`</${tag}\\s*>`, 'gi'))?.length || 0
   return opens - closes
+}
+
+/** A details tag, open or closing, as `splitDetailsLines` finds it. */
+const DETAILS_TAG = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>`, 'gi')
+/** A link's text or a bracketed one: a tag inside is its text, not a block. */
+const BRACKETED = new RegExp(String.raw`\[(?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]`, 'g')
+/** A line of its own kind, not a paragraph's: a heading, a quote or callout, a table row, a footnote's definition or a definition list's (a list item and a task are `LIST_ITEM`). */
+const STRUCTURED = new RegExp(String.raw`^\s{0,3}(?:#{1,6}(?:\s|$)|>|\||:\s|\[\^[^\]\n]{1,${LABEL_MAX}}\]:)`)
+/** A line that underlines the one above it as a heading. */
+const SETEXT = /^ {0,3}(?:=+|-+)\s*$/
+/** How a line read alone would start a block: a fence, a heading, a quote, a list item or task, a rule, an underline, a definition, a footnote's definition. */
+const BLOCK_MARK = new RegExp(String.raw`^(?:\`{3,}|~{3,}|#{1,6}(?:\s|$)|>|[-+*](?:\s|$)|[-*_](?:\s*[-*_]){2,}\s*$|=+\s*$|-+\s*$|:\s|\[\^[^\]\n]{1,${LABEL_MAX}}\]:)`)
+
+/**
+ * The details tags of a line that count, open or closing, in order: none that is escaped, in code or in a link's
+ * text (`replaceInProse`, `BRACKETED`). The one answer for `splitDetailsLines` and, through its `depths`, the block reader.
+ */
+function detailsTags(line: string): { from: number; to: number; closing: boolean }[] {
+  const tags: { from: number; to: number; closing: boolean }[] = []
+  if (!/<\/?details\b/i.test(line)) return tags
+  const brackets = [...line.matchAll(BRACKETED)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
+  replaceInProse(
+    line,
+    DETAILS_TAG,
+    (match) => {
+      let slashes = 0
+      while (match.index - slashes > 0 && line[match.index - slashes - 1] === '\\') slashes++
+      if (slashes % 2) return undefined
+      tags.push({ from: match.index, to: match.index + match[0].length, closing: !!match[1] })
+      return match[0]
+    },
+    () => true,
+    brackets
+  )
+  return tags
+}
+
+/**
+ * A piece of text that starts a line only because a tag was cut out before it, kept text: its first mark
+ * escaped when a line starting so would start a block (`BLOCK_MARK`, a reference definition). An HTML block
+ * it starts with is read as one, as on a line of its own.
+ */
+function asText(piece: string): string {
+  const numbered = /^(\d{1,9})([.)])(?=\s|$)/.exec(piece)
+  if (numbered) return `${numbered[1]}\\${piece.slice(numbered[1].length)}`
+  return BLOCK_MARK.test(piece) || isReferenceDefinition(piece) ? `\\${piece}` : piece
+}
+
+/**
+ * The lines with each details block's tags on lines of their own, by one rule: a `<details>` opens a block only
+ * on a paragraph's line (one that is no heading, setext's included, quote, callout, table row, list item,
+ * task, footnote's definition or definition list's) and only when a closing tag pairs with it (the tags paired
+ * over the whole note first: one that never closes stays text of its line), and there it starts a line; a
+ * `</details>` that closes a block (the last tag still open is a block's, opened on that line or an earlier one)
+ * ends its line, the text after it on a line of its own. Every other tag
+ * stays where it is, as text of its line. Never in code, display math (the lines come with it made code) or an
+ * HTML table; only the tags `detailsTags` counts; a heading's line a setext underline follows, once cut, is
+ * ended by a blank line, so the underline is a rule, not one piece's heading. Each line
+ * answers how many of the tags it counts it opens, less those it closes (`depths`): the block reader closes a
+ * details block by them, so it pairs the tags the split pairs, line for line. A piece after a cut starts
+ * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
+ * `origins` are given and answered line for line.
+ */
+function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[] } {
+  type Found = ReturnType<typeof detailsTags>[number] & { block: boolean; paired: boolean }
+  // First every tag that counts, paired over the whole note: a closing tag with the last one still open.
+  const found: Found[][] = []
+  const open: Found[] = []
+  let fence: string | null = null
+  lines.forEach((line, at) => {
+    const next = fenceAfter(line, fence)
+    const inCode = fence !== null || next !== null
+    fence = next
+    const tags = inCode || code[at] || raw[at] ? [] : detailsTags(line)
+    const prose = tags.length > 0 && !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
+    found.push(
+      tags.map((tag) => {
+        const entry: Found = { ...tag, block: prose, paired: false }
+        if (!tag.closing) open.push(entry)
+        else {
+          const opener = open.pop()
+          if (opener) {
+            opener.paired = true
+            entry.paired = true
+            entry.block = opener.block
+          } else entry.block = false
+        }
+        return entry
+      })
+    )
+  })
+  // Then the cuts, only at the tags of a block that pairs: one that never closes is text of its line.
+  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[], depths: [] as number[] }
+  const push = (line: string, at: number, tags: readonly Found[]): void => {
+    out.lines.push(line)
+    out.code.push(code[at])
+    out.raw.push(raw[at])
+    out.origins.push(origins[at])
+    out.depths.push(tags.reduce((depth, tag) => depth + (tag.closing ? -1 : 1), 0))
+  }
+  lines.forEach((line, at) => {
+    const tags = found[at]
+    const cuts: number[] = []
+    tags.forEach((tag, index) => {
+      if (!tag.block || !tag.paired) return
+      if (!tag.closing && line.slice(cuts[cuts.length - 1] ?? 0, tag.from).trim()) cuts.push(tag.from)
+      if (tag.closing && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) cuts.push(tag.to)
+    })
+    if (!cuts.length) return push(line, at, tags)
+    let from = 0
+    // The tags of each piece, taken in order once.
+    let next = 0
+    for (const cut of [...cuts, line.length]) {
+      const piece = line.slice(from, cut)
+      const first = next
+      while (next < tags.length && tags[next].from < cut) next++
+      const within = tags.slice(first, next)
+      if (piece.trim()) push(!from ? piece.trimEnd() : /^\s*<\/?details\b/i.test(piece) ? piece.trim() : asText(piece.trim()), at, within)
+      from = cut
+    }
+    // The underline of a heading's line that was cut underlines none of its pieces: a blank line ends the last.
+    if (at + 1 < lines.length && SETEXT.test(lines[at + 1])) push('', at, [])
+  })
+  return out
 }
 
 /** The code lines, and those of each HTML table block, from its opening tag to its closing one. */
@@ -594,12 +718,15 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   // the file: a task says where it is, so a press can find it again.
   const stripped = stripFrontMatter(text)
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
-  const origins: number[] = []
+  const fileOrigins: number[] = []
   const written = stripped.split('\n')
   // Which lines are code, or an HTML table that goes on as HTML, read by no Markdown: no pass rewrites them, comments,
   // block ids, display math and references included.
-  const { uncommented, code, raw } = readNote(stripped, inHtml, origins)
-  const body = stripBlockIds(uncommented, raw)
+  const { uncommented, code: codeOf, raw: rawOf } = readNote(stripped, inHtml, fileOrigins)
+  const body = stripBlockIds(uncommented, rawOf)
+  // A details tag in the middle of a line, put on a line of its own (the lines after it carry on as before).
+  // Display math is made code first, line for line, so no tag in it is moved.
+  const { lines: bodyLines, code, raw, origins, depths } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
@@ -682,8 +809,12 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     flushPlain()
     pending = []
   }
-  // Reference links written out, and display math as code, each line for line: a task finds its line again.
-  const lines = readableLines(body, code, raw)
+  // Reference links written out, line for line (display math is code already): a task finds its line again.
+  const lines = resolveReferenceLinks(
+    bodyLines,
+    code,
+    raw.map((isRaw, at) => isRaw && !code[at])
+  )
   // The last line of the list the loop is in, and whether that list holds a numbered task: a numbered
   // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
   let listEnd = -1
@@ -717,15 +848,18 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     const block = nesting < MAX_NESTING ? HTML_BLOCK_OPEN.exec(lines[i]) : null
     if (block) {
       const held = [lines[i]]
-      let depth = tagDepth(lines[i], block[1])
+      // A details block is closed where the split paired its tag: it counts the same tags on every line (`depths`).
+      const isDetails = block[1].toLowerCase() === 'details'
+      let depth = isDetails ? depths[i] : tagDepth(lines[i], block[1])
       let blockFence: string | null = null
       while (depth > 0 && i + 1 < lines.length) {
         i++
         held.push(lines[i])
         const after = fenceAfter(lines[i], blockFence)
-        const code = blockFence !== null || after !== null
+        const inFence = blockFence !== null || after !== null
         blockFence = after
-        if (!code) depth += tagDepth(lines[i], block[1])
+        if (isDetails) depth += depths[i]
+        else if (!inFence) depth += tagDepth(lines[i], block[1])
       }
       const text = held.join('\n')
       const open = text.indexOf(block[0].trimStart()) + block[0].trimStart().length
@@ -743,8 +877,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         continue
       }
       // What is inside is read from a piece of the file: its line numbers are not the file's.
-      const readInner = (inner: string): Segment[] =>
-        noteSegments(inner, notePath, true, nesting + 1).map(function line(segment): Segment {
+      const readInner = (inner: string, inHtml: boolean = true): Segment[] =>
+        noteSegments(inner, notePath, inHtml, nesting + 1).map(function line(segment): Segment {
           // A fold takes the alignment to what it folds.
           if (segment.kind === 'fold') return { ...segment, segments: segment.segments.map(line) }
           if (segment.kind === 'tasks') return { ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) }
@@ -760,7 +894,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       // A details block is read by one rule (`readDetails`): a fold, shut unless it has `open`, or its body
       // with its own summaries as bold lines; the blocks it holds are read the same way, each by its own.
       const details = readDetails(inner, close >= open)
-      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body) })
+      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body, !details.afterBlank) })
       else segments.push(...readInner(details.body))
       continue
     }

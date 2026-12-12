@@ -44,13 +44,20 @@ const INLINE = new RegExp(
 /** The same marks as patterns of their own, to take them out of a label. */
 const STRONG_MARKS = new RegExp(`${STRONG}|${UNDERSCORE_STRONG}`, 'gu')
 
-/** Text with the marks the panel cannot draw taken out: HTML tags, emphasis, strikethrough, escapes. */
+/** Whether the character at `at` is escaped: an odd number of backslashes before it. */
+function escapedAt(text: string, at: number): boolean {
+  let slashes = 0
+  while (at - slashes > 0 && text[at - slashes - 1] === '\\') slashes++
+  return slashes % 2 === 1
+}
+
+/** Text with the marks the panel cannot draw taken out: HTML tags (an escaped `<` is none), emphasis, strikethrough, escapes (of any ASCII punctuation, as CommonMark has them). */
 function plainInline(text: string): string {
-  return throughTags(text, (head) => head.replace(HTML_TAG, ''))
+  return throughTags(text, (head) => head.replace(HTML_TAG, (tag: string, at: number) => (escapedAt(head, at) ? tag : '')))
     .replace(/~~/g, '')
     .replace(new RegExp(HIGHLIGHT, 'gu'), '$1')
     .replace(/(^|[^*\\])\*(?=\S)([^*]+?)\*/g, '$1$2')
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~])/g, '$1')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
 
 /** A label a button or a link shows (a link's text, a wikilink's alias): plain text, so its strong marks, emphasis, highlight and code marks go too. */
