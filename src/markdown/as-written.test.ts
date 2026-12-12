@@ -1,0 +1,541 @@
+import { assert, test } from 'orca/testing'
+import { stripComments } from './code'
+import { fileLinks, isReferenceDefinition, noteLinks, replaceWikilinks } from './links'
+import { joinWrappedLines, noteSegments } from './segments'
+import type { Segment } from './types'
+
+/** What a note reads as, and what its CRLF twin reads as: the same, which every test below asserts too. */
+function read(text: string, notePath: string = 'Note.md'): Segment[] {
+  const lf = noteSegments(text, notePath)
+  assert.deepEqual(noteSegments(text.replace(/\n/g, '\r\n'), notePath), lf)
+  return lf
+}
+
+/** The text of the one Markdown segment a note reads as. */
+function only(text: string): string {
+  const segments = read(text)
+  assert.equal(segments.length, 1)
+  assert.equal(segments[0].kind, 'markdown')
+  return (segments[0] as Extract<Segment, { kind: 'markdown' }>).text
+}
+
+test('keeps the lines of an indented code block as written, not joined into one', () => {
+  const block = 'A paragraph before it.\n\n    code line one\n    code line two\n\nAfter it.'
+  assert.equal(only(block), block)
+  const tabbed = 'Before.\n\n\tcode one\n\tcode two\n\nAfter.'
+  assert.equal(only(tabbed), tabbed)
+  assert.equal(only('    first\n    second'), '    first\n    second')
+  assert.deepEqual(joinWrappedLines(['Text', '', '    a', '    b']), ['Text', '', '    a', '    b'])
+})
+
+test('still joins the lines a paragraph or a list item wraps over, indented or not', () => {
+  assert.equal(only('One\n    two\n\nThree\n\tfour'), 'One two\n\nThree four')
+  // A paragraph of a list item, indented under it, is prose, not code.
+  assert.equal(only('- item\n\n\tsecond\n\twrapped\n\n- next\n\n    third\n    wrapped'), '- item\n\n\tsecond wrapped\n\n- next\n\n    third wrapped')
+})
+
+test('keeps a setext heading underline on a line of its own', () => {
+  assert.equal(only('A heading\n---------\n\nAnother\n=======\n\nText'), 'A heading\n---------\n\nAnother\n=======\n\nText')
+  assert.equal(only('Short\n--\n'), 'Short\n--\n')
+})
+
+test('keeps each link reference definition on a line of its own', () => {
+  const lines = ['[a]: https://example.com/a "Title"', '[b]: https://example.com/b', '[c]: <https://example.com/c>', 'Text,', 'wrapped.']
+  assert.deepEqual(joinWrappedLines(lines), ['[a]: https://example.com/a "Title"', '[b]: https://example.com/b', '[c]: <https://example.com/c>', 'Text, wrapped.'])
+  // A footnote definition keeps its wrapped lines joined, as before.
+  assert.equal(only('Text.[^1]\n\n[^1]: A footnote\n    on two lines.\n'), 'Text.[^1]\n\n[^1]: A footnote on two lines.\n')
+})
+
+test('keeps the lines of a definition list as written', () => {
+  const text = 'Term one\n: The first definition.\n\nTerm two\n: One,\n: and two.'
+  assert.equal(only(text), text)
+})
+
+test('joins a wrapped line that starts with inline HTML or an autolink, not one that starts a block', () => {
+  assert.equal(only('Press <kbd>Ctrl</kbd> and\n<span>marked</span> and\n<https://example.com/a> end'), 'Press <kbd>Ctrl</kbd> and <span>marked</span> and <https://example.com/a> end')
+  assert.equal(only('Text\n<br>\nmore'), 'Text\n<br>\nmore')
+  // A picture on a line of its own stays its own segment.
+  assert.deepEqual(read('Text\n<img src="a.png">\nmore').map((segment) => segment.kind), ['markdown', 'image', 'markdown'])
+})
+
+test('hides a comment of Obsidian inside a line (it already did: this holds it)', () => {
+  assert.equal(only('Before %%hidden%% after'), 'Before  after')
+  assert.equal(only('- item %%hidden%% text\n- other'), '- item  text\n- other')
+  const callout = read('> [!note] A %%hidden%% title\n> A body %%hidden%% text')[0]
+  assert.deepEqual(callout, { kind: 'callout', tone: 'accent', title: 'A  title', text: 'A body  text' })
+})
+
+test('hides a comment of HTML, inline or over several lines, but not in code', () => {
+  assert.equal(stripComments('Before <!-- hidden --> after'), 'Before  after')
+  assert.equal(stripComments('A\n<!--\nall\nof it\n-->\nB'), 'A\nB')
+  assert.equal(stripComments('A <!-- one\ntwo --> B'), 'A \n B')
+  assert.equal(stripComments('Keep `<!-- code -->` and\n```\n<!-- fenced -->\n```'), 'Keep `<!-- code -->` and\n```\n<!-- fenced -->\n```')
+  assert.equal(stripComments('A <!-- %% --> B %% c %% D'), 'A  B  D')
+  assert.equal(stripComments('A %% <!-- %% B <!-- c -->'), 'A  B ')
+  assert.equal(only('Before <!-- a comment --> after.\n\n<!--\nA block\ncomment\n-->\n\nEnd.'), 'Before  after.\n\n\nEnd.')
+  const origins: number[] = []
+  const text = 'A\n<!--\nx\n-->\nB <!-- y --> C\n\nD'
+  assert.equal(stripComments(text, origins), 'A\nB  C\n\nD')
+  assert.deepEqual(origins, [0, 4, 5, 6])
+})
+
+test('a task keeps its line number and its line as written when a comment of HTML is in it', () => {
+  const [tasks] = read('<!-- top -->\n- [ ] Pay <!-- later --> the bill 📅 2026-02-05\n')
+  assert.equal(tasks.kind, 'tasks')
+  const [task] = (tasks as Extract<Segment, { kind: 'tasks' }>).items
+  assert.equal(task.text, 'Pay  the bill')
+  assert.equal(task.line, 2)
+  assert.equal(task.raw, '- [ ] Pay <!-- later --> the bill 📅 2026-02-05')
+})
+
+test('reads a details block like the rest of a README HTML block: its summary becomes bold text, no tag is left', () => {
+  const block = '<details>\n<summary>A details block</summary>\n\nThe hidden text.\n\n</details>\n\nAfter.'
+  const segments = read(block)
+  const text = segments.map((segment) => (segment.kind === 'markdown' ? segment.text : '')).join('')
+  assert.ok(!/<\/?(?:details|summary)/i.test(text), text)
+  assert.ok(text.includes('**A details block**'), text)
+  assert.ok(text.includes('The hidden text.'), text)
+  assert.ok(text.includes('After.'), text)
+  const open = read('<details open><summary>Title <b>one</b></summary>Body line.</details>')
+  assert.ok(!JSON.stringify(open).includes('<summary'), JSON.stringify(open))
+  assert.ok(!JSON.stringify(open).includes('<details'), JSON.stringify(open))
+  assert.ok(JSON.stringify(open).includes('Body line.'))
+})
+
+test('reads a simple HTML table as a Markdown table, lined up as the table says', () => {
+  const table = '<table>\n  <tr><th>Head</th><th>Other</th></tr>\n  <tr><td>cell</td><td>a <b>bold</b> | bar</td></tr>\n  <tr><td>last</td></tr>\n</table>'
+  assert.deepEqual(read(table), [{ kind: 'markdown', text: '| Head | Other |\n| --- | --- |\n| cell | a <b>bold</b> \\| bar |\n| last |  |' }])
+  const centered = '<table align="center">\n<thead><tr><th>A</th></tr></thead>\n<tbody>\n<tr><td>1</td></tr>\n</tbody>\n</table>'
+  assert.deepEqual(read(centered), [{ kind: 'markdown', text: '| A |\n| --- |\n| 1 |', align: 'center' }])
+})
+
+test('hands on a table it cannot read as Markdown whole, its tags kept', () => {
+  const noHead = '<table>\n  <tr><td>a</td><td>b</td></tr>\n</table>'
+  assert.deepEqual(read(noHead), [{ kind: 'markdown', text: noHead }])
+  const spans = '<table>\n  <tr><th colspan="2">Wide</th></tr>\n  <tr><td>a</td><td>b</td></tr>\n</table>'
+  assert.deepEqual(read(spans), [{ kind: 'markdown', text: spans }])
+  const cellImage = '<table>\n  <tr><th>Pic</th></tr>\n  <tr><td><img src="a.png"></td></tr>\n</table>'
+  assert.deepEqual(read(cellImage), [{ kind: 'markdown', text: cellImage, images: [{ src: 'a.png', alt: '', target: 'a.png' }] }])
+})
+
+test('reads a table inside a div, and the text after a table, as before', () => {
+  const text = '<div align="center">\n\n<table>\n<tr><th>A</th></tr>\n<tr><td>1</td></tr>\n</table>\n\nAfter.\n\n</div>'
+  assert.deepEqual(read(text), [
+    { kind: 'markdown', text: '| A |\n| --- |\n| 1 |', align: 'center' },
+    { kind: 'markdown', text: '\nAfter.\n\n', align: 'center' }
+  ])
+})
+
+test('an embed with a size is the note or the file, not its size', () => {
+  assert.equal(replaceWikilinks('![[Garden target|200]] ![[pic.png|120x80]] ![[Note|the alias]] ![[Note]] [[Note|200]]'), '*(Garden target)* *(pic.png)* *(the alias)* *(Note)* **200**')
+  assert.equal(only('A sized embed: ![[Garden target|200]] and an image ![[Pictures/swatch.png|120]]'), 'A sized embed: *(Garden target)* and an image ![Pictures/swatch.png](<Pictures/swatch.png>)')
+  const [rich] = read('![[Garden target#Tools|200]] and [[Other]]')
+  assert.deepEqual(rich, {
+    kind: 'rich',
+    runs: [
+      { kind: 'text', text: '(Garden target#Tools) and ' },
+      { kind: 'note', text: 'Other', target: 'Other' }
+    ]
+  })
+})
+
+test('a linked image in a line is one link, not a link to its picture', () => {
+  const plain = read('A linked image: [![A swatch](Pictures/swatch.png)](https://example.com/x)', 'Doc.md')
+  assert.equal(plain.length, 1)
+  assert.equal(plain[0].kind, 'markdown')
+  const [rich] = read('A linked image: [![A swatch](Pictures/swatch.png)](https://example.com/x) and [[Other]]', 'Doc.md')
+  assert.deepEqual(rich, {
+    kind: 'rich',
+    runs: [
+      { kind: 'text', text: 'A linked image: ' },
+      { kind: 'link', text: 'A swatch', href: 'https://example.com/x' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'note', text: 'Other', target: 'Other' }
+    ]
+  })
+})
+
+test('keeps the lines of display math as written, not joined into one', () => {
+  const math = ['Before.', '', '$$', '\\begin{aligned}', 'a &= 1 \\\\', 'b &= 2', '\\end{aligned}', '$$', '', 'After it,', 'wrapped.']
+  assert.deepEqual(joinWrappedLines(math), [...math.slice(0, 9), 'After it, wrapped.'])
+  assert.equal(only('$$ x = 1 $$\nand on\n'), '`x = 1` and on\n')
+  // A $$ that does not start a line is prose (a price), not a block.
+  assert.equal(only('Math $$\nx\ny\n$$'), 'Math $$ x y\n$$')
+})
+
+test('a details block has no empty lines where its summary was', () => {
+  const segments = read('<details>\n<summary>Title</summary>\n\nBody.\n\n</details>')
+  assert.deepEqual(segments, [{ kind: 'markdown', text: '\n**Title**\n\nBody.\n\n' }])
+})
+
+test('hides the id of a block, which Obsidian shows nowhere, and nothing else that has a caret', () => {
+  assert.equal(only('A paragraph that can be linked to. ^sample-block\n\nAnother.'), 'A paragraph that can be linked to.\n\nAnother.')
+  assert.equal(only('- An item ^item-1\n- Next'), '- An item\n- Next')
+  assert.equal(only('| a |\n| - |\n\n^table-id\n\nEnd'), '| a |\n| - |\n\n\n\nEnd')
+  const callout = read('> [!note] Title\n> Body ^call-id')[0]
+  assert.deepEqual(callout, { kind: 'callout', tone: 'accent', title: 'Title', text: 'Body' })
+  // Not at the end of the line, not after text with no space, not in code.
+  const kept = 'x^2 and ^not-last here\n\nA caret ^ [text] and `code ^id`\n\n```\nfenced ^id\n```\n\n    indented ^id'
+  assert.equal(only(kept), kept)
+  const [tasks] = read('- [ ] A task ^task-id\n')
+  assert.deepEqual(tasks.kind === 'tasks' && [tasks.items[0].text, tasks.items[0].raw], ['A task', '- [ ] A task ^task-id'])
+})
+
+test('an embedded image in a line of text is drawn as an image, by its name or its path', () => {
+  const [segment] = read('An embed: ![[Pictures/swatch.png|120]] and ![[My pic.png|A caption]] and ![[A note]].')
+  assert.deepEqual(segment, {
+    kind: 'markdown',
+    text: 'An embed: ![Pictures/swatch.png](<Pictures/swatch.png>) and ![A caption](<My pic.png>) and *(A note)*.',
+    images: [
+      { src: 'Pictures/swatch.png', alt: 'Pictures/swatch.png', target: 'Pictures/swatch.png' },
+      { src: 'My pic.png', alt: 'A caption', target: 'My pic.png' }
+    ]
+  })
+  // Code keeps it as written.
+  assert.equal(only('Code `![[a.png]]` stays.'), 'Code `![[a.png]]` stays.')
+})
+
+test('a linked image is no link to a file, in the list of the files a note links to either', () => {
+  assert.deepEqual(fileLinks('A linked image: [![A swatch](Pictures/swatch.png)](https://example.com/x)\n', 'Note.md'), [])
+  assert.deepEqual(noteLinks('[![A swatch](Pictures/swatch.png)](Other.md)', 'Note.md'), [{ label: 'A swatch', target: 'Other.md' }])
+})
+
+test('lists a note once, whether it is linked by its name, with an alias or by its file', () => {
+  const text = 'A [[Garden target]], an alias [[Garden target|the target]] and [the target](Garden%20target.md).'
+  assert.deepEqual(noteLinks(text, 'Everything.md'), [{ label: 'Garden target', target: 'Garden target' }])
+  assert.deepEqual(noteLinks('[a](Garden.md) then [[Garden]]', 'N.md'), [{ label: 'Garden', target: 'Garden' }])
+})
+
+test('resolves reference links and takes out their definitions, as Obsidian shows them', () => {
+  const text = 'See [the ref][ref], [another][], [Shortcut] and ![a pic][pic], not [undefined] or [x] or `[ref]`.\n\n[ref]: https://example.com/r "A title"\n[another]: https://example.com/a\n[shortcut]: <https://example.com/s>\n[pic]: https://example.com/p.png\n[x]: https://example.com/x\n```\n[ref]: https://in-code.example\n```\n'
+  const text2 = only(text)
+  assert.ok(text2.startsWith('See [the ref](https://example.com/r "A title"), [another](https://example.com/a), [Shortcut](https://example.com/s) and ![a pic](https://example.com/p.png), not [undefined] or [x](https://example.com/x) or `[ref]`.'), text2)
+  assert.ok(!text2.includes('[ref]: https://example.com'), text2)
+  assert.ok(text2.includes('```\n[ref]: https://in-code.example\n```'), text2)
+  // A task keeps its box whatever is defined.
+  const [tasks] = read('- [x] Done\n\n[x]: https://example.com/x\n')
+  assert.deepEqual(tasks.kind === 'tasks' && tasks.items[0].status, 'done')
+  // A note without definitions is read as it was.
+  assert.equal(only('A [link][nowhere] and [text].'), 'A [link][nowhere] and [text].')
+})
+
+test('shows math as it is written, in code, since it cannot be typeset', () => {
+  assert.equal(only('Inline $e^{i\\pi} + 1 = 0$ here, and $x$.'), 'Inline `e^{i\\pi} + 1 = 0` here, and `x`.')
+  assert.equal(only('It costs $5 and $6, or $5-$10, or $ 7 $.'), 'It costs $5 and $6, or $5-$10, or $ 7 $.')
+  assert.equal(only('Code `$a$` stays.'), 'Code `$a$` stays.')
+  assert.equal(only('Before.\n\n$$\n\\int_0^1 x^2 \\, dx\n$$\n\nAfter.'), 'Before.\n\n```latex\n\\int_0^1 x^2 \\, dx\n```\n\nAfter.')
+  assert.equal(only('$$ x = \\frac{1}{2} $$'), '`x = \\frac{1}{2}`')
+  const [rich] = read('Math $a*b*c$ and [[Other]].')
+  assert.deepEqual(rich, {
+    kind: 'rich',
+    runs: [
+      { kind: 'text', text: 'Math ' },
+      { kind: 'text', text: 'a*b*c', code: true },
+      { kind: 'text', text: ' and ' },
+      { kind: 'note', text: 'Other', target: 'Other' },
+      { kind: 'text', text: '.' }
+    ]
+  })
+})
+
+test('shows a highlight as bold text, and an autolink of a www address without its brackets', () => {
+  assert.equal(only('A <mark>marked</mark> and ==highlighted== text, a == b == c, `==code==`.'), 'A **marked** and **highlighted** text, a == b == c, `==code==`.')
+  assert.equal(only('An angle one <www.example.com> too, and <https://example.com/a>.'), 'An angle one www.example.com too, and <https://example.com/a>.')
+})
+
+test('an <img> alone on a line keeps the side it asks for', () => {
+  assert.deepEqual(read('<img src="a.png" width="60" align="right" alt="Small">'), [{ kind: 'image', target: 'a.png', alt: 'Small', width: 60, align: 'right' }])
+  assert.deepEqual(read('<img src="a.png" align="center">'), [{ kind: 'image', target: 'a.png', alt: 'a.png', align: 'center' }])
+  assert.deepEqual(read('<img src="a.png" width="60">'), [{ kind: 'image', target: 'a.png', alt: 'a.png', width: 60 }])
+})
+
+test('draws a callout inside a callout as a callout inside it, the text around it kept in order', () => {
+  const [segment] = read('> [!note] Outer\n> The outer body.\n>\n> > [!tip] Inner\n> > The inner body,\n> > wrapped.\n>\n> Outer again.\n\nAfter.')
+  assert.deepEqual(segment, {
+    kind: 'callout',
+    tone: 'accent',
+    title: 'Outer',
+    text: 'The outer body.',
+    nested: [{ callout: { kind: 'callout', tone: 'success', title: 'Inner', text: 'The inner body, wrapped.' }, text: 'Outer again.' }]
+  })
+  const [alone] = read('> [!note] A callout with a callout inside\n> The outer body.\n>\n> > [!tip] The inner callout\n> > The inner body.')
+  assert.deepEqual(alone, {
+    kind: 'callout',
+    tone: 'accent',
+    title: 'A callout with a callout inside',
+    text: 'The outer body.',
+    nested: [{ callout: { kind: 'callout', tone: 'success', title: 'The inner callout', text: 'The inner body.' }, text: '' }]
+  })
+  const deeper = read('> [!note] One\n> > [!tip] Two\n> > > [!bug] Three\n> > > Deep.')[0]
+  assert.equal(deeper.kind === 'callout' && deeper.nested?.[0].callout.nested?.[0].callout.title, 'Three')
+  // A quote that is no callout, inside one, stays Markdown.
+  assert.deepEqual(read('> [!note] N\n> > a quote\n> > goes on')[0], { kind: 'callout', tone: 'accent', title: 'N', text: '> a quote\n> goes on' })
+})
+
+test('an inline footnote becomes a reference footnote, its text at the end of the piece, each with a name of its own', () => {
+  assert.equal(only('A sentence.^[The text.] And more.^[A second one.] `^[code]`'), 'A sentence.[^inline1] And more.[^inline2] `^[code]`\n\n[^inline1]: The text.\n[^inline2]: A second one.')
+  const segments = read('One.^[First.]\n\n# Head\n\nTwo.^[Second.]')
+  assert.deepEqual(segments.map((segment) => (segment.kind === 'markdown' ? segment.text : segment.kind)), ['One.[^inline1]\n\n\n[^inline1]: First.', 'heading', '\nTwo.[^inline2]\n\n[^inline2]: Second.'])
+  const fenced = '```\nx^[not a note]\n```'
+  assert.equal(only(fenced), fenced)
+})
+
+test('a <!-- inside a line that never closes is text, and hides nothing after it', () => {
+  assert.equal(stripComments('Write <!-- to open a comment in HTML.\n\n- [ ] a task after it\n\nMore text.'), 'Write <!-- to open a comment in HTML.\n\n- [ ] a task after it\n\nMore text.')
+  assert.equal(stripComments('Use <!-- here\n- [ ] task'), 'Use <!-- here\n- [ ] task')
+  // One that closes, in the line or in the paragraph, is hidden; one that starts a line runs on.
+  assert.equal(stripComments('A <!-- c --> B'), 'A  B')
+  assert.equal(stripComments('A <!-- one\ntwo --> B'), 'A \n B')
+  assert.equal(stripComments('A\n<!-- never closes\n- [ ] gone'), 'A')
+  const segments = read('Write <!-- to open.\n\n- [ ] a task after it\n\nTag #later and [[Note]]')
+  assert.deepEqual(segments.map((segment) => segment.kind), ['markdown', 'tasks', 'rich'])
+  assert.equal(noteLinks('Write <!-- here [[Kept]]', 'N.md')[0]?.target, 'Kept')
+})
+
+test('an embedded image is an image only in the Markdown Orca draws with the images mapped', () => {
+  const callout = read('> [!note] T\n> ![[cover.png]]')[0]
+  assert.deepEqual(callout, { kind: 'callout', tone: 'accent', title: 'T', text: '*(cover.png)*' })
+  const [tasks] = read('- [ ] ![[icon.png]] do it\n')
+  assert.equal(tasks.kind === 'tasks' && tasks.items[0].text, '*(icon.png)* do it')
+  const numbered = read('1. [ ] a task\n2. ![[pic.png]] an item\n')[0]
+  assert.equal(numbered.kind === 'tasks' && numbered.items[1].text, '*(pic.png)* an item')
+  const [heading] = read('## Title ![[pic.png]]')
+  assert.deepEqual(heading, { kind: 'heading', level: 2, text: 'Title (pic.png)', markdown: '## Title *(pic.png)*' })
+  // In a list that Orca draws, it is an image.
+  assert.equal(only('- ![[pic.png]] item'), '- ![pic.png](<pic.png>) item')
+})
+
+test('a highlight or math is never read inside an address', () => {
+  assert.equal(only('Get https://e.com/a/abc==/def== now'), 'Get https://e.com/a/abc==/def== now')
+  assert.equal(only('See https://e.com/?a==b==c here and ==this=='), 'See https://e.com/?a==b==c here and **this**')
+  assert.equal(only('[q](https://e.com/?q=$x$&r=1) and $y$'), '[q](https://e.com/?q=$x$&r=1) and `y`')
+  assert.equal(only('[q](<https://e.com/a b?==x==>) and www.e.com/?a==b==c'), '[q](<https://e.com/a b?==x==>) and www.e.com/?a==b==c')
+})
+
+test('an inline footnote that holds a link is read whole', () => {
+  assert.equal(only('Text^[see [site](https://e.com) now] end'), 'Text[^inline1] end\n\n[^inline1]: see [site](https://e.com) now')
+  assert.equal(only('Text^[see [bracket] now] end'), 'Text[^inline1] end\n\n[^inline1]: see [bracket] now')
+})
+
+test('math that became code is left alone by the passes after it', () => {
+  assert.equal(only('$a==b==c$ and $[[x]]$'), '`a==b==c` and `[[x]]`')
+})
+
+test('a $$ that never closes does not stop the joining after it', () => {
+  assert.equal(only('Price $$5 today\nand more\n\nnext para\nwraps'), 'Price $$5 today and more\n\nnext para wraps')
+  assert.equal(only('$$ alone\nthen text\n\nnext\nwraps'), '$$ alone then text\n\nnext wraps')
+  assert.deepEqual(joinWrappedLines(['$$', 'x', '$$', 'a', 'b']), ['$$', 'x', '$$', 'a b'])
+})
+
+test('a reference definition is one test: a line that continues text, or prose that looks like one, is none', () => {
+  assert.ok(isReferenceDefinition('[ref]: https://e.com "T"'))
+  assert.ok(!isReferenceDefinition('[Note]: this matters'))
+  assert.ok(!isReferenceDefinition('[^1]: a footnote'))
+  assert.equal(only('[Note]: this matters\nand it wraps here'), '[Note]: this matters and it wraps here')
+  assert.equal(only('- item\n  [ref]: https://e.com\n- [ref]'), '- item [ref]: https://e.com\n- [ref]')
+  assert.equal(only('Some text\n[ref]: https://e.com\nand [ref] here'), 'Some text [ref]: https://e.com and [ref] here')
+  // Alone after a blank line or a heading, it is a definition.
+  const [, after] = read('# H\n[ref]: https://e.com\n\nSee [ref].')
+  assert.equal(after.kind === 'markdown' && after.text.includes('[ref]: https'), false)
+})
+
+test('math in an alt text leaves the image whole, so it is still found', () => {
+  const [segment] = read('See ![a $x$ b](cover.png) here')
+  assert.deepEqual(segment, { kind: 'markdown', text: 'See ![a $x$ b](cover.png) here', images: [{ src: 'cover.png', alt: 'a $x$ b', target: 'cover.png' }] })
+  const web = read('![cost $5 or $x$](https://e.com/p.png) and ==x== and $y$')[0]
+  assert.deepEqual(web, { kind: 'markdown', text: '![cost $5 or $x$](https://e.com/p.png) and **x** and `y`', images: [{ src: 'https://e.com/p.png', alt: 'cost $5 or $x$' }] })
+})
+
+test('prose with prices does not open display math: only a line that starts with $$ and a later one that ends with it do', () => {
+  const text = 'It costs $$5 here\nand wraps.\n\n- a list item\n  that wraps\n\nLater it costs $$6\nand wraps\n\nlast\nwraps'
+  assert.equal(only(text), 'It costs $$5 here and wraps.\n\n- a list item that wraps\n\nLater it costs $$6 and wraps\n\nlast wraps')
+  assert.deepEqual(joinWrappedLines(['$$ a', 'b $$', 'c', 'd']), ['$$ a', 'b $$', 'c d'])
+  assert.deepEqual(joinWrappedLines(['$$ a', 'b', 'c $$', 'd', 'e']), ['$$ a', 'b', 'c $$', 'd e'])
+})
+
+test('no pass rewrites inside an image, a link destination, an address, a code span or an HTML tag', () => {
+  const pic = (alt: string, src: string = 'pic.png'): { src: string; alt: string; target: string } => ({ src, alt, target: src })
+  // Each line as one Markdown segment: its text, and the images found in it, as on main but for what the reader now reads.
+  const rows: [string, string, ReturnType<typeof pic>[]][] = [
+    // An embed's caption is the image's alt: math and a highlight in it stay as written.
+    ['See ![[pic.png|a $x$ b]] here', 'See ![a $x$ b](<pic.png>) here', [pic('a $x$ b')]],
+    ['- see ![[pic.png|a $x$ ==b==]] and $m$\n- next', '- see ![a $x$ ==b==](<pic.png>) and `m`\n- next', [pic('a $x$ ==b==')]],
+    // An HTML tag: its attributes keep their `$`, `==`, `[ref]` and `^[`.
+    ['<img src="pic.png" alt="a $x$"> and $y$', '<img src="pic.png" alt="a $x$"> and `y`', [pic('a $x$')]],
+    ['Text <img src="pic.png" alt="a ==b=="> end', 'Text <img src="pic.png" alt="a ==b=="> end', [pic('a ==b==')]],
+    ['Text <img\nsrc="pic.png" alt="$x$"> end', 'Text <img src="pic.png" alt="$x$"> end', [pic('$x$')]],
+    ['Text <a href="https://e.com" title="$x$">link</a> and $y$', 'Text <a href="https://e.com" title="$x$">link</a> and `y`', []],
+    ['Text <span title="^[x]">y</span> end', 'Text <span title="^[x]">y</span> end', []],
+    ['<img alt="[ref]" src="pic.png"> text\n\n[ref]: https://e.com', '<img alt="[ref]" src="pic.png"> text\n\n', [{ src: 'pic.png', alt: '[ref]', target: 'pic.png' }]],
+    // A `<!--` inside a tag opens no comment.
+    ['<img src="pic.png" alt="<!-- x"> and --> y', '<img src="pic.png" alt="<!-- x"> and --> y', [pic('<!-- x')]],
+    // A Markdown image whole, a `]` pair in its alt included, and a footnote mark in its alt.
+    ['See ![a [b] $x$](pic.png) here', 'See ![a [b] $x$](pic.png) here', []],
+    ['See ![a ^[b]](pic.png) here', 'See ![a ^[b]](pic.png) here', []],
+    // An address: no reference link and no footnote inside one.
+    ['See https://e.com/[ref]/x here\n\n[ref]: https://e.com', 'See https://e.com/[ref]/x here\n\n', []],
+    ['See https://e.com/^[a]b here', 'See https://e.com/^[a]b here', []],
+    ['See <www.e.com/a==b==> and ==c==', 'See www.e.com/a==b== and **c**', []],
+    ['Mail <a==b==@e.com> now', 'Mail <a==b==@e.com> now', []],
+    // A wikilink: a reference link inside one is no link.
+    ['See [[a|[ref] b]] here\n\n[ref]: https://e.com', 'See [[a|[ref] b]] here\n\n', []],
+    // A backtick that opens no code span keeps the math after it as written.
+    ['a `b $x$ c', 'a `b $x$ c', []],
+    // A highlight may hold a tag, an image or code whole.
+    ['A <mark>marked $x$</mark> word', 'A **marked `x`** word', []],
+    ['<mark>see ![i](pic.png) now</mark> end', '**see ![i](pic.png) now** end', [pic('i')]],
+    // An image in a summary stays.
+    ['<details>\n<summary>A $x$ <img src="pic.png" alt="$y$"></summary>\n\nbody $z$\n</details>', '\n**A `x` <img src="pic.png" alt="$y$">**\n\nbody `z`\n', [pic('$y$')]]
+  ]
+  for (const [input, text, images] of rows) {
+    const segments = read(input)
+    assert.equal(segments.length, 1, input)
+    assert.deepEqual(segments[0], { kind: 'markdown', text, ...(images.length ? { images } : {}) }, input)
+  }
+  // Drawn by the panel: the tag stays one piece of text, its math unread, and goes as tags do.
+  assert.deepEqual(read('See [[Note]] and <img src="pic.png" alt="$x$"> end')[0], {
+    kind: 'rich',
+    runs: [{ kind: 'text', text: 'See ' }, { kind: 'note', text: 'Note', target: 'Note' }, { kind: 'text', text: ' and  end' }]
+  })
+  // In a callout, a task and a plain numbered item.
+  assert.deepEqual(read('> [!note]\n> <img src="pic.png" alt="$x$"> and $y$')[0], { kind: 'callout', tone: 'accent', title: 'Note', text: '<img src="pic.png" alt="$x$"> and `y`' })
+  assert.equal((read('> [!note]\n> ![[pic.png|a $x$]] and $m$')[0] as Extract<Segment, { kind: 'callout' }>).text, '*(a $x$)* and `m`')
+  const [task] = read('- [ ] do <img src="pic.png" alt="$x$"> and ![[pic.png|a $x$]] $m$')
+  assert.equal(task.kind === 'tasks' && task.items[0].text, 'do <img src="pic.png" alt="$x$"> and *(a $x$)* `m`')
+  const [numbered] = read('1. [ ] task\n2. see <img src="pic.png" alt="$x$">')
+  assert.equal(numbered.kind === 'tasks' && numbered.items[1].text, 'see <img src="pic.png" alt="$x$">')
+})
+
+test('display math in a list item stays in the item: its fence keeps the indentation of its $$', () => {
+  assert.equal(only('- item\n  $$\n  x\n  $$\n- next'), '- item\n  ```latex\n  x\n  ```\n- next')
+  assert.equal(only('1. one\n   $$\n   a\n   b\n   $$\n2. two'), '1. one\n   ```latex\n   a\n   b\n   ```\n2. two')
+  assert.equal(only('- item\n  $$\n  x\n$$\n- next'), '- item\n  ```latex\n  x\n  ```\n- next')
+  assert.equal(only('- item\n\n  $$ x^2 $$\n\n- next'), '- item\n\n  `x^2`\n\n- next')
+  // Four columns or more could be an indented code block: as written.
+  assert.equal(only('Text\n\n    $$\n    x\n    $$\n\nAfter'), 'Text\n\n    $$\n    x\n    $$\n\nAfter')
+  assert.equal(only('$$\nx\n$$'), '```latex\nx\n```')
+})
+
+test('every reference CommonMark resolves to a hidden definition is written out, so no address is lost', () => {
+  const defs = '\n\n[1]: https://one.com\n[2]: https://two.com "Two"\n[x]: https://x.com\n[Mixed Case  Label]: https://mixed.com\n[badge]: https://e.com/ci.png\n[ci]: https://e.com/ci\n[r]: https://r.com'
+  const rows: [string, string][] = [
+    // One character, digits, spaces and case, in the three forms, and as images.
+    ['See [1] and [2].', 'See [1](https://one.com) and [2](https://two.com "Two").'],
+    ['See [X], [x][] and [text][X].', 'See [X](https://x.com), [x](https://x.com) and [text](https://x.com).'],
+    ['See [mixed   case label] and [t][MIXED CASE LABEL].', 'See [mixed   case label](https://mixed.com) and [t](https://mixed.com).'],
+    ['An image ![1] and ![alt][1] and ![1][].', 'An image ![1](https://one.com) and ![alt](https://one.com) and ![1](https://one.com).'],
+    // `[foo][bar][baz]`: the label nothing defines links nothing, the next pair is a link.
+    ['See [no][such][1] here.', 'See [no][such](https://one.com) here.'],
+    // A label that holds code or a tag, and a badge: an image's reference inside a link's.
+    ['See [`code` text][r] and [<b>bold</b>][r].', 'See [`code` text](https://r.com) and [<b>bold</b>](https://r.com).'],
+    ['[![CI][badge]][ci] here', '[![CI](https://e.com/ci.png)](https://e.com/ci) here'],
+    // An escaped bracket is no link.
+    ['See \\[1] here and [1].', 'See \\[1] here and [1](https://one.com).']
+  ]
+  for (const [input, expected] of rows) {
+    const text = only(input + defs)
+    assert.equal(text.split('\n')[0], expected, input)
+    // Every definition was used or names nothing left: all are hidden.
+    assert.ok(!/\]: https/.test(text), text)
+  }
+  // A label nothing defines stays as written, and so does its definition-less neighbour.
+  assert.equal(only('A [nothing] and [1].' + defs).split('\n')[0], 'A [nothing] and [1](https://one.com).')
+  // A task's box, a callout's type and a footnote are no reference, and a box keeps no definition in view.
+  const [tasks, rest] = read('- [x] Done and [x]\n\n[x]: https://x.com\n')
+  assert.ok(tasks.kind === 'tasks' && tasks.items[0].status === 'done' && tasks.items[0].text === 'Done and [x](https://x.com)')
+  assert.ok(rest === undefined || (rest.kind === 'markdown' && !rest.text.includes('[x]:')), JSON.stringify(rest))
+  assert.equal(read('- [x] done\n\n[x]: https://x.com\n').length, 1)
+  // `[x]` with no space after it is no box: a link, as CommonMark reads it.
+  assert.equal(only('- [x]no space\n\n[x]: https://x.com').split('\n')[0], '- [x](https://x.com)no space')
+  const [callout] = read('> [!note] Title\n> body [1]\n\n[!note]: https://n.com\n[1]: https://one.com')
+  assert.ok(callout.kind === 'callout' && callout.title === 'Title' && callout.text === 'body [1](https://one.com)')
+  // An address holds the brackets and parentheses that pair in it: no reference and no mark is read there.
+  assert.equal(only('https://e.com/$x$/^[f]/[r] $y$\n\n[r]: https://r.com'), 'https://e.com/$x$/^[f]/[r] `y`\n\n')
+  assert.equal(only('See https://en.wikipedia.org/wiki/A_(b)==c== and ==d==.'), 'See https://en.wikipedia.org/wiki/A_(b)==c== and **d**.')
+  assert.equal(only('(see https://e.com/$x$) and [r]\n\n[r]: https://r.com'), '(see https://e.com/$x$) and [r](https://r.com)\n\n')
+  // A label left in brackets where nothing reads it as a link keeps its definition in view.
+  assert.equal(only('See [1\nwrapped] here.\n\n[1 wrapped]: https://w.com'), 'See [1 wrapped] here.\n\n[1 wrapped]: https://w.com')
+})
+
+test('a very long line with many whole pieces is read in time that grows with its length', () => {
+  const line = '`code` <b>tag</b> [link](https://e.com/a) [[Note]] ![i](p.png) $x$ ==y== '.repeat(4000)
+  const started = performance.now()
+  noteSegments(line)
+  // About 300,000 characters: well under a second when linear, many seconds when quadratic.
+  assert.ok(performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`)
+})
+
+test('an indented code block is code for every pass, as a fence is', () => {
+  // The marks, the addresses and the references of prose are read nowhere in it.
+  const marks = 'Text before.\n\n    if (a==b==c) { $x$ = 1; }\n    s = "<mark>m</mark> ^[f] <www.e.com> ![[pic.png]] [[N]] ^abc"\n\nAfter.'
+  assert.equal(only(marks), marks)
+  assert.equal(only('    total == $sum$ ==x==\n    <www.e.com>'), '    total == $sum$ ==x==\n    <www.e.com>')
+  const refs = only('Text.\n\n    let v = a[i] + b[todo]\n    [i]: https://not.a/definition\n\nAfter [todo].\n\n[todo]: https://todo.com\n[i]: https://i.com')
+  assert.equal(refs.split('\n\n').slice(0, 3).join('\n\n'), 'Text.\n\n    let v = a[i] + b[todo]\n    [i]: https://not.a/definition\n\nAfter [todo](https://todo.com).')
+  // The block keeps a comment of HTML, display math and an image as written: an image there is no picture.
+  const kept = 'Text.\n\n    <!-- kept -->\n    $$\n    x\n    $$\n    ![a](pic.png)'
+  assert.equal(only(kept), kept)
+  assert.deepEqual(noteSegments('Text.\n\n    ![a](pic.png)\n\n    [[Note]]', 'Note.md').map(segment => segment.kind), ['markdown'])
+  // Tabs, a heading before it and a block at the start of a quote or a callout are code too.
+  assert.equal(only('Text.\n\n\t$x$ ==y=='), 'Text.\n\n\t$x$ ==y==')
+  assert.equal(read('# Title\n    $x$ ==y==')[1].kind === 'markdown' && (read('# Title\n    $x$ ==y==')[1] as Extract<Segment, { kind: 'markdown' }>).text, '    $x$ ==y==')
+  assert.equal(only('> Quote.\n>\n>     $x$ ==y==\n\n$z$'), '> Quote.\n>\n>     $x$ ==y==\n\n`z`')
+  const [callout] = read('> [!note] Title\n> Text $a$.\n>\n>     $x$ ==y==')
+  assert.ok(callout.kind === 'callout' && callout.text === 'Text `a`.\n\n    $x$ ==y==', JSON.stringify(callout))
+})
+
+test('a line indented four spaces that goes on a paragraph or a list item is prose, not code', () => {
+  assert.equal(only('Text $a$\n    ==b== $c$'), 'Text `a` **b** `c`')
+  assert.equal(only('- item\n\n    $x$ ==y=='), '- item\n\n    `x` **y**')
+  assert.equal(only('1. item\n    $x$'), '1. item `x`')
+})
+
+test('a fence inside a quote, a callout or a list item is code for every pass, and the prose after it is not', () => {
+  // A label in code is no reference, so its definition is hidden.
+  assert.equal(only('> ```\n> $x$ ==y== [i]\n> ```\n> $z$\n\n[i]: https://i.com'), '> ```\n> $x$ ==y== [i]\n> ```\n> `z`\n\n')
+  const [callout] = read('> [!note] Title\n> ```\n> $x$ ==y==\n> ```\n> $z$')
+  assert.ok(callout.kind === 'callout' && callout.text === '```\n$x$ ==y==\n```\n`z`', JSON.stringify(callout))
+  assert.equal(only('- item\n  ```\n  $x$ ==y==\n  ```\n- $z$'), '- item\n  ```\n  $x$ ==y==\n  ```\n- `z`')
+})
+
+test('an HTML table handed on whole is left to HTML: no reference is read in it, and its definition stays', () => {
+  const table = '<table><tr><td>a[i] $x$</td></tr>\n<tr><td>b</td></tr></table>\n\n[i]: https://i.com'
+  const text = read(table).map(segment => (segment.kind === 'markdown' ? segment.text : '')).join('\n')
+  assert.ok(text.includes('a[i]') && !text.includes('(https://i.com)') && text.includes('[i]: https://i.com'), text)
+})
+
+test('front matter and the delimiter row of a table are read by no pass', () => {
+  assert.equal(only('---\ntitle: a[i] $x$\n---\n| a[i] | b |\n| :-- | --: |\n\n[i]: https://i.com'), '| a[i](https://i.com) | b |\n| :-- | --: |\n\n')
+})
+
+test('a reference inside math is not read: the math is code, its brackets with it', () => {
+  assert.equal(only('$a[i]$ and $$x[i]$$ and [i]\n\n[i]: https://i.com').split('\n')[0], '`a[i]` and $$x[i]$$ and [i](https://i.com)')
+  // A label in math, as one in code, is no reference: its definition is hidden, as Obsidian hides it.
+  assert.equal(only('$a[i]$\n\n[i]: https://i.com'), '`a[i]`\n\n')
+})
+
+test('a line indented four columns past a list item\'s text, after a blank line, is code; the item\'s paragraphs and nested lists are not', () => {
+  for (const block of ['- item\n\n      $x$ ==y== <www.e.com> code', '- item\n\n        $x$ ==y== <www.e.com> code', '1. item\n\n       $x$ ==y== <www.e.com> code', '- a\n  - b\n\n        $x$ code under b', '> - item\n>\n>       $x$ code']) {
+    assert.equal(only(block), block)
+  }
+  // The block ends where the item's text goes on, and the list after it is read as before.
+  assert.equal(only('1. item\n\n       $x$ code\n       more ==y==\n\n   second $z$\n2. next $w$'), '1. item\n\n       $x$ code\n       more ==y==\n\n   second `z`\n2. next `w`')
+  assert.equal(only('- item\n\n    second $x$ ==y=='), '- item\n\n    second `x` **y**')
+  assert.equal(only('10. item\n\n    second $x$'), '10. item\n\n    second `x`')
+  assert.equal(only('- a\n\n    - b $x$\n\n        - c $y$'), '- a\n\n    - b `x`\n\n        - c `y`')
+  assert.equal(only('- a\n  - b\n\n    para of b $x$'), '- a\n  - b\n\n    para of b `x`')
+})
+
+test('a details block keeps the blank line after its summary, and the indentation of the line after that', () => {
+  assert.equal(only('<details>\n<summary>T</summary>\n\n    $x$ ==y== <www.e.com> code\n\n</details>'), '\n**T**\n\n    $x$ ==y== <www.e.com> code\n\n')
+  assert.equal(only('<details><summary>T</summary>     text $x$</details>'), '**T**\n\ntext `x`')
+})
+
+test('a tab after spaces counts to the next stop of four, and a line that goes on a definition is no code', () => {
+  assert.equal(only('Para\n\n  \t$x$ ==y=='), 'Para\n\n  \t$x$ ==y==')
+  assert.equal(only('[r]: https://r.com\n    $x$ ==y== [r]'), '\n`x` **y** [r](https://r.com)')
+})
+
+test('a details block whose lines are all indented reads as before: its summary bold, its text prose', () => {
+  assert.equal(only('<details>\n    <summary>Title</summary>\n    Body $x$\n</details>'), '\n    **Title**\n\nBody `x`\n')
+})

@@ -6,15 +6,15 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { fenceAfter, mapOutsideCode, stripComments } from './code'
+import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, readInlineMarks, summaryAsBold, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
-import { fileLineLinks, replaceNoteLinks } from './links'
+import { fileLineLinks, imageEmbedsAsMarkdown, isReferenceDefinition, replaceNoteLinks, resolveReferenceLinks } from './links'
 import { headingText } from './plain'
 import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
-import type { CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
+import type { CalloutSegment, CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
 const QUOTE_LINE = /^>\s?/
@@ -161,9 +161,51 @@ function headingLevel(hashes: string): HeadingLevel {
   return Math.min(hashes.length, 4) as HeadingLevel
 }
 
-/** A prose line with its note links as bold text; inline code and HTML stay as written. */
-function proseLine(line: string): string {
-  return mapOutsideCode(line, replaceNoteLinks)
+/**
+ * A prose line as Orca's Markdown shows it rightly: its note links as bold text, embedded images as
+ * images (`images`: only where the line goes to a `Markdown` that has the images mapped), math as code, highlights as bold text; inline code and HTML stay as written.
+ * Each pass but the links' rewrites only through `replaceInProse`, which leaves whole code, HTML tags,
+ * images, wikilinks, link destinations and addresses, what an earlier pass made of them included.
+ */
+function proseLine(line: string, images: boolean = false): string {
+  // Embeds first, so that an image's caption is whole for the rest; math next, so that what it became (code) is too.
+  const embeds = images ? imageEmbedsAsMarkdown(line) : line
+  const math = inlineMathAsCode(replaceInProse(embeds, /<(www\.[^\s<>]+)>/gi, (match) => match[1], (part) => /^www\./i.test(part)))
+  return mapOutsideCode(readInlineMarks(math), replaceNoteLinks)
+}
+
+/** The lines without the blank ones at either end. */
+function trimmedLines(lines: readonly string[]): string[] {
+  let from = 0
+  let to = lines.length
+  while (from < to && !lines[from].trim()) from++
+  while (to > from && !lines[to - 1].trim()) to--
+  return lines.slice(from, to)
+}
+
+/**
+ * A callout from the lines of its body, the quote mark of its own level taken off: a callout in
+ * it (a line of `> [!type]` and the quoted lines after it) is one of `nested`, with the text that
+ * follows it. With none, the body is its text, as it always was.
+ */
+function calloutOf(type: string, title: string, body: readonly string[]): CalloutSegment {
+  // A callout's title is plain text: the bold of a link would show as asterisks.
+  const head = { kind: 'callout' as const, tone: calloutTone(type), title: headingText(title) || capitalized(type) }
+  const first = body.findIndex((line) => CALLOUT_START.test(line))
+  if (first < 0) return { ...head, text: joinWrappedLines(body).join('\n') }
+  const nested: NonNullable<CalloutSegment['nested']> = []
+  const text = (lines: readonly string[]): string => joinWrappedLines(trimmedLines(lines)).join('\n')
+  let at = first
+  while (at < body.length) {
+    const start = CALLOUT_START.exec(body[at])!
+    let end = at + 1
+    while (end < body.length && QUOTE_LINE.test(body[end])) end++
+    let next = end
+    while (next < body.length && !CALLOUT_START.test(body[next])) next++
+    nested.push({ callout: calloutOf(start[1], start[2], body.slice(at + 1, end).map((line) => line.replace(QUOTE_LINE, ''))), text: text(body.slice(end, next)) })
+    at = next
+  }
+  return { ...head, text: text(body.slice(0, first)), nested }
 }
 
 /** The vault image a heading line shows before its text, in HTML; undefined when it has none. */
@@ -179,42 +221,173 @@ function tagDepth(line: string, tag: string): number {
   return opens - closes
 }
 
-/** A line a paragraph or list item can go on after: not a table, heading, rule or hard break. */
+/** The code lines, and those of each HTML table block, from its opening tag to its closing one. */
+function htmlTableLines(lines: readonly string[], code: readonly boolean[]): boolean[] {
+  const raw = [...code]
+  for (let at = 0; at < lines.length; at++) {
+    const block = code[at] ? null : HTML_BLOCK_OPEN.exec(lines[at])
+    if (!block || block[1].toLowerCase() !== 'table') continue
+    raw[at] = true
+    let depth = tagDepth(lines[at], block[1])
+    while (depth > 0 && at + 1 < lines.length) {
+      at++
+      raw[at] = true
+      if (!code[at]) depth += tagDepth(lines[at], block[1])
+    }
+  }
+  return raw
+}
+
+/** HTML that sits inside a line of text, which does not start a block: what carries a paragraph on. */
+const INLINE_HTML = 'kbd|mark|b|strong|i|em|code|sub|sup|span|u|s|del|ins|small|abbr|q|cite|var|samp'
+/**
+ * A line that starts a block rather than carrying a paragraph on: a list item, a quote, a table,
+ * a heading, a fence, a setext underline (`===`, `---`), a footnote definition,
+ * a definition of a definition list (`: text`), display math, or a tag that is not inline HTML or an autolink.
+ */
+const BLOCK_START = new RegExp(
+  `^\\s*(?:[-*+](?:\\s|$)|\\d+[.)](?:\\s|$)|>|\\||#{1,6}(?:\\s|$)|\`{3}|~{3}|=+\\s*$|-+\\s*$|\\[\\^|:\\s|\\$\\$|<(?!\\/?(?:${INLINE_HTML})\\b|(?:https?:\\/\\/|mailto:)|[^\\s<>@]+@[^\\s<>]+>))`
+)
+
+/** A line a paragraph or list item can go on after: not a table, heading, rule, underline, definition or hard break. */
 function isOpenProse(line: string): boolean {
   if (!line.trim() || TABLE_LINE.test(line) || HEADING.test(line)) return false
-  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) return false
+  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line) || /^\s*(?:=+|-+)\s*$/.test(line)) return false
   return !/( {2}|\\|<br\s*\/?>)$/i.test(line)
 }
 
 /** A line that carries the paragraph before it on, rather than starting a block of its own. */
 function continuesProse(line: string): boolean {
-  if (!line.trim()) return false
-  return !/^\s*(?:[-*+](?:\s|$)|\d+[.)](?:\s|$)|>|\||#{1,6}(?:\s|$)|<|`{3}|~{3}|=+\s*$|\[\^|\$\$)/.test(line)
+  return Boolean(line.trim()) && !BLOCK_START.test(line)
+}
+
+/** One quote mark, `>` and the space after it. */
+const QUOTE_MARK = /^ {0,3}> ?/
+
+/** A line's quote marks, `upTo` at most: how many, and the line without them. */
+function unquoted(line: string, upTo: number = Infinity): { depth: number; content: string } {
+  let depth = 0
+  let content = line
+  while (depth < upTo && QUOTE_MARK.test(content)) {
+    content = content.replace(QUOTE_MARK, '')
+    depth++
+  }
+  return { depth, content }
+}
+
+/** The column a line's text starts at, a tab taking it to the next multiple of four. */
+function indentColumn(line: string): number {
+  let column = 0
+  for (const char of line) {
+    if (char === ' ') column++
+    else if (char === '\t') column += 4 - (column % 4)
+    else break
+  }
+  return column
+}
+
+/** The column a list item's text starts at: past its marker and the spaces after it, but one when they are five or more. */
+function contentColumn(line: string): number {
+  const [, indent, marker, text] = LIST_ITEM.exec(line)!
+  const start = indentColumn(indent) + marker.length
+  const gap = indentColumn(' '.repeat(start) + line.slice(indent.length + marker.length, line.length - text.length)) - start
+  return start + (gap > 4 || !text ? 1 : gap)
+}
+
+/**
+ * A block of lines as the reader sees it, in one pass: the lines with each paragraph's wrapped lines
+ * joined (`joined`), and which lines are code, of those joined (`joinedCode`) and of those given
+ * (`code`). Code is a fence, in a quote too, from its opening line to its closing one, and an indented
+ * code block: a line indented four columns past where its container's text starts (the margin, a
+ * quote's, or a list item's), where no paragraph is open and it does not go on a reference definition.
+ * A list item's second paragraph and a paragraph's wrapped lines are prose, and a list item is never
+ * code. Display math stays as written and is not code.
+ */
+function readLines(lines: readonly string[]): { joined: string[]; joinedCode: boolean[]; code: boolean[] } {
+  const joined: string[] = []
+  const joinedCode: boolean[] = []
+  const code: boolean[] = []
+  const push = (line: string, isCode: boolean): void => {
+    joined.push(line)
+    joinedCode.push(isCode)
+    code.push(isCode)
+  }
+  let fence: string | null = null
+  // How many quote marks the open fence is inside, and the lines before.
+  let fenceDepth = 0
+  let depth = 0
+  let open = false
+  // The columns the text of the list items still open starts at, outermost first.
+  let items: number[] = []
+  // Whether the line before was a reference definition: the line after it goes on no code block.
+  let afterDefinition = false
+  let math = false
+  for (const [at, line] of lines.entries()) {
+    const wasDefinition = afterDefinition
+    afterDefinition = false
+    // A fence in a quote ends with the quote.
+    if (fence !== null && unquoted(line, fenceDepth).depth < fenceDepth) fence = null
+    const quote = unquoted(line, fence !== null ? fenceDepth : Infinity)
+    if (quote.depth !== depth) items = []
+    depth = quote.depth
+    const content = quote.content
+    const next = fenceAfter(content, fence)
+    const inCode = fence !== null || next !== null
+    if (fence === null && next !== null) fenceDepth = depth
+    fence = next
+    if (inCode) {
+      push(line, true)
+      open = false
+      continue
+    }
+    if (math) {
+      push(line, false)
+      if (line.trimEnd().endsWith('$$')) math = false
+      continue
+    }
+    if (content.trim() && !LIST_ITEM.test(content)) {
+      const column = indentColumn(content)
+      // The item this line is inside: the innermost whose text starts at or before it.
+      const base = items.filter((start) => start <= column).pop() ?? 0
+      // Indented four columns past it where no paragraph is open: a block of code.
+      if (!open && !wasDefinition && column >= base + 4) {
+        push(line, true)
+        continue
+      }
+      if (!open && column === 0) items = []
+    } else if (content.trim()) {
+      const start = contentColumn(content)
+      // A new item closes those whose text starts past its marker.
+      items = items.filter((before) => before <= indentColumn(content))
+      items.push(start)
+    }
+    const joins: boolean = open && continuesProse(line)
+    if (joins) {
+      joined[joined.length - 1] = `${joined[joined.length - 1]} ${line.trim()}`
+      code.push(false)
+    } else push(line, false)
+    // A line that starts with `$$` and has no other opens display math, if a line after it ends with `$$`.
+    math = line.trimStart().startsWith('$$') && line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.trimEnd().endsWith('$$'))
+    // A reference definition that starts a line of its own is not prose another line goes on; nor is a blank quote line.
+    afterDefinition = !joins && isReferenceDefinition(line)
+    open = !math && !afterDefinition && isOpenProse(joined[joined.length - 1]) && Boolean(content.trim())
+  }
+  return { joined, joinedCode, code }
 }
 
 /**
  * The lines with each paragraph's wrapped lines joined into one: Orca's Markdown breaks the line
  * wherever the file does, so text wrapped at 80 columns would be cut short in a narrow panel.
- * Code fences stay as written.
+ * Code fences, display math and indented code blocks (outside a list, whose items hold indented
+ * paragraphs) stay as written.
  */
 export function joinWrappedLines(lines: readonly string[]): string[] {
-  const out: string[] = []
-  let fence: string | null = null
-  let open = false
-  for (const line of lines) {
-    const next = fenceAfter(line, fence)
-    const inCode = fence !== null || next !== null
-    fence = next
-    if (inCode) {
-      out.push(line)
-      open = false
-      continue
-    }
-    if (open && continuesProse(line)) out[out.length - 1] = `${out[out.length - 1]} ${line.trim()}`
-    else out.push(line)
-    open = isOpenProse(out[out.length - 1])
-  }
-  return out
+  return readLines(lines).joined
+}
+
+/** Which of the lines are code, as `readLines` reads them: what no pass of the reader may rewrite. */
+export function codeLines(lines: readonly string[]): boolean[] {
+  return readLines(lines).code
 }
 
 /**
@@ -238,29 +411,76 @@ function isParagraphLine(line: string): boolean {
  * Front matter and comments are dropped; code is shown as written. An image on a line of its own
  * is a segment too, its Markdown path read from `notePath`.
  */
-export function noteSegments(text: string, notePath: string = ''): Segment[] {
+export function noteSegments(text: string, notePath: string = '', inHtml: boolean = false): Segment[] {
   // The lines of the note left after the front matter and the comments, and each one's line in
   // the file: a task says where it is, so a press can find it again.
   const stripped = stripFrontMatter(text)
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
   const origins: number[] = []
   const written = stripped.split('\n')
-  const body = stripComments(stripped, origins)
+  // Which lines are code, a fence or an indented code block: no pass rewrites them, comments,
+  // block ids, display math and references included.
+  // Read from inside an HTML block (`inHtml`), the lines up to the first blank one are the block's
+  // HTML, never indented code, as CommonMark reads them.
+  const lineCode = (text: string): boolean[] => {
+    const lines = text.split('\n').map((line) => line.replace(/\r$/, ''))
+    const code = codeLines(lines)
+    for (let at = 0; inHtml && at < lines.length && (at === 0 || lines[at].trim()); at++) code[at] = false
+    return code
+  }
+  const uncommented = stripComments(stripped, origins, lineCode(stripped))
+  const code = lineCode(uncommented)
+  // An HTML table goes on as HTML, read by no Markdown: the line passes leave it as written too.
+  const raw = htmlTableLines(uncommented.split(/\r?\n/), code)
+  const body = stripBlockIds(uncommented, raw)
   const segments: Segment[] = []
+  // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
+  let inlineNotes = 0
+  /** The lines as one text with each inline footnote, `^[text]`, a reference footnote whose text ends the piece; `isCode` says which lines are code. */
+  const withInlineFootnotes = (lines: readonly string[], isCode: readonly boolean[]): string => {
+    const notes: string[] = []
+    let code: string | null = null
+    const text = lines
+      .map((line, at) => {
+        const next = fenceAfter(line, code)
+        const inCode = code !== null || next !== null || isCode[at]
+        code = next
+        if (inCode || !line.includes('^[')) return line
+        // A footnote may hold a link, an image or code whole, never start or end inside one.
+        return replaceInProse(
+          line,
+          /\^\[((?:[^[\]\n]|\[[^[\]\n]*\](?:\([^)\n]*\))?)+)\]/g,
+          (match) => {
+            notes.push(`[^inline${++inlineNotes}]: ${match[1].trim()}`)
+            return `[^inline${inlineNotes}]`
+          },
+          () => true
+        )
+      })
+      .join('\n')
+    return notes.length ? `${text}\n\n${notes.join('\n')}` : text
+  }
   let pending: string[] = []
   let fence: string | null = null
   // The lines gathered, as written: Markdown for Orca to draw, but for the paragraphs and
   // lists that link to notes or files, which the panel draws so their links can be pressed.
   const flushMarkdown = (): void => {
     let plain: string[] = []
+    let plainCode: boolean[] = []
     const flushPlain = (): void => {
-      for (const chunk of chunkMarkdown(plain.join('\n'))) {
-        const images = inlineImages(chunk, notePath)
+      for (const chunk of chunkMarkdown(withInlineFootnotes(plain, plainCode))) {
+        const images = inlineImages(chunk, notePath, codeLines(chunk.split('\n')))
         segments.push(images.length ? { kind: 'markdown', text: chunk, images } : { kind: 'markdown', text: chunk })
       }
       plain = []
+      plainCode = []
     }
-    const gathered = joinWrappedLines(pending)
+    const { joined: gathered, joinedCode: gatheredCode } = readLines(pending)
+    // A line that goes on as written (code) or read (prose).
+    const keep = (line: string, isCode: boolean): void => {
+      plain.push(line)
+      plainCode.push(isCode)
+    }
     let code: string | null = null
     let fenceEnd = -1
     for (let at = 0; at < gathered.length; at++) {
@@ -269,8 +489,8 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       if (code !== null && after === null) fenceEnd = at
       const inCode = code !== null || after !== null
       code = after
-      if (inCode) {
-        plain.push(line)
+      if (inCode || gatheredCode[at]) {
+        keep(line, true)
         continue
       }
       if (LIST_ITEM.test(line)) {
@@ -281,7 +501,7 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         if (block.some((item, index) => needsRuns(item, notePath, !indentedAfterBlank(gathered, at + index, fenceEnd)))) {
           flushPlain()
           segments.push({ kind: 'list', items: block.map((item) => listLine(item, notePath)!) })
-        } else plain.push(...block.map(proseLine))
+        } else for (const item of block) keep(proseLine(item, true), false)
         at = end
         continue
       }
@@ -290,12 +510,17 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
         segments.push({ kind: 'rich', runs: inlineRuns(line.trim(), notePath) })
         continue
       }
-      plain.push(proseLine(line))
+      keep(proseLine(line, true), false)
     }
     flushPlain()
     pending = []
   }
-  const lines = body.split(/\r?\n/)
+  // Reference links written out, and display math as code, each line for line: a task finds its line again.
+  const lines = resolveReferenceLinks(
+    mathBlocksAsCode(body.split(/\r?\n/), raw),
+    code,
+    raw.map((isRaw, at) => isRaw && !code[at])
+  )
   // The last line of the list the loop is in, and whether that list holds a numbered task: a numbered
   // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
   let listEnd = -1
@@ -317,7 +542,8 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
     const next = fenceAfter(lines[i], fence)
     const inCode = fence !== null || next !== null
     fence = next
-    if (inCode) {
+    // An indented code block is code too: no image, file, badge, HTML block or diagram is read in it.
+    if (inCode || code[i]) {
       pending.push(lines[i])
       continue
     }
@@ -340,10 +566,20 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       const text = held.join('\n')
       const open = text.indexOf(block[0].trimStart()) + block[0].trimStart().length
       const close = text.toLowerCase().lastIndexOf(`</${block[1].toLowerCase()}`)
-      const inner = text.slice(open, close >= open ? close : undefined)
       const align = alignOf(block[0])
       flushMarkdown()
-      for (const segment of noteSegments(inner, notePath)) {
+      if (block[1].toLowerCase() === 'table') {
+        // A table is a Markdown table when it can be one; else the whole block goes on as written, its tags
+        // with it: dropping the first and the last would leave rows and cells that mean nothing alone.
+        for (const chunk of chunkMarkdown(tableMarkdown(text) ?? text)) {
+          const images = inlineImages(chunk, notePath, codeLines(chunk.split('\n')))
+          segments.push({ kind: 'markdown', text: chunk, ...(images.length ? { images } : {}), ...(align ? { align } : {}) })
+        }
+        continue
+      }
+      // A details block's summary is its title, as bold text above what it folds.
+      const inner = summaryAsBold(text.slice(open, close >= open ? close : undefined))
+      for (const segment of noteSegments(inner, notePath, true)) {
         // What is inside is read from a piece of the file: its line numbers are not the file's.
         if (segment.kind === 'tasks') {
           segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) })
@@ -434,18 +670,14 @@ export function noteSegments(text: string, notePath: string = ''): Segment[] {
       continue
     }
     flushMarkdown()
-    const inner: string[] = []
+    const quoted: string[] = []
     while (i + 1 < lines.length && QUOTE_LINE.test(lines[i + 1])) {
       i++
-      inner.push(proseLine(lines[i].replace(QUOTE_LINE, '')))
+      quoted.push(lines[i].replace(QUOTE_LINE, ''))
     }
-    segments.push({
-      kind: 'callout',
-      tone: calloutTone(start[1]),
-      // A callout's title is plain text: the bold of a link would show as asterisks.
-      title: headingText(start[2]) || capitalized(start[1]),
-      text: joinWrappedLines(inner).join('\n')
-    })
+    // Code in a callout, a fence or an indented block, stays as written.
+    const quotedCode = codeLines(quoted)
+    segments.push(calloutOf(start[1], start[2], quoted.map((line, at) => (quotedCode[at] ? line : proseLine(line)))))
   }
   flushMarkdown()
   return segments

@@ -22,11 +22,21 @@ code.
   files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
   them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
   `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
-  wrapped lines joined because Orca's `Markdown` breaks wherever the file does, README HTML
-  blocks read like the rest of the note with their `align` kept), `front-matter.ts` (properties
+  wrapped lines joined because Orca's `Markdown` breaks wherever the file does (but never
+  indented code outside a list, display math, a setext underline, a link reference definition or a
+  line of a definition list), README HTML blocks read like the rest of the note with their `align`
+  kept: a `<details>` block's `<summary>` becomes a bold line, and a `<table>` a Markdown table when
+  it is one, else the whole block goes on as written, its tags with it; what Orca's `Markdown` would
+  show as written or mangle is made what it means before it gets it: reference links written out as CommonMark resolves them (any
+  label, the three forms and their images, a task's box and a callout's type excepted) and their
+  definitions blanked but one a label left in brackets names, so no address is lost, an embedded image in a line a Markdown image, math as code (display
+  math a fence, inline `$x$` inline code: it cannot be typeset), a highlight bold, an inline
+  footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden, `<www.…>` without its brackets; an embedded image is a Markdown image only in the `Markdown` that has its images mapped, never in a callout, a task, a plain numbered item or a heading; no pass rewrites inside code, an HTML tag, an image (an embed's caption included), a link's destination, a wikilink or an address: each goes through `replaceInProse` (`code.ts`), whose `WHOLE` is the one list of what stays whole, and the runs read it too; a code block, fenced or indented, a quote's and a callout's included, is code for every pass, the block ones too, and draws as written: `codeLines` (`segments.ts`) is the one answer to which lines are: an indented one is four columns (a tab to the next stop of four) past where its container's text starts, the margin, a quote's or a list item's, after a blank line, so a line that goes on a paragraph, a list item's second paragraph, a nested list or a line right after a reference definition is none; a reference is not read inside math or in an HTML table handed on whole (whose labels keep their definitions in view), and a task's box keeps none; display math in a list item keeps the item's indentation; an inline `<!--` that never closes, or one inside a tag, is text; a reference definition is only a line `isReferenceDefinition` says so that does not go on a paragraph or list item; a
+  callout inside a callout is one of `nested` and drawn as a `Callout` inside the outer one),
+  `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
   below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
-  (fences, inline code, comments), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
+  (fences, inline code, comments of Obsidian and of HTML, block ids), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
   the folders, and each section's own color, a hue no other section of the note has),
   `plain.ts`, `paths.ts`, `recurrence.ts` (a task's repeat rule, as the Tasks plugin writes it, and
   the days of the next occurrence: only the rules a golden line covers are read, the rest answer
@@ -118,7 +128,7 @@ code.
       per folder, so their cost grows with the entries, not with their square.
     - `segments/`: one file per kind of segment, and `segment.tsx`, which sends each segment to
       the file of its kind: a new kind is a file and a line there, within the 64 files below.
-      What they share (alignment, the bullet column) is in `ui.tsx`.
+      What they share (alignment, the bullet column) is in `ui.tsx`. `markdown.tsx` points a text's vault images at their copies; an image that cannot be drawn (a web one, a missing one, one not ready) leaves its alt text, in italics and parentheses, where it was.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. Beside it,
       `fixtures/markdown/` is a second one, kept in its own folder so those scenarios never read it: an

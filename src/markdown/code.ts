@@ -23,18 +23,33 @@ export function fenceAfter(line: string, open: string | null): string | null {
   return closes ? null : open
 }
 
+/** What opens a comment, or code that holds the marks of one, in a line that is not in a comment. */
+const COMMENT_OPEN = /(`+)|%%|<!--/g
+/** The inline code that starts where `lastIndex` is: a copy of `INLINE_CODE` of its own, since `matchAll` reads the lastIndex of the one it is given. */
+const CODE_HERE = /(`+)[\s\S]*?\1/y
+
+/** Whether a `-->` comes after `from` in the line, or in the lines after it up to a blank one. */
+function closesAhead(lines: readonly string[], at: number, from: number): boolean {
+  if (lines[at].includes('-->', from)) return true
+  for (let next = at + 1; next < lines.length && lines[next].trim(); next++) if (lines[next].includes('-->')) return true
+  return false
+}
+
 /**
- * The text without Obsidian's `%% comments %%`, inline or over several lines; code keeps them.
- * `origins`, when given, gets for each line kept the number (from 0) of the line it was in
- * `text`: a line that was only a comment goes, so the numbers skip.
+ * The text without Obsidian's `%% comments %%` and HTML's `<!-- comments -->`, inline or over
+ * several lines; code, in a fence or between backticks, keeps them. `origins`, when given, gets for
+ * each line kept the number (from 0) of the line it was in `text`: a line that was only a comment
+ * goes, so the numbers skip. `code`, when given, says which lines are code another way (an indented
+ * code block, `codeLines`): a `<!--` there is text, as it always was, and `%%` hides as it always did.
  */
-export function stripComments(text: string, origins?: number[]): string {
+export function stripComments(text: string, origins?: number[], code?: readonly boolean[]): string {
   const kept: string[] = []
   // Whether each line kept had a `\r` before its line end: a CRLF note reads like its LF twin.
   const carriage: boolean[] = []
   let last = -1
   let fence: string | null = null
-  let inComment = false
+  // Which comment the line is in, if any: Obsidian's closes with `%%`, HTML's with `-->`.
+  let inComment: 'obsidian' | 'html' | null = null
   const lines = text.split('\n')
   for (let at = 0; at < lines.length; at++) {
     const cr = lines[at].endsWith('\r')
@@ -45,7 +60,7 @@ export function stripComments(text: string, origins?: number[]): string {
       last = at
       origins?.push(at)
     }
-    if (!inComment) {
+    if (inComment === null) {
       const next = fenceAfter(line, fence)
       if (fence !== null || next !== null) {
         keep(line)
@@ -53,23 +68,57 @@ export function stripComments(text: string, origins?: number[]): string {
         continue
       }
     }
-    if (!inComment && !line.includes('%%')) {
+    if (inComment === null && !line.includes('%%') && !line.includes('<!--')) {
       keep(line)
       continue
     }
-    const parts = line.split('%%')
     let out = ''
-    parts.forEach((part, index) => {
-      if (index > 0) inComment = !inComment
-      if (!inComment) out += part
-    })
+    let from = 0
+    // The line's whole pieces, read once and only for a `<!--`.
+    let parts: WholePart[] | undefined
+    while (from < line.length) {
+      if (inComment !== null) {
+        const close = line.indexOf(inComment === 'obsidian' ? '%%' : '-->', from)
+        if (close < 0) break
+        from = close + (inComment === 'obsidian' ? 2 : 3)
+        inComment = null
+        continue
+      }
+      COMMENT_OPEN.lastIndex = from
+      const open = COMMENT_OPEN.exec(line)
+      if (!open) {
+        out += line.slice(from)
+        break
+      }
+      out += line.slice(from, open.index)
+      if (open[1] !== undefined) {
+        // Inline code goes through as written, its marks with it; backticks that never close are plain text.
+        CODE_HERE.lastIndex = open.index
+        const span = CODE_HERE.exec(line)?.[0] ?? open[0]
+        out += span
+        from = open.index + span.length
+      } else if (open[0] === '<!--' && (code?.[at] || insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
+        // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
+        // Nor is one inside an HTML tag (`alt="<!-- x"`) a comment: the tag stays whole.
+        out += open[0]
+        from = open.index + 4
+      } else {
+        inComment = open[0] === '%%' ? 'obsidian' : 'html'
+        from = open.index + open[0].length
+      }
+    }
     // A line that was only a comment goes, rather than leaving a blank line behind.
-    if (out.trim() || (!line.trim() && !inComment)) keep(out)
+    if (out.trim() || (!line.trim() && inComment === null)) keep(out)
   }
   // Each `\r` goes back before its `\n`, so every byte kept is as the file has it. One with no `\n`
   // after it is not a line end: it stays only on the very last line of the text (a lone CR, as
   // written), and goes when what followed the line was a comment that is gone.
   return kept.map((line, index) => line + (carriage[index] && (index < kept.length - 1 || last === lines.length - 1) ? '\r' : '')).join('\n')
+}
+
+/** Whether `at` is inside an HTML tag among a line's whole pieces, as `WHOLE` reads one. */
+function insideTag(parts: readonly WholePart[], at: number): boolean {
+  return parts.some((part) => /^<\/?[A-Za-z]/.test(part.text) && part.from < at && at < part.to)
 }
 
 /** Runs `change` over the parts of a line that are not inline code, and joins them back. */
@@ -81,6 +130,203 @@ export function mapOutsideCode(line: string, change: (prose: string) => string):
     last = (match.index || 0) + match[0].length
   }
   return out + change(line.slice(last))
+}
+
+/** Runs `change` over the parts of a text that are not in a code fence, and joins them back; the fences stay as written. */
+export function mapOutsideFences(text: string, change: (outside: string) => string): string {
+  const out: string[] = []
+  let piece: string[] = []
+  let fence: string | null = null
+  const flush = (): void => {
+    if (piece.length) out.push(change(piece.join('\n')))
+    piece = []
+  }
+  for (const line of text.split('\n')) {
+    const next = fenceAfter(line.replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      flush()
+      out.push(line)
+    } else piece.push(line)
+    fence = next
+  }
+  flush()
+  return out.join('\n')
+}
+
+/**
+ * The text without the ids of its blocks (`A paragraph. ^sample-block`, or `^id` alone on a line),
+ * which Obsidian reads and shows nowhere. Only at the end of a line, after a space; code, in a fence,
+ * indented or between backticks, keeps what it holds: `code`, when given, says which lines are code
+ * (`codeLines`), else a line indented four columns that is no list item is taken for code. A line's
+ * count and order do not change.
+ */
+export function stripBlockIds(text: string, code?: readonly boolean[]): string {
+  let fence: string | null = null
+  return text
+    .split('\n')
+    .map((line, at) => {
+      const next = fenceAfter(line.replace(/\r$/, ''), fence)
+      const inFence = fence !== null || next !== null
+      fence = next
+      const indented = code ? code[at] : /^(?: {4}|\t)(?![ \t]*(?:[-*+]|\d+[.)])\s)/.test(line)
+      if (inFence || indented || !/\^[A-Za-z0-9-]+\s*$/.test(line) || line.trimEnd().endsWith('`')) return line
+      return line.replace(/(?:^|\s)\^[A-Za-z0-9-]+\s*$/, '')
+    })
+    .join('\n')
+}
+
+/**
+ * What every pass over a line of prose leaves whole, as written: inline code, an HTML tag (its
+ * attributes, quoted `>` included), an autolink, a whole Markdown image (`inlineImages` finds it only
+ * whole: its alt text, its address and its title), a link's destination (`](address "title")`), a
+ * wikilink or an embed, and a bare `https://` or `www.` address (with the brackets that pair in it). `$`, `==`, `^[`, `[ref]` or `<mark>`
+ * in one are part of it. The one list: `replaceInProse` and the runs of `inline.ts` read it.
+ */
+const WHOLE = new RegExp(
+  [
+    /(`+)[\s\S]*?\1/.source,
+    /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
+    /<(?:https?:|mailto:)[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>/.source,
+    /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
+    /\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
+    /!?\[\[(?:[^\]\n]|\](?!\]))+\]\]/.source,
+    // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
+    /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source
+  ].join('|'),
+  'gi'
+)
+
+/** A piece of a line that is left whole: where it starts, where it ends and what it is. */
+export interface WholePart {
+  from: number
+  to: number
+  text: string
+}
+
+/** The pieces of a line every pass leaves whole (`WHOLE`), in order. */
+export function wholeParts(line: string): WholePart[] {
+  return [...line.matchAll(WHOLE)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
+}
+
+/**
+ * Whether the text from `from` to `to` can be rewritten: it starts and ends outside every whole
+ * piece, and holds whole only the pieces `holds` allows (none, unless it says). `parts` are in order
+ * and never overlap, so the first that could touch it is found by halving: the cost grows with the
+ * pieces it touches, not with all of them.
+ */
+export function outsideWhole(parts: readonly WholePart[], from: number, to: number, holds: (part: string) => boolean = () => false): boolean {
+  let low = 0
+  let high = parts.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (parts[middle].to <= from) low = middle + 1
+    else high = middle
+  }
+  for (let at = low; at < parts.length && parts[at].from < to; at++) {
+    const part = parts[at]
+    if (part.from < from || part.to > to || !holds(part.text)) return false
+  }
+  return true
+}
+
+/**
+ * The line with each match of `pattern` (global) replaced by `replace`, but where the match would
+ * reach inside a whole piece (`WHOLE`, and the pieces `more` adds, which hold whatever they cover) or
+ * hold one `holds` does not allow, or `replace` answers undefined: there the line stays as written,
+ * and the search goes on from the next character. The one way a pass rewrites prose.
+ */
+export function replaceInProse(
+  line: string,
+  pattern: RegExp,
+  replace: (match: RegExpExecArray) => string | undefined,
+  holds?: (part: string) => boolean,
+  more: readonly WholePart[] = []
+): string {
+  const parts = more.length
+    ? [...wholeParts(line).filter((part) => !more.some((extra) => extra.from <= part.from && part.to <= extra.to)), ...more].sort((a, b) => a.from - b.from)
+    : wholeParts(line)
+  // A copy of its own: `replace` may search with the same pattern (a link's text inside a link).
+  const search = new RegExp(pattern.source, pattern.flags)
+  let out = ''
+  let last = 0
+  for (let match = search.exec(line); match; match = search.exec(line)) {
+    const to = match.index + match[0].length
+    const replaced = match[0] && outsideWhole(parts, match.index, to, holds) ? replace(match) : undefined
+    if (replaced === undefined) {
+      search.lastIndex = match.index + 1
+      continue
+    }
+    out += line.slice(last, match.index) + replaced
+    last = to
+  }
+  return out + line.slice(last)
+}
+
+/** `$math$` in a line of prose: the `$` that opens is followed by no space, the one that closes follows no space and no backslash and is followed by no digit or letter (a price is not math). */
+const INLINE_MATH = /(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
+
+/**
+ * Inline math as inline code: Orca's Markdown cannot typeset it and would eat its backslashes, so it
+ * reaches the person as written. Math may hold a wikilink (`$[[x]]$` is math), nothing else whole. A
+ * line with a backtick that opens no code span keeps its math as written: a new one would pair with it.
+ */
+export function inlineMathAsCode(line: string): string {
+  if (line.replace(INLINE_CODE, '').includes('`')) return line
+  return replaceInProse(line, INLINE_MATH, (match) => (match[1].includes('`') ? match[0] : `\`${match[1]}\``), (part) => part.startsWith('[['))
+}
+
+/** `$$math$$` inside a line of text, which no pass turns into code. */
+const INLINE_DISPLAY_MATH = /\$\$[^$\n]+?\$\$/g
+
+/**
+ * The math of a line, `$x$` where `inlineMathAsCode` reads it and `$$x$$` inside text, as pieces a
+ * pass that runs before math is code (the reference links) leaves whole. None in a line with a
+ * backtick that opens no code span, where the math stays as written.
+ */
+export function mathParts(line: string): WholePart[] {
+  const parts: WholePart[] = []
+  if (line.replace(INLINE_CODE, '').includes('`')) return parts
+  const collect = (match: RegExpExecArray): string => {
+    parts.push({ from: match.index, to: match.index + match[0].length, text: match[0] })
+    return match[0]
+  }
+  replaceInProse(line, INLINE_DISPLAY_MATH, collect)
+  replaceInProse(line, INLINE_MATH, (match) => (match[1].includes('`') ? undefined : collect(match)), (part) => part.startsWith('[['))
+  return parts.sort((a, b) => a.from - b.from)
+}
+
+/**
+ * Display math as code, line for line (`code`, when given, says which lines are code another way, as
+ * an indented code block, and is left alone): a line of `$$` alone, to the next one, becomes a fence with
+ * the indentation of its first `$$` (inside a list item it stays in the item), and `$$ math $$` alone
+ * on a line inline code. Code fences are left as they are, and so is math whose `$$` share a line
+ * with other text, which cannot change the number of lines, and math indented four columns or more,
+ * which could be an indented code block.
+ */
+export function mathBlocksAsCode(lines: readonly string[], code?: readonly boolean[]): string[] {
+  const out = [...lines]
+  let fence: string | null = null
+  for (let at = 0; at < out.length; at++) {
+    const next = fenceAfter(out[at].replace(/\r$/, ''), fence)
+    if (fence !== null || next !== null) {
+      fence = next
+      continue
+    }
+    const indent = /^[ \t]*/.exec(out[at])![0]
+    if (code?.[at] || indent.replace(/\t/g, '    ').length >= 4) continue
+    const text = out[at].trim()
+    if (text === '$$') {
+      const close = out.findIndex((line, index) => index > at && line.trim() === '$$' && !code?.[index])
+      if (close < 0) continue
+      out[at] = `${indent}\`\`\`latex`
+      out[close] = `${indent}\`\`\``
+      at = close
+    } else {
+      const one = /^\$\$\s*([^$]+?)\s*\$\$$/.exec(text)
+      if (one && !one[1].includes('`')) out[at] = `${indent}\`${one[1]}\``
+    }
+  }
+  return out
 }
 
 /** Every line's prose, code fences and inline code left out: where links and marks count. */
