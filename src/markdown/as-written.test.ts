@@ -1103,3 +1103,93 @@ test('a tag in the middle of a line inside a block pairs with the closing tag af
   const segments = read('<details>\n<summary>Out</summary>\n\nUse a <details> tag.\n\n</details>\n\n- [ ] Task')
   assert.deepEqual(segments.slice(0, 2), [{ kind: 'markdown', text: '\n**Out**\n\nUse a' }, { kind: 'fold', title: '', open: false, segments: [{ kind: 'markdown', text: ' tag.\n\n' }] }])
 })
+
+test("a link inside a link's text is the one link, in a callout, a task and a heading as in a paragraph", () => {
+  const text = 'p [a [b](c.md) d](e.md) q'
+  const runs: Inline[] = [{ kind: 'text', text: 'p [a ' }, { kind: 'note', text: 'b', target: 'c.md' }, { kind: 'text', text: ' d](e.md) q' }]
+  assert.deepEqual(read(text), [{ kind: 'rich', runs }])
+  // Orca's Markdown would read `[a **b** d](e.md)` as a link that opens nothing: its `[` is escaped, as CommonMark has it.
+  assert.deepEqual(read(`> [!note] T\n> ${text}`), [{ kind: 'callout', tone: 'accent', title: 'T', text: 'p \\[a **b** d](e.md) q' }])
+  assert.equal((read(`- [ ] ${text}`)[0] as Extract<Segment, { kind: 'tasks' }>).items[0].text, 'p \\[a **b** d](e.md) q')
+  const heading = read(`## ${text}`)[0] as Extract<Segment, { kind: 'heading' }>
+  assert.deepEqual({ markdown: heading.markdown, runs: heading.runs }, { markdown: '## p \\[a **b** d](e.md) q', runs })
+  assert.deepEqual(noteLinks(`> [!note] T\n> ${text}`, 'Note.md'), [{ label: 'b', target: 'c.md' }])
+  // A web link inside a web link is Orca's to read: nothing is escaped.
+  assert.equal(only('p [a [b](https://c) d](https://e) q'), 'p [a [b](https://c) d](https://e) q')
+})
+
+test("brackets followed by a `(` that is no destination stay in a link's text", () => {
+  // `[a](b y` is no link (a destination holds no space), so the outer link is one.
+  assert.deepEqual(read('[x [a](b y](n.md)'), [{ kind: 'rich', runs: [{ kind: 'note', text: 'x [a](b y', target: 'n.md' }] }])
+  assert.deepEqual(noteLinks('[x [a](b y](n.md)', 'Note.md'), [{ label: 'x [a](b y', target: 'n.md' }])
+  assert.deepEqual(read('> [!note] T\n> [x [a](b y](n.md)'), [{ kind: 'callout', tone: 'accent', title: 'T', text: '**x [a](b y**' }])
+  assert.equal(only('[x [a](b y](https://u)'), '[x [a](b y](https://u)')
+})
+
+test('a closing tag of any HTML block counts nowhere in code, escaped or in indented code, and what follows it on its line is read', () => {
+  assert.deepEqual(read('<div>\n\n<details>\n<summary>S</summary>\n\nbody `</div>` and `</details>` here\n</details>\n\n</div>\n\nafter'), [
+    { kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'body `</div>` and `</details>` here\n' }] },
+    { kind: 'markdown', text: '\nafter' }
+  ])
+  assert.deepEqual(read('<div>\n\nbody \\</div> here\n\n</div>\n\nafter'), [{ kind: 'markdown', text: '\n\nbody \\</div> here\n\n' }, { kind: 'markdown', text: '\nafter' }])
+  assert.deepEqual(read('<div>\n\n    </div> indented\n\nmore\n\n</div>\n\nafter'), [
+    { kind: 'markdown', text: '\n\n    </div> indented\n\nmore\n\n' },
+    { kind: 'markdown', text: '\nafter' }
+  ])
+  assert.deepEqual(read('<p>a</p> b'), [{ kind: 'markdown', text: 'a' }, { kind: 'markdown', text: 'b' }])
+  assert.deepEqual(read('<div>\na\n</div>word after'), [{ kind: 'markdown', text: '\na\n' }, { kind: 'markdown', text: 'word after' }])
+  // A line holds at most eight blocks one after another: past them, its rest goes on as written.
+  const blocks = read(`${'abcdefgh'.split('').map((letter) => `<p>${letter}</p>`).join('')}<p>i</p> j`)
+  assert.deepEqual(blocks.slice(7), [{ kind: 'markdown', text: 'h' }, { kind: 'markdown', text: '<p>i</p> j' }])
+  const segments = read('<div>\n\n- [ ] t\n\n</div> tail\n\n- [ ] u')
+  assert.deepEqual(segments[1], { kind: 'markdown', text: 'tail\n' })
+  const [task] = (segments[2] as Extract<Segment, { kind: 'tasks' }>).items
+  assert.deepEqual({ line: task.line, raw: task.raw }, { line: 7, raw: '- [ ] u' })
+})
+
+test('`<a:b>` is text, not a tag: a tag name is letters, digits and `-`, as CommonMark has it', () => {
+  assert.equal(only('a <a:b> c'), 'a <a:b> c')
+  assert.deepEqual(inlineRuns('[[N]] a <a:b> c', 'Note.md')[1], { kind: 'text', text: ' a <a:b> c' })
+  assert.deepEqual(read('## a <a:b> c'), [{ kind: 'heading', level: 2, text: 'a <a:b> c', markdown: '## a <a:b> c' }])
+})
+
+test("an escaped character of a heading is the character: `\\#` is a `#`", () => {
+  assert.deepEqual(read('## a \\# b \\* c'), [{ kind: 'heading', level: 2, text: 'a # b * c', markdown: '## a \\# b \\* c', runs: [{ kind: 'text', text: 'a # b * c' }] }])
+  assert.equal((read('# a \\# b')[0] as Extract<Segment, { kind: 'heading' }>).text, 'a # b')
+})
+
+test("a link's scheme is read in any case, and opens in lower case", () => {
+  assert.equal(only('[x](HTTPS://E.COM)'), '[x](https://E.COM)')
+  assert.deepEqual(inlineRuns('[[N]] [x](HTTPS://E.COM)', 'Note.md')[2], { kind: 'link', text: 'x', href: 'https://E.COM' })
+  assert.equal((read('## [x](HTTPS://E.COM)')[0] as Extract<Segment, { kind: 'heading' }>).markdown, '## [x](https://E.COM)')
+  assert.equal(only('[x](MailTo:a@e.com)'), '[x](mailto:a@e.com)')
+})
+
+test('a highlight or strong text holds code, tags and links whole, and never starts or ends inside one', () => {
+  assert.equal(only('==a <b>c</b> d=='), '**a <b>c</b> d**')
+  assert.deepEqual(inlineRuns('[[N]] ==a `c` d==', 'Note.md').slice(1), [{ kind: 'text', text: ' a ' }, { kind: 'text', text: 'c', code: true }, { kind: 'text', text: ' d' }])
+  assert.deepEqual(inlineRuns('[[N]] **a `b** c`', 'Note.md').slice(1), [{ kind: 'text', text: ' **a ' }, { kind: 'text', text: 'b** c', code: true }])
+  assert.equal(only('**a `b** c`'), '**a `b** c`')
+})
+
+test('a bare address keeps the parentheses that pair in it, and ends before an image or a link after it', () => {
+  const link = (address: string): Inline => ({ kind: 'link', text: address, href: address })
+  assert.deepEqual(inlineRuns('[[N]] https://e.com/a_(b) x', 'Note.md').slice(2), [link('https://e.com/a_(b)'), { kind: 'text', text: ' x' }])
+  assert.deepEqual(inlineRuns('[[N]] see https://e.com/a_(b).', 'Note.md').slice(2), [link('https://e.com/a_(b)'), { kind: 'text', text: '.' }])
+  assert.deepEqual(inlineRuns('[[N]] https://e.com/a(b x', 'Note.md').slice(2), [link('https://e.com/a(b'), { kind: 'text', text: ' x' }])
+  assert.deepEqual(inlineRuns('[[N]] https://e.com/x![i](p.png)', 'Note.md').slice(2), [link('https://e.com/x'), { kind: 'text', text: '(i)' }])
+})
+
+test('a quote line right after a reference definition opens a new quote, where four columns are code; a tab after `>` is two', () => {
+  // CommonMark: the quote is a new container with no paragraph open in it, so its indented line is code.
+  assert.deepEqual(noteLinks('[r]: https://e.com\n>     [[QCode]]', 'Note.md'), [])
+  assert.deepEqual(read('[r]: https://e.com\n>     [[QCode]]'), [{ kind: 'markdown', text: '\n>     [[QCode]]' }])
+  // A tab after `>` is its optional space and two columns: no code, so the callout's title goes on and the link is one.
+  assert.deepEqual(read('> [!note] T\n>\t[[TabCode]]'), [{ kind: 'callout', tone: 'accent', title: 'T', text: '**TabCode**' }])
+  assert.deepEqual(noteLinks('> [!note] T\n>\t[[TabCode]]', 'Note.md'), [{ label: 'TabCode', target: 'TabCode' }])
+  assert.deepEqual(noteLinks('para\n>\t [[N]]', 'Note.md'), [{ label: 'N', target: 'N' }])
+})
+
+test('an escaped wikilink is text for every pass: a highlight in it is read', () => {
+  assert.equal(only('a \\[[X ==c== ]] d'), 'a \\[[X **c** ]] d')
+})

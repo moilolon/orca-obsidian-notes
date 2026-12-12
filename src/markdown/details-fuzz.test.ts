@@ -106,3 +106,55 @@ test('details tags anywhere: the split and the block reader pair the same tags, 
     }
   }
 })
+
+/** The HTML blocks but details and table, and closing tags of each that count nowhere: in code, escaped, in a fence or in indented code (eight columns: code after a list item too). */
+const BLOCKS = ['div', 'p', 'center', 'section']
+const HIDDEN = [
+  (tag: string, n: number) => `In ${n} \`</${tag}>\` code`,
+  (tag: string, n: number) => `In ${n} \\</${tag}> escaped`,
+  (tag: string, n: number) => `        In ${n} </${tag}> indented`,
+  (tag: string, n: number) => `\`\`\`\nIn ${n} </${tag}> fence\n\`\`\``,
+  (_tag: string, n: number) => `In ${n} plain`
+]
+
+/** A note of aligned blocks (`In` words), nested in each other and holding details blocks and tasks, with `Out` words and tasks after them. */
+function blockNote(next: () => number): string {
+  let count = 0
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]
+  const units = (depth: number, tags: readonly string[]): string[] => {
+    const out: string[] = []
+    const length = 1 + Math.floor(next() * 4)
+    for (let at = 0; at < length; at++) {
+      const n = ++count
+      const roll = next()
+      if (roll < 0.3 && depth < 3) {
+        const tag = pick(BLOCKS)
+        const closer = next() < 0.5 ? `</${tag}>` : `</${tag}> ${depth === 0 ? 'Out' : 'In'} ${n}`
+        out.push([`<${tag} align="center">`, ...units(depth + 1, [...tags, tag]), closer].join('\n\n'))
+      } else if (roll < 0.4 && depth > 0) out.push([`<details><summary>S ${n}</summary>`, pick(HIDDEN)(pick(tags), n), '</details>'].join('\n\n'))
+      else if (roll < 0.55) out.push(depth === 0 ? `- [ ] Top ${n}` : `- [ ] In ${n}`)
+      else out.push(depth === 0 ? `Out ${n} text` : pick(HIDDEN)(pick(tags), n))
+    }
+    return out
+  }
+  return units(0, []).join('\n\n')
+}
+
+test('HTML blocks of every kind close at the closing tag that counts: no text is lost, what they hold is aligned and what follows is not', () => {
+  const next = random(20261213)
+  for (let round = 0; round < 400; round++) {
+    const text = blockNote(next)
+    const segments = noteSegments(text, 'Note.md')
+    assert.equal(letters(drawn(segments)), letters(text), text)
+    for (const segment of segments) {
+      if (segment.kind !== 'markdown') continue
+      if (/\bOut \d/.test(segment.text)) assert.equal(segment.align, undefined, `${segment.text}: ${text}`)
+      if (/\bIn \d/.test(segment.text)) assert.equal(segment.align, 'center', `${segment.text}: ${text}`)
+    }
+    const written = text.split('\n')
+    for (const task of allSegments(segments).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))) {
+      if (task.text.startsWith('Top')) assert.ok(task.line !== undefined, `${task.text}: ${text}`)
+      if (task.line !== undefined) assert.equal(task.raw, written[task.line - 1], text)
+    }
+  }
+})

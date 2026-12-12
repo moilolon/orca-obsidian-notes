@@ -235,15 +235,13 @@ function headingIcon(line: string, notePath: string): string | undefined {
   return tag ? vaultImage(htmlAttribute(tag, 'src') || '', notePath) : undefined
 }
 
-/** How many of `tag` a line opens, less the ones it closes. */
+/** How many of `tag` a line opens, less the ones it closes: only those `blockTags` counts. */
 function tagDepth(line: string, tag: string): number {
-  const opens = tagRegion(line).match(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))?.length || 0
-  const closes = line.match(new RegExp(`</${tag}\\s*>`, 'gi'))?.length || 0
-  return opens - closes
+  return blockTags(line, tag).reduce((depth, found) => depth + (found.closing ? -1 : 1), 0)
 }
 
-/** A details tag, open or closing, as `splitDetailsLines` finds it. */
-const DETAILS_TAG = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>`, 'gi')
+/** The tags of each block name, open or closing (`<details>`, `</div>`), as `blockTags` finds them. */
+const BLOCK_TAGS = new Map(['div', 'p', 'center', 'details', 'table', 'picture', 'section'].map((name) => [name, new RegExp(String.raw`<(\/?)${name}\b[^>]{0,${TAG_MAX}}>`, 'gi')]))
 /** A link's text or a bracketed one: a tag inside is its text, not a block. */
 const BRACKETED = new RegExp(String.raw`\[(?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]`, 'g')
 /** A line of its own kind, not a paragraph's: a heading, a quote or callout, a table row, a footnote's definition or a definition list's (a list item and a task are `LIST_ITEM`). */
@@ -254,16 +252,18 @@ const SETEXT = /^ {0,3}(?:=+|-+)\s*$/
 const BLOCK_MARK = new RegExp(String.raw`^(?:\`{3,}|~{3,}|#{1,6}(?:\s|$)|>|[-+*](?:\s|$)|[-*_](?:\s*[-*_]){2,}\s*$|=+\s*$|-+\s*$|:\s|\[\^[^\]\n]{1,${LABEL_MAX}}\]:)`)
 
 /**
- * The details tags of a line that count, open or closing, in order: none that is escaped, in code or in a link's
- * text (`replaceInProse`, `BRACKETED`). The one answer for `splitDetailsLines` and, through its `depths`, the block reader.
+ * The tags of an HTML block (`HTML_BLOCK_OPEN`, `name` in lower case) a line holds that count, open or closing, in order:
+ * none that is escaped, in code or in a link's text (`replaceInProse`, `BRACKETED`). The one answer for every HTML block:
+ * `splitDetailsLines` and, through its `depths`, the block reader for a details block, `tagDepth` for the others.
  */
-function detailsTags(line: string): { from: number; to: number; closing: boolean }[] {
+function blockTags(line: string, name: string): { from: number; to: number; closing: boolean }[] {
   const tags: { from: number; to: number; closing: boolean }[] = []
-  if (!/<\/?details\b/i.test(line)) return tags
+  const lower = line.toLowerCase()
+  if (!lower.includes(`<${name}`) && !lower.includes(`</${name}`)) return tags
   const brackets = [...line.matchAll(BRACKETED)].map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }))
   replaceInProse(
     line,
-    DETAILS_TAG,
+    BLOCK_TAGS.get(name)!,
     (match) => {
       let slashes = 0
       while (match.index - slashes > 0 && line[match.index - slashes - 1] === '\\') slashes++
@@ -296,7 +296,7 @@ function asText(piece: string): string {
  * `</details>` that closes a block (the last tag still open is a block's, opened on that line or an earlier one)
  * ends its line, the text after it on a line of its own. Every other tag
  * stays where it is, as text of its line. Never in code, display math (the lines come with it made code) or an
- * HTML table; only the tags `detailsTags` counts; a heading's line a setext underline follows, once cut, is
+ * HTML table; only the tags `blockTags` counts; a heading's line a setext underline follows, once cut, is
  * ended by a blank line, so the underline is a rule, not one piece's heading. Each line
  * answers how many of the tags it counts it opens, less those it closes (`depths`): the block reader closes a
  * details block by them, so it pairs the tags the split pairs, line for line. A piece after a cut starts
@@ -304,7 +304,7 @@ function asText(piece: string): string {
  * `origins` are given and answered line for line.
  */
 function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[] } {
-  type Found = ReturnType<typeof detailsTags>[number] & { block: boolean; paired: boolean }
+  type Found = ReturnType<typeof blockTags>[number] & { block: boolean; paired: boolean }
   // First every tag that counts, paired over the whole note: a closing tag with the last one still open.
   const found: Found[][] = []
   const open: Found[] = []
@@ -313,7 +313,7 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     const next = fenceAfter(line, fence)
     const inCode = fence !== null || next !== null
     fence = next
-    const tags = inCode || code[at] || raw[at] ? [] : detailsTags(line)
+    const tags = inCode || code[at] || raw[at] ? [] : blockTags(line, 'details')
     const prose = tags.length > 0 && !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
     found.push(
       tags.map((tag) => {
@@ -373,11 +373,11 @@ function htmlTableLines(lines: readonly string[], code: readonly boolean[]): boo
     const block = code[at] ? null : HTML_BLOCK_OPEN.exec(lines[at])
     if (!block || block[1].toLowerCase() !== 'table') continue
     raw[at] = true
-    let depth = tagDepth(lines[at], block[1])
+    let depth = tagDepth(lines[at], 'table')
     while (depth > 0 && at + 1 < lines.length) {
       at++
       raw[at] = true
-      if (!code[at]) depth += tagDepth(lines[at], block[1])
+      if (!code[at]) depth += tagDepth(lines[at], 'table')
     }
   }
   return raw
@@ -406,18 +406,35 @@ function continuesProse(line: string): boolean {
   return Boolean(line.trim()) && !BLOCK_START.test(line)
 }
 
-/** One quote mark, `>` and the space after it. */
-const QUOTE_MARK = /^ {0,3}> ?/
+/** One quote mark, `>`, and what is before it. */
+const QUOTE_MARK = /^ {0,3}>/
 
-/** A line's quote marks, `upTo` at most: how many, and the line without them. */
+/**
+ * A line's quote marks, `upTo` at most: how many, and the line without them, each with the space after it. The tabs
+ * after a mark are spaces to their stops, from the column they are at, and a tab right after it is that space and the
+ * columns it has left, as CommonMark reads them (`>\t` and `> \t` leave two: no indented code).
+ */
 function unquoted(line: string, upTo: number = Infinity): { depth: number; content: string } {
   let depth = 0
-  let content = line
-  while (depth < upTo && QUOTE_MARK.test(content)) {
-    content = content.replace(QUOTE_MARK, '')
+  // Where the rest of the line starts, the spaces of a tab before it that are still the line's, and the column they start at.
+  let at = 0
+  let spaces = 0
+  let column = 0
+  while (depth < upTo) {
+    let mark = at
+    while (spaces + mark - at < 4 && line[mark] === ' ') mark++
+    if (spaces + mark - at > 3 || line[mark] !== '>') break
+    column += spaces + mark - at + 1
+    at = mark + 1
+    spaces = 0
+    for (; line[at] === ' ' || line[at] === '\t'; at++) spaces += line[at] === '\t' ? 4 - ((column + spaces) % 4) : 1
+    if (spaces > 0) {
+      spaces--
+      column++
+    }
     depth++
   }
-  return { depth, content }
+  return { depth, content: ' '.repeat(spaces) + line.slice(at) }
 }
 
 /** The column a line's text starts at, a tab taking it to the next multiple of four. */
@@ -482,12 +499,17 @@ function readLines(lines: readonly string[]): { joined: string[]; joinedCode: bo
   let lastClose = lines.length - 1
   while (lastClose >= 0 && !lines[lastClose].trimEnd().endsWith('$$')) lastClose--
   for (const [at, line] of lines.entries()) {
-    const wasDefinition: boolean = afterDefinition
+    let wasDefinition: boolean = afterDefinition
     afterDefinition = false
     // A fence in a quote ends with the quote.
     if (fence !== null && unquoted(line, fenceDepth).depth < fenceDepth) fence = null
     const quote = unquoted(line, fence !== null ? fenceDepth : Infinity)
     if (quote.depth !== depth) items = []
+    // A quote that opens is a new container: no paragraph of the lines before is open in it, nor does it go on a definition.
+    if (quote.depth > depth) {
+      open = false
+      wasDefinition = false
+    }
     depth = quote.depth
     const content = quote.content
     const next = fenceAfter(content, fence)
@@ -819,6 +841,9 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
   let listEnd = -1
   let listHoldsTask = false
+  // The line whose rest after a block's closing tag is read again, and how many blocks of it were read.
+  let restAt = -1
+  let rests = 0
   for (let i = 0; i < lines.length; i++) {
     if (fence === null && MERMAID_FENCE.test(lines[i])) {
       const open = fenceAfter(lines[i], null)
@@ -845,26 +870,44 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     // the note, its tags dropped, and lined up as the block says. Orca's Markdown cannot do it
     // with the tags kept: it draws every image the whole width of the panel.
     // Past `MAX_NESTING` blocks inside one another a block is no more than its lines: tags never closed (a `<p>` or a `<div>` on each line) would nest to the end of the note from each.
-    const block = nesting < MAX_NESTING ? HTML_BLOCK_OPEN.exec(lines[i]) : null
+    // A line holds at most `MAX_NESTING` blocks one after another (`<p>a</p><p>b</p>`): past them its rest is its text, as
+    // written, or each would read the rest of the line again.
+    const block = nesting < MAX_NESTING && (i !== restAt || rests < MAX_NESTING) ? HTML_BLOCK_OPEN.exec(lines[i]) : null
     if (block) {
       const held = [lines[i]]
+      const name = block[1].toLowerCase()
       // A details block is closed where the split paired its tag: it counts the same tags on every line (`depths`).
-      const isDetails = block[1].toLowerCase() === 'details'
-      let depth = isDetails ? depths[i] : tagDepth(lines[i], block[1])
+      const isDetails = name === 'details'
+      let depth = isDetails ? depths[i] : tagDepth(lines[i], name)
+      // The depth before the line read last, where the block closes.
+      let before = 0
       let blockFence: string | null = null
       while (depth > 0 && i + 1 < lines.length) {
         i++
         held.push(lines[i])
+        before = depth
         const after = fenceAfter(lines[i], blockFence)
         const inFence = blockFence !== null || after !== null
         blockFence = after
         if (isDetails) depth += depths[i]
-        else if (!inFence) depth += tagDepth(lines[i], block[1])
+        else if (!inFence && !code[i]) depth += tagDepth(lines[i], name)
       }
-      const text = held.join('\n')
+      // Any other block closes at the tag of its last line that brings the depth to none (`blockTags`); what follows that tag on
+      // its line is no part of it, and is read next as a line of its own, as the split leaves the text after a `</details>`.
+      let closing: { from: number; to: number } | undefined
+      if (!isDetails && depth <= 0) for (const tag of blockTags(lines[i], name)) if (!closing && (before += tag.closing ? -1 : 1) <= 0) closing = tag
+      const whole = held.join('\n')
+      const lastStart = whole.length - lines[i].length
+      const text = closing ? whole.slice(0, lastStart + closing.to) : whole
       const open = text.indexOf(block[0].trimStart()) + block[0].trimStart().length
       // A block still open at the end of the note has no closing tag: the tags are paired by depth, so the one that closes an inner block is not its.
-      const close = depth > 0 ? -1 : text.toLowerCase().lastIndexOf(`</${block[1].toLowerCase()}`)
+      const close = depth > 0 ? -1 : closing ? lastStart + closing.from : text.toLowerCase().lastIndexOf(`</${name}`)
+      const rest = closing ? lines[i].slice(closing.to).trim() : ''
+      if (rest) {
+        rests = i === restAt ? rests + 1 : 1
+        restAt = i
+        lines[i--] = asText(rest)
+      }
       const align = alignOf(block[0])
       flushMarkdown()
       if (block[1].toLowerCase() === 'table') {
