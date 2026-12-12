@@ -59,3 +59,9 @@ test('a plain heading is drawn as before; one with marks or links is pieces of t
   const top = JSON.parse(await drawn('# Top [link](https://e.com)')) as unknown
   assert.deepEqual([kinds(top, 'Markdown'), kinds(top, 'Heading')], [1, 0])
 })
+
+test('an embed of a note in a heading is a button in the heading, not a picture', async () => {
+  const tree = JSON.parse(await drawn('### Plan ![[Garden target]]')) as unknown
+  assert.equal(find(tree, (item) => item.type === 'Button').length, 1)
+  assert.equal(find(tree, (item) => item.type === 'Markdown' || item.type === 'Image').length, 0)
+})

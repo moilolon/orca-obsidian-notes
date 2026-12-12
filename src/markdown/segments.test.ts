@@ -447,3 +447,11 @@ test('a heading with anything in it carries runs, but for a # one, which stays M
   // An image is its alt text, never a picture: the Markdown of the heading is not what is drawn.
   assert.deepEqual(image.kind === 'heading' && image.runs, [{ kind: 'text', text: 'Logo (logo) (pic.png)' }])
 })
+
+test('an embed of a note in a heading is a pressable link there, as a link to the note is', () => {
+  const [heading] = noteSegments('## Plan ![[Garden target]]', 'Note.md').filter((segment) => segment.kind === 'heading')
+  assert.equal(heading.kind === 'heading' && heading.text, 'Plan Garden target')
+  const runs = heading.kind === 'heading' ? heading.runs : undefined
+  assert.deepEqual(runs?.map((run) => run.kind), ['text', 'note'])
+  assert.equal(runs?.[1].kind === 'note' && runs[1].target, 'Garden target')
+})
