@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Callout, Collapsible, Markdown, read, Stack, type OrcaNode } from 'orca'
+import { Callout, Collapsible, IconButton, Markdown, read, Row, Stack, type OrcaNode } from 'orca'
 import { layoutOf, type Layout } from '../../markdown/sections'
 import type { CalloutSegment, Segment } from '../../markdown/types'
 import { setFold } from '../actions/note'
@@ -33,7 +33,11 @@ function Fold(key: string, title: string, startsOpen: boolean, children: OrcaNod
 
 /**
  * A callout: its text, then each callout inside it with the text that follows that one. One that folds
- * (`[!note]-`, `[!note]+`) keeps its tone in a Callout without a title, and holds a Collapsible with it: that one's title is a line of text, so it cannot carry the callout's tone.
+ * (`[!note]-`, `[!note]+`) is the plain callout, its own icon, tone and title on one row, and a small ghost
+ * IconButton as the first thing of its body: Orca's Callout draws a title that is a string and holds no control on
+ * its row, and one given no title draws a title of its own ("Important"), so neither a Collapsible inside it nor a
+ * title-less Callout can give the plain row. The button shows whether it is open (`collapse` open, `expand` closed),
+ * carries "Hide" or "Show" for screen readers and presses `setFold`; closed, the callout is its title and the button.
  */
 function CalloutView(segment: CalloutSegment, layout: Layout) {
   const body = [
@@ -41,7 +45,17 @@ function CalloutView(segment: CalloutSegment, layout: Layout) {
     (segment.nested || []).map((inner) => [CalloutView(inner.callout, layout), inner.text ? <Markdown content={inner.text} /> : null])
   ]
   if (!segment.fold) return <Callout tone={segment.tone} title={segment.title}>{body}</Callout>
-  return <Callout tone={segment.tone}>{Fold(layout.keys.get(segment)!, segment.title, segment.fold === 'open', body)}</Callout>
+  const key = layout.keys.get(segment)!
+  const open = read(folds)[key] ?? segment.fold === 'open'
+  const label = text(open ? 'foldHide' : 'foldShow')
+  return (
+    <Callout tone={segment.tone} title={segment.title}>
+      <Row justify="end">
+        <IconButton icon={open ? 'collapse' : 'expand'} label={label} tooltip={label} variant="ghost" size="xs" onPress={() => setFold(key, !open)} />
+      </Row>
+      {open ? body : null}
+    </Callout>
+  )
 }
 
 /** `layout` is the note's (`layoutOf` its body): the section of what a fold holds and what each fold is remembered by. Without it, the segment is read alone. */
