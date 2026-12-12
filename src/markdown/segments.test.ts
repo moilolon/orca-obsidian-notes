@@ -44,9 +44,9 @@ test('makes each heading its own segment, levels past 4 drawn as 4, inline marks
   const segments = noteSegments('# TODO\n\n## Tickets **en** curso\nText\n###### Deep `code`\n```\n# not a heading\n```')
   assert.deepEqual(segments, [
     { kind: 'heading', level: 1, text: 'TODO', markdown: '# TODO' },
-    { kind: 'heading', level: 2, text: 'Tickets en curso', markdown: '## Tickets **en** curso' },
+    { kind: 'heading', level: 2, text: 'Tickets en curso', markdown: '## Tickets **en** curso', runs: [{ kind: 'text', text: 'Tickets ' }, { kind: 'text', text: 'en', bold: true }, { kind: 'text', text: ' curso' }] },
     { kind: 'markdown', text: 'Text' },
-    { kind: 'heading', level: 4, text: 'Deep code', markdown: '#### Deep `code`' },
+    { kind: 'heading', level: 4, text: 'Deep code', markdown: '#### Deep `code`', runs: [{ kind: 'text', text: 'Deep ' }, { kind: 'text', text: 'code', code: true }] },
     { kind: 'markdown', text: '```\n# not a heading\n```' }
   ])
 })
@@ -420,4 +420,38 @@ test('reads the invented note that holds every kind of Markdown without throwing
   assert.ok(segments.some((segment) => segment.kind === 'heading'))
   assert.ok(segments.some((segment) => segment.kind === 'callout'))
   assert.ok(segments.some((segment) => segment.kind === 'tasks'))
+})
+
+test('a heading with anything in it carries runs, but for a # one, which stays Markdown', () => {
+  const [plain, styled, linked, deep, file, top, image] = noteSegments(
+    '### Plain one\n\n### A *slanted* [link](https://e.com) and #tag\n\n## See [[Garden target]] and `code`\n\n#### ~~Struck~~ ==marked== **strong**\n\n### The [[plan.docx]] file\n\n# Top [[Garden target]] and *this*\n\n## Logo ![logo](assets/icon.png) ![[pic.png]]',
+    'Note.md'
+  ).filter((segment) => segment.kind === 'heading')
+  assert.deepEqual(plain, { kind: 'heading', level: 3, text: 'Plain one', markdown: '### Plain one' })
+  assert.equal(styled.kind === 'heading' && styled.text, 'A slanted link and #tag')
+  assert.deepEqual(styled.kind === 'heading' && styled.runs, [
+    { kind: 'text', text: 'A slanted ' },
+    { kind: 'link', text: 'link', href: 'https://e.com' },
+    { kind: 'text', text: ' and #tag' }
+  ])
+  assert.equal(linked.kind === 'heading' && linked.text, 'See Garden target and code')
+  assert.deepEqual(linked.kind === 'heading' && linked.runs, [
+    { kind: 'text', text: 'See ' },
+    { kind: 'note', text: 'Garden target', target: 'Garden target' },
+    { kind: 'text', text: ' and ' },
+    { kind: 'text', text: 'code', code: true }
+  ])
+  assert.deepEqual(deep.kind === 'heading' && [deep.text, deep.runs?.map((run) => (run.kind === 'text' ? run.text : ''))], ['Struck marked strong', ['Struck marked ', 'strong']])
+  assert.equal(file.kind === 'heading' && file.runs?.some((run) => run.kind === 'file'), true)
+  assert.deepEqual(top, { kind: 'heading', level: 1, text: 'Top Garden target and this', markdown: '# Top **Garden target** and *this*' })
+  // An image is its alt text, never a picture: the Markdown of the heading is not what is drawn.
+  assert.deepEqual(image.kind === 'heading' && image.runs, [{ kind: 'text', text: 'Logo (logo) (pic.png)' }])
+})
+
+test('an embed of a note in a heading is a pressable link there, as a link to the note is', () => {
+  const [heading] = noteSegments('## Plan ![[Garden target]]', 'Note.md').filter((segment) => segment.kind === 'heading')
+  assert.equal(heading.kind === 'heading' && heading.text, 'Plan Garden target')
+  const runs = heading.kind === 'heading' ? heading.runs : undefined
+  assert.deepEqual(runs?.map((run) => run.kind), ['text', 'note'])
+  assert.equal(runs?.[1].kind === 'note' && runs[1].target, 'Garden target')
 })
