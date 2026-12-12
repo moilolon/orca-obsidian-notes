@@ -818,13 +818,23 @@ test('an image inside a link may have spaces in its destination, as it always co
   }
 })
 
-/** Every text a note's segments draw, in order, folds included. */
-function drawnText(segments: Segment[]): string {
-  return JSON.stringify(allSegments(segments).map((segment) => ('text' in segment ? segment.text : '')))
+/** The words a note's segments draw, in order: a fold's title, then what it holds; no mark, no tag, no escape. */
+function drawnWords(segments: Segment[]): string[] {
+  const texts = (list: Segment[]): string[] =>
+    list.flatMap((segment): string[] => {
+      if (segment.kind === 'fold') return [segment.title, ...texts(segment.segments)]
+      if (segment.kind === 'tasks') return segment.items.map((item) => item.text)
+      return 'text' in segment ? [segment.text] : []
+    })
+  return texts(segments).join(' ').replace(/<[^>]*>/g, ' ').replace(/\\(.)/g, '$1').replace(/[*#>|`]/g, ' ').split(/\s+/).filter(Boolean)
 }
 
-test('a details block that opens or closes in the middle of a line leaves no tag as text and loses no text', () => {
-  const tag = /<\/?(?:details|summary)/i
+/** The words of an input as it is written, but for its tags and marks. */
+function writtenWords(input: string): string[] {
+  return input.replace(/<[^>]*>/g, ' ').replace(/[*#>|`]/g, ' ').split(/\s+/).filter(Boolean)
+}
+
+test('a details block that opens or closes in the middle of a line leaves no tag as text and loses no text, in order', () => {
   const inFold = (inner: string): string => `<details>\n<summary>Out</summary>\n\n${inner}\n\n</details>`
   const inputs = [
     inFold('Before <details><summary>In</summary>\nbody\n</details>'),
@@ -833,14 +843,17 @@ test('a details block that opens or closes in the middle of a line leaves no tag
     inFold('<details>\n<summary>In</summary>\nbody </details> After'),
     inFold('Before <details><summary>In</summary>body</details> After'),
     'Before <details><summary>In</summary>\nbody\n</details>\nAfter',
-    'Before <details><summary>In</summary>body</details> After <details><summary>Two</summary>more</details> End'
+    'Before <details><summary>In</summary>body</details> After <details><summary>Two</summary>more</details> End',
+    '<details><summary>S</summary>\n\n- one\n- two </details> After\n\nEnd',
+    '<details><summary>S</summary>\n\n> quoted </details> After\n\nEnd',
+    '<details><summary>S</summary>\n\n| x | y </details> After\n\nEnd',
+    '<details><summary>S</summary>\n\n## Head </details> After\n\nEnd',
+    '#tag and <details><summary>S</summary>x</details> after'
   ]
   for (const input of inputs) {
     const segments = read(input)
-    assert.ok(!tag.test(drawnText(segments)), `${JSON.stringify(input)} -> ${JSON.stringify(segments)}`)
-    const words = input.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean)
-    const drawn = JSON.stringify(segments)
-    for (const word of words) assert.ok(drawn.includes(word), `${word} lost from ${JSON.stringify(input)}`)
+    assert.ok(!/<\/?(?:details|summary)/i.test(JSON.stringify(segments)), `${JSON.stringify(input)} -> ${JSON.stringify(segments)}`)
+    assert.deepEqual(drawnWords(segments), writtenWords(input), JSON.stringify(input))
   }
 })
 
@@ -858,10 +871,10 @@ test('a details block that opens in the middle of a line folds under its own sum
 test('one that has no summary, or never closes, is read like the rest, as on its own lines', () => {
   const plain = read('Before <details>\nbody\n</details> After')
   assert.deepEqual(plain.map((segment) => segment.kind), ['markdown', 'fold', 'markdown'])
-  assert.ok(!/<\/?details/.test(drawnText(plain)))
+  assert.ok(!/<\/?details/.test(JSON.stringify(plain)))
   const open = read('Before <details><summary>In</summary>\nbody\n\nMore.')
-  assert.ok(!/<\/?details/i.test(drawnText(open)), JSON.stringify(open))
-  assert.ok(drawnText(open).includes('More.'))
+  assert.ok(!/<\/?details/i.test(JSON.stringify(open)), JSON.stringify(open))
+  assert.ok(drawnWords(open).includes('More.'))
 })
 
 test('a details tag in code, a fence or a quote stays as written when it opens in the middle of a line', () => {
@@ -874,4 +887,31 @@ test('a task line keeps its own line number when text with a details tag comes b
   const last = read('A <details><summary>S</summary>b</details> C\n- [ ] Task').find((segment) => segment.kind === 'tasks') as Extract<Segment, { kind: 'tasks' }>
   assert.equal(last.items[0].line, 2)
   assert.equal(last.items[0].raw, '- [ ] Task')
+})
+
+test('a tag that is escaped, in code or in a link text is no block, and the paragraph stays one', () => {
+  assert.equal(only('Use \\<details> as a tag.\n\nMore text.'), 'Use \\<details> as a tag.\n\nMore text.')
+  assert.equal(only('Use \\</details> as a tag.\n\nMore text.'), 'Use \\</details> as a tag.\n\nMore text.')
+  assert.equal(only('See [the <details> tag](https://x.y) here.\n\nMore.'), 'See [the <details> tag](https://x.y) here.\n\nMore.')
+  assert.equal(only('See [the </details> tag](https://x.y) here.'), 'See [the </details> tag](https://x.y) here.')
+})
+
+test('a piece after a cut is text, never a fence, heading, quote, task, list item or indented code', () => {
+  const after = (tail: string): Segment[] => read(`A <details><summary>S</summary>x</details> ${tail}\n\nMore *text*`)
+  for (const tail of ['``` B', '# Heading', '> quoted', '- [ ] do it', '- item', '1. item', '---', '<div>x</div>']) {
+    const segments = after(tail)
+    assert.deepEqual(segments.map((segment) => segment.kind), ['markdown', 'fold', 'markdown'], tail)
+    assert.ok(!allSegments(segments).some((segment) => segment.kind === 'tasks' || segment.kind === 'heading' || segment.kind === 'callout'), tail)
+    assert.deepEqual(drawnWords(segments).slice(-2), ['More', 'text'], tail)
+  }
+  const [, , text] = after('``` B') as Extract<Segment, { kind: 'markdown' }>[]
+  assert.equal(text.text, '\\``` B\n\nMore *text*')
+  const indented = read('Para\n    more <details><summary>S</summary>x</details> after')
+  assert.ok(!JSON.stringify(indented).includes('    after'), JSON.stringify(indented))
+  assert.deepEqual(drawnWords(indented), ['Para', 'more', 'S', 'x', 'after'])
+})
+
+test('a line a setext underline follows is left as it was, whole: Orca\'s Markdown reads the heading, the tag its text', () => {
+  assert.equal(only('Title <details>\n==='), 'Title <details>\n===')
+  assert.equal(only('Title <details><summary>S</summary>x</details> after\n---'), 'Title <details><summary>S</summary>x</details> after\n---')
 })
