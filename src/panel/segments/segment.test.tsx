@@ -59,28 +59,64 @@ function titles(view: Awaited<ReturnType<typeof mounted>>, type: string): string
   return found
 }
 
-test('a callout with a - starts closed and one with a + starts open, both under a Collapsible in the callout, and the press folds each', async () => {
+/** The IconButtons that fold a callout, by label and icon. */
+const foldButtons = (view: Awaited<ReturnType<typeof mounted>>): string[] => {
+  const found: string[] = []
+  const walk = (node: ReturnType<typeof view.tree>): void => {
+    if (typeof node !== 'object' || node === null) return
+    if (node.type === 'IconButton') found.push(`${node.props?.label}:${node.props?.icon}`)
+    for (const child of node.children || []) walk(child)
+  }
+  walk(view.tree())
+  return found
+}
+
+test('a callout with a - starts closed and one with a + starts open, each the plain callout with its own title and a button that folds it', async () => {
   const view = await mounted('> [!note]- Shut\n> Hidden body.\n\n> [!tip]+ Ajar\n> Shown body.\n\n> [!warning] Plain\n> Always there.')
   assert.deepEqual(view.errors, [])
-  assert.deepEqual(titles(view, 'Collapsible'), ['Shut', 'Ajar'])
-  // The callout that does not fold has its own title and no control; the folding ones keep the tone and carry the title in the Collapsible.
-  assert.deepEqual(titles(view, 'Callout'), ['undefined', 'undefined', 'Plain'])
+  // No Collapsible and no second title: every callout carries its own title, as the plain one does; only the folding ones have the button.
+  assert.deepEqual(titles(view, 'Collapsible'), [])
+  assert.deepEqual(titles(view, 'Callout'), ['Shut', 'Ajar', 'Plain'])
+  assert.deepEqual(foldButtons(view), ['Show:expand', 'Hide:collapse'])
   assert.ok(!shows(view, 'Hidden body.'))
   assert.ok(shows(view, 'Shown body.') && shows(view, 'Always there.'))
-  await view.toggle({ type: 'Collapsible', label: 'Shut' })
+  await view.press({ type: 'IconButton', label: 'Show' })
   assert.ok(shows(view, 'Hidden body.'))
-  await view.toggle({ type: 'Collapsible', label: 'Ajar' })
-  assert.ok(!shows(view, 'Shown body.'))
+  assert.deepEqual(foldButtons(view), ['Hide:collapse', 'Hide:collapse'])
+  await view.press({ type: 'IconButton', label: 'Hide' })
+  assert.ok(!shows(view, 'Hidden body.'))
   await view.unmount()
 })
 
-test('a folded callout inside a callout is a fold inside it, and its body comes with it once opened', async () => {
+/** A tree as its types and the text of its Markdown, with the props that say how it is laid out. */
+function shape(node: ReturnType<Awaited<ReturnType<typeof mounted>>['tree']>): unknown {
+  if (typeof node !== 'object' || node === null) return node
+  const { type, props = {}, children = [] } = node
+  const kept = Object.fromEntries(['direction', 'gap', 'align', 'grow', 'shrink', 'title', 'tone', 'icon', 'label', 'variant', 'size'].filter((k) => k in props).map((k) => [k, props[k]]))
+  const inner = children.map(shape)
+  return type === 'Markdown' ? [type, props.content] : [type, kept, ...inner]
+}
+
+test('a folding callout is one row: the plain callout, its body only when open, and the button beside it', async () => {
+  const view = await mounted('> [!note]- Shut\n> Hidden body.\n\n> [!tip]+ Ajar\n> Shown body.')
+  const row = (callout: unknown[], icon: string, label: string) => ['Box', { direction: 'row', gap: 'xs', align: 'start' }, ['Box', { grow: true, shrink: true }, callout], ['IconButton', { icon, label, variant: 'ghost', size: 'xs' }]]
+  const tree = view.tree() as { children?: ReturnType<typeof view.tree>[] }
+  const found = (tree.children || []).map(shape)
+  assert.deepEqual(found, [
+    row(['Callout', { tone: 'accent', title: 'Shut' }], 'expand', 'Show'),
+    row(['Callout', { tone: 'success', title: 'Ajar' }, ['Markdown', 'Shown body.']], 'collapse', 'Hide')
+  ])
+  await view.unmount()
+})
+
+test('a folded callout inside a callout folds on its own, and its body comes with it once opened', async () => {
   const view = await mounted('> [!note] Outer\n> The outer body.\n>\n> > [!tip]- Inner\n> > The inner body.\n>\n> After it.')
   assert.deepEqual(view.errors, [])
-  assert.deepEqual(titles(view, 'Collapsible'), ['Inner'])
+  assert.deepEqual(titles(view, 'Callout'), ['Outer', 'Inner'])
+  assert.deepEqual(foldButtons(view), ['Show:expand'])
   assert.ok(shows(view, 'After it.'))
   assert.ok(!shows(view, 'The inner body.'))
-  await view.toggle({ type: 'Collapsible', label: 'Inner' })
+  await view.press({ type: 'IconButton', label: 'Show' })
   assert.ok(shows(view, 'The inner body.'))
   await view.unmount()
 })

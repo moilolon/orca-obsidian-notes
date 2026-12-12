@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Callout, Collapsible, Markdown, read, Stack, type OrcaNode } from 'orca'
+import { Box, Callout, Collapsible, IconButton, Markdown, read, Stack, type OrcaNode } from 'orca'
 import { layoutOf, type Layout } from '../../markdown/sections'
 import type { CalloutSegment, Segment } from '../../markdown/types'
 import { setFold } from '../actions/note'
@@ -20,7 +20,7 @@ import { ListView, Runs } from './runs'
 import { TasksView } from './tasks'
 
 /**
- * What folds: Orca's Collapsible, open as the person left it under `key` (`layoutOf`) or else as the note has it. The
+ * What a `<details>` block folds with: Orca's Collapsible, open as the person left it under `key` (`layoutOf`) or else as the note has it. The
  * panel keeps the state (`folds`), so a redraw of the note, a task ticked in it, leaves it as it was.
  */
 function Fold(key: string, title: string, startsOpen: boolean, children: OrcaNode) {
@@ -33,7 +33,11 @@ function Fold(key: string, title: string, startsOpen: boolean, children: OrcaNod
 
 /**
  * A callout: its text, then each callout inside it with the text that follows that one. One that folds
- * (`[!note]-`, `[!note]+`) keeps its tone in a Callout without a title, and holds a Collapsible with it: that one's title is a line of text, so it cannot carry the callout's tone.
+ * (`[!note]-`, `[!note]+`) is a row (Box, direction row) of the plain Callout (its own icon, tone and title, and its
+ * body only when open) that grows and shrinks, and beside it a ghost IconButton at the right of the title row. Orca's
+ * Callout draws a string title and holds no control on its row, and one given no title draws a title of its own, so
+ * neither a Collapsible in it nor a title-less Callout gives the plain row. The button shows whether it is open
+ * (`collapse` open, `expand` closed), carries "Hide" or "Show" for screen readers and presses `setFold`.
  */
 function CalloutView(segment: CalloutSegment, layout: Layout) {
   const body = [
@@ -41,7 +45,17 @@ function CalloutView(segment: CalloutSegment, layout: Layout) {
     (segment.nested || []).map((inner) => [CalloutView(inner.callout, layout), inner.text ? <Markdown content={inner.text} /> : null])
   ]
   if (!segment.fold) return <Callout tone={segment.tone} title={segment.title}>{body}</Callout>
-  return <Callout tone={segment.tone}>{Fold(layout.keys.get(segment)!, segment.title, segment.fold === 'open', body)}</Callout>
+  const key = layout.keys.get(segment)!
+  const open = read(folds)[key] ?? segment.fold === 'open'
+  const label = text(open ? 'foldHide' : 'foldShow')
+  return (
+    <Box direction="row" gap="xs" align="start">
+      <Box grow shrink>
+        <Callout tone={segment.tone} title={segment.title}>{open ? body : null}</Callout>
+      </Box>
+      <IconButton icon={open ? 'collapse' : 'expand'} label={label} tooltip={label} variant="ghost" size="xs" onPress={() => setFold(key, !open)} />
+    </Box>
+  )
 }
 
 /** `layout` is the note's (`layoutOf` its body): the section of what a fold holds and what each fold is remembered by. Without it, the segment is read alone. */
