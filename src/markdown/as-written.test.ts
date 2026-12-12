@@ -513,3 +513,29 @@ test('a reference inside math is not read: the math is code, its brackets with i
   // A label in math, as one in code, is no reference: its definition is hidden, as Obsidian hides it.
   assert.equal(only('$a[i]$\n\n[i]: https://i.com'), '`a[i]`\n\n')
 })
+
+test('a line indented four columns past a list item\'s text, after a blank line, is code; the item\'s paragraphs and nested lists are not', () => {
+  for (const block of ['- item\n\n      $x$ ==y== <www.e.com> code', '- item\n\n        $x$ ==y== <www.e.com> code', '1. item\n\n       $x$ ==y== <www.e.com> code', '- a\n  - b\n\n        $x$ code under b', '> - item\n>\n>       $x$ code']) {
+    assert.equal(only(block), block)
+  }
+  // The block ends where the item's text goes on, and the list after it is read as before.
+  assert.equal(only('1. item\n\n       $x$ code\n       more ==y==\n\n   second $z$\n2. next $w$'), '1. item\n\n       $x$ code\n       more ==y==\n\n   second `z`\n2. next `w`')
+  assert.equal(only('- item\n\n    second $x$ ==y=='), '- item\n\n    second `x` **y**')
+  assert.equal(only('10. item\n\n    second $x$'), '10. item\n\n    second `x`')
+  assert.equal(only('- a\n\n    - b $x$\n\n        - c $y$'), '- a\n\n    - b `x`\n\n        - c `y`')
+  assert.equal(only('- a\n  - b\n\n    para of b $x$'), '- a\n  - b\n\n    para of b `x`')
+})
+
+test('a details block keeps the blank line after its summary, and the indentation of the line after that', () => {
+  assert.equal(only('<details>\n<summary>T</summary>\n\n    $x$ ==y== <www.e.com> code\n\n</details>'), '\n**T**\n\n    $x$ ==y== <www.e.com> code\n\n')
+  assert.equal(only('<details><summary>T</summary>     text $x$</details>'), '**T**\n\ntext `x`')
+})
+
+test('a tab after spaces counts to the next stop of four, and a line that goes on a definition is no code', () => {
+  assert.equal(only('Para\n\n  \t$x$ ==y=='), 'Para\n\n  \t$x$ ==y==')
+  assert.equal(only('[r]: https://r.com\n    $x$ ==y== [r]'), '\n`x` **y** [r](https://r.com)')
+})
+
+test('a details block whose lines are all indented reads as before: its summary bold, its text prose', () => {
+  assert.equal(only('<details>\n    <summary>Title</summary>\n    Body $x$\n</details>'), '\n    **Title**\n\nBody `x`\n')
+})

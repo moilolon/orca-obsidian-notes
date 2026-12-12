@@ -289,5 +289,8 @@ export function resolveReferenceLinks(lines: readonly string[], code?: readonly 
     else paragraph.push(line)
   })
   scan()
-  return read.map(({ line }, at) => (where.has(at) && !left.has(where.get(at)!) ? '' : line))
+  const hidden = (at: number): boolean => where.has(at) && !left.has(where.get(at)!)
+  // A line indented four columns that goes on a hidden definition would start a block of code once
+  // the definition is blank: it is a paragraph's line, so it loses the indentation, as a paragraph's do.
+  return read.map(({ line, code }, at) => (hidden(at) ? '' : !code && at > 0 && hidden(at - 1) && /^(?: {4}| {0,3}\t)/.test(line) ? line.trimStart() : line))
 }

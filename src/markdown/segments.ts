@@ -275,13 +275,33 @@ function unquoted(line: string, upTo: number = Infinity): { depth: number; conte
   return { depth, content }
 }
 
+/** The column a line's text starts at, a tab taking it to the next multiple of four. */
+function indentColumn(line: string): number {
+  let column = 0
+  for (const char of line) {
+    if (char === ' ') column++
+    else if (char === '\t') column += 4 - (column % 4)
+    else break
+  }
+  return column
+}
+
+/** The column a list item's text starts at: past its marker and the spaces after it, but one when they are five or more. */
+function contentColumn(line: string): number {
+  const [, indent, marker, text] = LIST_ITEM.exec(line)!
+  const start = indentColumn(indent) + marker.length
+  const gap = indentColumn(' '.repeat(start) + line.slice(indent.length + marker.length, line.length - text.length)) - start
+  return start + (gap > 4 || !text ? 1 : gap)
+}
+
 /**
  * A block of lines as the reader sees it, in one pass: the lines with each paragraph's wrapped lines
  * joined (`joined`), and which lines are code, of those joined (`joinedCode`) and of those given
  * (`code`). Code is a fence, in a quote too, from its opening line to its closing one, and an indented
- * code block: a line indented four columns, in a quote too, where no paragraph is open and no list is
- * (a list item's lines and a paragraph's wrapped ones are prose). Display math stays as written and
- * is not code.
+ * code block: a line indented four columns past where its container's text starts (the margin, a
+ * quote's, or a list item's), where no paragraph is open and it does not go on a reference definition.
+ * A list item's second paragraph and a paragraph's wrapped lines are prose, and a list item is never
+ * code. Display math stays as written and is not code.
  */
 function readLines(lines: readonly string[]): { joined: string[]; joinedCode: boolean[]; code: boolean[] } {
   const joined: string[] = []
@@ -297,13 +317,18 @@ function readLines(lines: readonly string[]): { joined: string[]; joinedCode: bo
   let fenceDepth = 0
   let depth = 0
   let open = false
-  let inList = false
+  // The columns the text of the list items still open starts at, outermost first.
+  let items: number[] = []
+  // Whether the line before was a reference definition: the line after it goes on no code block.
+  let afterDefinition = false
   let math = false
   for (const [at, line] of lines.entries()) {
+    const wasDefinition = afterDefinition
+    afterDefinition = false
     // A fence in a quote ends with the quote.
     if (fence !== null && unquoted(line, fenceDepth).depth < fenceDepth) fence = null
     const quote = unquoted(line, fence !== null ? fenceDepth : Infinity)
-    if (quote.depth !== depth) inList = false
+    if (quote.depth !== depth) items = []
     depth = quote.depth
     const content = quote.content
     const next = fenceAfter(content, fence)
@@ -321,13 +346,21 @@ function readLines(lines: readonly string[]): { joined: string[]; joinedCode: bo
       continue
     }
     if (content.trim() && !LIST_ITEM.test(content)) {
-      // Indented four columns where no paragraph is open and no list is: a block of code.
-      if (!inList && !open && /^(?: {4}|\t)/.test(content)) {
+      const column = indentColumn(content)
+      // The item this line is inside: the innermost whose text starts at or before it.
+      const base = items.filter((start) => start <= column).pop() ?? 0
+      // Indented four columns past it where no paragraph is open: a block of code.
+      if (!open && !wasDefinition && column >= base + 4) {
         push(line, true)
         continue
       }
-      if (!open && !/^\s/.test(content)) inList = false
-    } else if (content.trim()) inList = true
+      if (!open && column === 0) items = []
+    } else if (content.trim()) {
+      const start = contentColumn(content)
+      // A new item closes those whose text starts past its marker.
+      items = items.filter((before) => before <= indentColumn(content))
+      items.push(start)
+    }
     const joins: boolean = open && continuesProse(line)
     if (joins) {
       joined[joined.length - 1] = `${joined[joined.length - 1]} ${line.trim()}`
@@ -336,7 +369,8 @@ function readLines(lines: readonly string[]): { joined: string[]; joinedCode: bo
     // A line that starts with `$$` and has no other opens display math, if a line after it ends with `$$`.
     math = line.trimStart().startsWith('$$') && line.split('$$').length % 2 === 0 && lines.slice(at + 1).some((later) => later.trimEnd().endsWith('$$'))
     // A reference definition that starts a line of its own is not prose another line goes on; nor is a blank quote line.
-    open = !math && !(!joins && isReferenceDefinition(line)) && isOpenProse(joined[joined.length - 1]) && Boolean(content.trim())
+    afterDefinition = !joins && isReferenceDefinition(line)
+    open = !math && !afterDefinition && isOpenProse(joined[joined.length - 1]) && Boolean(content.trim())
   }
   return { joined, joinedCode, code }
 }

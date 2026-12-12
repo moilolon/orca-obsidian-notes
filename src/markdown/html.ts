@@ -30,11 +30,13 @@ export function alignOf(tag: string): Align | undefined {
 
 /**
  * A `<summary>` line of a details block as a bold line of its own: Orca's Markdown cannot fold it, so
- * the title heads what was folded. Its tags go, but an `<img>`, which stays whole.
+ * the title heads what was folded. Its tags go, but an `<img>`, which stays whole. The blank lines
+ * after it go and the line after them keeps its indentation (the block ended: it may be code); a line
+ * right after it, still the block's, loses it, since the blank line the bold one brings would make it code.
  */
 export function summaryAsBold(text: string): string {
   return mapOutsideFences(text, (outside) =>
-    outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>\s*/gi, (_whole, title: string) => {
+    outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/gi, (_whole, title: string) => {
       const shown = title.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
       return shown ? `**${shown}**\n\n` : ''
     })
