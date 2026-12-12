@@ -41,6 +41,8 @@ export const ROW_MAX = 20000
  * since the scan stops at the next `]` or `[` and no two marks scan the same characters.
  */
 export const DATA_ADDRESS = String.raw`data:[^\s()[\]<>]*`
+/** The destination of an image inside a link's text, as it was always read: up to the first `)`, spaces and a title included (`[![x](my pic.png)](Note.md)`); a `data:` address is read whole first. */
+export const INNER_DESTINATION = String.raw`(?:${DATA_ADDRESS}(?=\))|[^)]{0,${ADDRESS_MAX}})`
 
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 

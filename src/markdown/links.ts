@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { ADDRESS_MAX, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
+import { ADDRESS_MAX, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
@@ -15,7 +15,7 @@ const WIKILINK = new RegExp(String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TA
 /** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
 // The image the text may hold has the bounds of an image on its own: past them it is no image and the text stays as written.
 const MARKDOWN_LINK = new RegExp(
-  String.raw`(!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\((?:<[^>]{1,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}})(?:\s+"[^"]{0,${TITLE_MAX}}")?\)|[^\]]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
+  String.raw`(!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)|[^\]]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
   'g'
 )
 

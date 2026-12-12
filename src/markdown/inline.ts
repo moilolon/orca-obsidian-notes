@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { ADDRESS_MAX, DATA_ADDRESS, IMAGE_ALT_MAX, LINK_TEXT_MAX, outsideWhole, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts } from './code'
+import { ADDRESS_MAX, DATA_ADDRESS, IMAGE_ALT_MAX, INNER_DESTINATION, LINK_TEXT_MAX, outsideWhole, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts } from './code'
 import { HTML_TAG, throughTags } from './html'
 import { markdownFileAddress, markdownNoteAddress, shownAlias } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
@@ -17,7 +17,7 @@ const DESTINATION = String.raw`(?:<[^>]{1,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s
 const DESTINATION_CAPTURED = String.raw`(?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))`
 const TITLE = String.raw`(?:\s+"[^"]{0,${TITLE_MAX}}")?`
 /** The image a link's text may hold has the bounds of an image on its own: past them it is no image and the text stays as written. */
-const IMAGE = String.raw`!\[[^\]]{0,${IMAGE_ALT_MAX}}\]\(${DESTINATION}${TITLE}\)`
+const IMAGE = String.raw`!\[[^\]]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)`
 /**
  * Code, a wikilink, a Markdown link or image, bold text, a web address, or an image that is a link
  * (`[![alt](picture)](address)`, which is one link, after the plain link, which does not read it), or inline math, in a line of text.
@@ -31,7 +31,7 @@ const INLINE = new RegExp(
     String.raw`__([\s\S]+?)__`,
     String.raw`<(https?:\/\/[^>\s]+)>`,
     String.raw`(https?:\/\/[^\s<>)\]]+)`,
-    String.raw`\[!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${DESTINATION}${TITLE}\)\]\(${DESTINATION_CAPTURED}${TITLE}\)`,
+    String.raw`\[!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${INNER_DESTINATION}\)\]\(${DESTINATION_CAPTURED}${TITLE}\)`,
     String.raw`(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])`
   ].join('|'),
   'g'

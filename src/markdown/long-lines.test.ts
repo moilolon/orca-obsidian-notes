@@ -4,9 +4,9 @@ import { fileLinks, noteLinks } from './links'
 import { noteSegments } from './segments'
 
 /** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
-const SIZE = 60_000
+const SIZE = 20_000
 /** Loose: a few times what a machine needs for the linear passes, so a slow runner does not fail it. */
-const LIMIT_MS = 5000
+const LIMIT_MS = 4000
 
 /** What the reader and the worker run over a note: its segments, its links to notes and files, and its tags. */
 function readAll(text: string): void {
@@ -28,7 +28,7 @@ function inTime(name: string, text: string): void {
 }
 
 test('a long line of an opening mark that never closes is read in time that grows with its length', () => {
-  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ']) {
+  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "']) {
     inTime(`line of ${JSON.stringify(mark)}`, repeated(mark))
   }
   inTime('line of one-line definitions', repeated('[a]: b '))

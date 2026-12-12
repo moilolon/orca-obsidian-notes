@@ -809,3 +809,11 @@ test('a summary past its bound leaves the block as written, not a fold with no t
   // One that is read still folds.
   assert.equal(noteSegments('<details>\n<summary>Title</summary>\nbody\n</details>', 'Note.md')[0].kind, 'fold')
 })
+
+test('an image inside a link may have spaces in its destination, as it always could', () => {
+  for (const text of ['[![x](my pic.png)](Target.md)', '[![x](my pic.png "t")](Target.md)']) {
+    assert.deepEqual(noteLinks(text, 'Docs/Note.md').map((link) => link.target), ['Docs/Target.md'], text)
+    const [list] = noteSegments(`- ${text}`, 'Docs/Note.md')
+    assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'note' && run.target === 'Docs/Target.md'), text)
+  }
+})

@@ -68,8 +68,8 @@ code.
       read whole, to its closing parenthesis (`DATA_ADDRESS`): it excludes brackets, so no two marks
       scan the same characters and the read stays linear. Two bounded runs that can match the same
       characters cost their product, so they are kept apart (a title must start after white space).
-      A `<details>` block nests at most 8 deep (`MAX_NESTING`); one deeper, and one whose summary is
-      over its bound, is left as written. A tag is searched only up to the
+      An HTML block nests at most 8 deep (`MAX_NESTING`), a `<details>` or any other: one deeper is its lines as written; a `<details>` whose summary is
+      over its bound is left as written. A tag is searched only up to the
       last `>` of the text (`throughTags`), where one that opens always closes; and what a paragraph, a
       line or a pass learns about the text after it is worked out once, not again from each line. A new
       pattern of the kind is bounded the same way, from a constant, and gets a line in that test.
