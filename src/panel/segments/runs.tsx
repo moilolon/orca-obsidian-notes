@@ -3,15 +3,30 @@
  *
  * @module
  */
-import { Box, Button, Code, Heading, Link, read, Row, Stack, Text } from 'orca'
+import { Box, Button, Code, Heading, Link, Markdown, read, Row, Stack, Text } from 'orca'
 import type { Inline, Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'
 import { findLink } from '../rules/views'
 import { guarded, note, text } from '../state'
 import { TASK_BOX_WIDTH } from '../ui'
 
-/** Text and web links in a row, as one piece of text: what sits between two link boxes; `heading` draws it as a heading's. */
+/** A run as Markdown, for a `#` heading's pieces: its text escaped, so it reads as the text it is. Italics are not kept (the runs have none). */
+function runMarkdown(run: Inline): string {
+  const escape = (value: string): string => value.replace(/[\\`*_[\]<>~|&]/g, '\\$&')
+  const address = (href: string): string => href.replace(/[()\s]/g, (char) => encodeURIComponent(char))
+  if (run.kind === 'link') return `[${escape(run.text)}](${address(run.href)})`
+  if (run.kind === 'ref') return `[${escape(run.label)}](${address(run.href)})`
+  if (run.kind !== 'text') return escape(run.text)
+  return run.code ? `\`${run.text.replace(/`/g, "'")}\`` : run.bold ? `**${escape(run.text)}**` : escape(run.text)
+}
+
+/**
+ * Text and web links in a row, as one piece of text: what sits between two link boxes; `heading` draws it as a heading's.
+ * A `#` heading's piece is Orca's `Markdown` of `# text`, the only thing that has the size of one (Orca's Heading has no such level);
+ * as the first block of its own Markdown it has no margin above, and the row spaces the pieces.
+ */
 function TextPiece(runs: readonly Inline[], heading?: 1 | 2 | 3 | 4) {
+  if (heading === 1) return <Markdown content={`# ${runs.map(runMarkdown).join('')}`} />
   // In a heading nothing nests a Text, which takes its own size: bold and code read as plain, links stay.
   // Orca's level 3 Heading draws small capitals the Link does not take, so its label is written in them.
   const label = (text: string): string => (heading === 3 ? text.toUpperCase() : text)

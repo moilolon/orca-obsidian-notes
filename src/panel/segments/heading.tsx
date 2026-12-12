@@ -23,11 +23,20 @@ function HeadingText(segment: Extract<Segment, { kind: 'heading' }>) {
 }
 
 /**
- * A heading with room around it: a `#` one is drawn by Orca's `Markdown` (its sizes read best), the others by
+ * A heading with room around it: a `#` one is drawn by Orca's `Markdown` (its sizes read best; with a link to a note or a file, a row of such pieces and buttons), the others by
  * `Heading` (a `####` by a small semibold `Text`), as pieces of it when they carry `runs`; a `##`
  * section also opens with a rule, so each section stands apart from the one before.
  */
 export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, section: number) {
+  if (segment.level === 1 && segment.runs) {
+    // A `#` heading with a link to a note or a file: pieces, its text each a `#` Markdown and the links buttons, so they can be pressed.
+    const justify = segment.align === 'center' ? 'center' : segment.align === 'right' ? 'end' : 'start'
+    return (
+      <Row justify={justify}>
+        <Box>{Runs(segment.runs, 1)}</Box>
+      </Row>
+    )
+  }
   if (segment.level === 1) return <Markdown content={alignedMarkdown(segment.markdown, segment.align)} />
   const color = sectionColor(section, env.theme.colorScheme === 'light' ? 'light' : 'dark')
   // With the lines turned off, the headings keep their room and the band, in no color.
