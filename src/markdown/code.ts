@@ -76,8 +76,25 @@ const TEXT_IMAGE_ALT_TEXT = String.raw`[^\][]{0,${IMAGE_ALT_MAX}}`
 export const TEXT_IMAGE = String.raw`!\[${TEXT_IMAGE_ALT_TEXT}\]\(${INNER_DESTINATION}\)`
 export const TEXT_IMAGE_ALT = String.raw`!\[(${TEXT_IMAGE_ALT_TEXT})\]\(${INNER_DESTINATION}\)`
 
-/** A character of a link's text that is no bracket, or an escaped one (`\]` is text). */
-const TEXT_CHAR = String.raw`(?:[^\][\\]|\\[\s\S])`
+/** The longest run of backticks that opens a code span inside a link's text (`CODE_IN_TEXT`); a longer run is text there. */
+const CODE_TICKS_MAX = 3
+
+/** A code span of `ticks` backticks inside a link's text: what it holds is no run of as many, at most `LINK_TEXT_MAX` pieces. */
+function codeSpanOf(ticks: number): string {
+  const others = [...(ticks > 1 ? [String.raw`\x60{1,${ticks - 1}}(?!\x60)`] : []), String.raw`\x60{${ticks + 1},}(?!\x60)`]
+  return String.raw`\x60{${ticks}}(?!\x60)(?:[^\x60]|${others.join('|')}){0,${LINK_TEXT_MAX}}\x60{${ticks}}(?!\x60)`
+}
+
+/**
+ * A run of backticks in a link's text: a code span, read whole, as CommonMark binds it tighter than the link's brackets
+ * (`[a `](b)` c](d)` is a link to `d`, `[a `](b)` is none), or, where none closes, the run as text. Each run is read one
+ * way, whole: a run of 1 to `CODE_TICKS_MAX` that closes within `LINK_TEXT_MAX` pieces is a span, any other is text.
+ */
+const CODE_SPAN_IN_TEXT = `(?:${Array.from({ length: CODE_TICKS_MAX }, (_, at) => codeSpanOf(at + 1)).join('|')})`
+const CODE_IN_TEXT = String.raw`(?:${CODE_SPAN_IN_TEXT}|(?!${CODE_SPAN_IN_TEXT})\x60+(?!\x60))`
+
+/** A character of a link's text that is no bracket, or an escaped one (`\]` is text), or a code span (`CODE_IN_TEXT`). */
+const TEXT_CHAR = String.raw`(?:[^\][\\\x60]|\\[\s\S]|${CODE_IN_TEXT})`
 /**
  * What follows a link's text, `(address "title")`: an address in `<>`, a `data:` address or a bare one (`bareAddress`),
  * and an optional title. The one rule for where a link ends: the links of `links.ts` and `inline.ts` read it, and a link's
@@ -91,18 +108,20 @@ export function linkDestination(captured: boolean): string {
 /**
  * What a bracket pair in a link's text holds, read as the text is (`LINK_TEXT`), one level down: characters, escapes,
  * images and brackets that pair, but none a link's destination follows, so a link two levels deep is still no part of
- * an outer link's text (`[x [[b](c.md)] y](e)` holds the link `[b](c.md)`); the brackets inside hold no bracket.
+ * an outer link's text (`[x [[b](c.md)] y](e)` holds the link `[b](c.md)`); the brackets inside hold no bracket. Code
+ * spans are whole at every level (`CODE_IN_TEXT`).
  */
-const BRACKETED_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!]|\\[\s\S]|!(?!\[)|!\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!\(${INNER_DESTINATION}\))|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
+const BRACKETED_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!\x60]|\\[\s\S]|${CODE_IN_TEXT}|!(?!\[)|!\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!\(${INNER_DESTINATION}\))|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
 
 /**
- * A link's text, as CommonMark has it: characters, escapes, images (`TEXT_IMAGE`) and brackets that pair, two levels
- * deep (`[a [[X]] b](address)`, `[a [b] c](address)`), but none a link's destination follows (`linkDestination`): a link
- * holds no link (`[a [b](c) d]` is no link, `[b](c)` is), while `[x [a](b y](c)` is one, as `[a](b y` is none. At most
- * `LINK_TEXT_MAX` pieces, a bracketed one at most as long. Each character is read one way: a `!` before a `[` only with
- * it, as an image or as brackets, and brackets after a `!` never where an image would read them (`TEXT_IMAGE`).
+ * A link's text, as CommonMark has it: characters, escapes, code spans whole (`CODE_IN_TEXT`), images (`TEXT_IMAGE`)
+ * and brackets that pair, two levels deep (`[a [[X]] b](address)`, `[a [b] c](address)`), but none a link's destination
+ * follows (`linkDestination`): a link holds no link (`[a [b](c) d]` is no link, `[b](c)` is), while `[x [a](b y](c)` is
+ * one, as `[a](b y` is none. At most `LINK_TEXT_MAX` pieces, a bracketed one at most as long. Each character is read
+ * one way: a `!` before a `[` only with it, as an image or as brackets, and brackets after a `!` never where an image
+ * would read them (`TEXT_IMAGE`).
  */
-export const LINK_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!]|\\[\s\S]|!(?!\[)|!\[${BRACKETED_TEXT}\](?!\(${INNER_DESTINATION}\))|\[${BRACKETED_TEXT}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
+export const LINK_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!\x60]|\\[\s\S]|${CODE_IN_TEXT}|!(?!\[)|!\[${BRACKETED_TEXT}\](?!\(${INNER_DESTINATION}\))|\[${BRACKETED_TEXT}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
 
 /**
  * An autolink, `<https://e.com>`, `<mailto:a@e.com>` or `<a@e.com>`: a scheme and what follows it up to the `>`, or an

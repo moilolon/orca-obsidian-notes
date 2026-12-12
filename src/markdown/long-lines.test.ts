@@ -177,6 +177,14 @@ test("each pattern of a link in a link's text, an address, a tag's name, an HTML
     ['brackets in brackets that no destination follows', line('[[N]] [', '[[a](b y) '), runsAndLinks],
     ['brackets in brackets before a destination that never closes', line('[[N]] [', '[[a]('), runsAndLinks],
     ['images that never close in brackets', line('[[N]] [x [', '![a](b'), runsAndLinks],
+    // A code span in a link's text, read whole at every level (`CODE_IN_TEXT`), and runs of backticks that never close.
+    ['backticks that never close in a link text', line('[[N]] [', 'a `'), runsAndLinks],
+    ['runs of backticks that never close in a link text', line('[[N]] [', '`a ``b ```c ````d '), runsAndLinks],
+    ['backticks that never close in brackets in a link text', line('[[N]] [x [', 'a ``'), runsAndLinks],
+    ['backticks that never close two levels down', line('[[N]] [x [y [', '```a '), runsAndLinks],
+    ['code spans holding brackets in a link text', line('[[N]] [', '`](b.md)` [x](b y) '), runsAndLinks],
+    ['code spans that close past a link text', line('[[N]] ', '[a `b](c.md) '), runsAndLinks],
+    ['code spans in a link text in a callout', line('> [!note] T\n> ', '[a [x](b y) `](b.md)` '), readAll],
     // The brackets a note link leaves open, each escaped once (`replaceNoteLinks`), and schemes in capitals.
     ['links inside links in a callout', line('> [!note] T\n> ', '[a [b](c.md) '), readAll],
     ['open brackets before a link in a task', line('- [ ] ', '[ ', '[b](c.md)'), readAll],

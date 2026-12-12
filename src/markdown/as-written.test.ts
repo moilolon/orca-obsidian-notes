@@ -1383,3 +1383,29 @@ test("a strong mark that can only open, by CommonMark's flanking, stops the sear
   assert.deepEqual(runs('**a `x**`**b**'), [{ kind: 'text', text: ' **a ' }, { kind: 'text', text: 'x**', code: true }, { kind: 'text', text: 'b', bold: true }])
   assert.deepEqual(runs('__a `x__`__b__'), [{ kind: 'text', text: ' __a ' }, { kind: 'text', text: 'x__', code: true }, { kind: 'text', text: 'b', bold: true }])
 })
+
+test("a code span in a link's text is read whole, at every level of brackets, as CommonMark binds it tighter than the link", () => {
+  const runs = (line: string) => inlineRuns(line, 'Docs/Note.md')
+  const targets = (text: string) => allSegments(read(text)).flatMap((segment) => (segment.kind === 'rich' ? segment.runs : segment.kind === 'list' ? segment.items.flatMap((item) => item.runs) : [])).flatMap((run) => (run.kind === 'note' || run.kind === 'file' ? [run.target] : []))
+  // The `](b.md)` in code ends no link: nothing is drawn as a link to `b.md`, and the code is kept.
+  assert.deepEqual(read('[a [x](b y) `](b.md)`'), [{ kind: 'markdown', text: '[a [x](b y) `](b.md)`' }])
+  assert.deepEqual(runs('See [a [x](b y) `](b.md)` and [[N]]'), [
+    { kind: 'text', text: 'See [a [x](b y) ' },
+    { kind: 'text', text: '](b.md)', code: true },
+    { kind: 'text', text: ' and ' },
+    { kind: 'note', text: 'N', target: 'N' }
+  ])
+  assert.deepEqual(targets('- [a [x](b y) `](b.md)` [[N]]'), ['N'])
+  assert.deepEqual(targets('[a [x] `](b.md)` [[N]]'), ['N'])
+  assert.deepEqual(runs('[a [x] `](b.md)` [[N]]').slice(1, 2), [{ kind: 'text', text: '](b.md)', code: true }])
+  // The code span is part of the outer link's text, which ends at the `]` after it: a link to `e`, no note.
+  const outer = 'h [a3 [x](b y) `a](b.md)x`](e) z [[N]]'
+  assert.deepEqual(targets(outer), ['N'])
+  assert.deepEqual(noteLinks(outer, 'Docs/Note.md'), [{ label: 'N', target: 'N' }])
+  // One level down, in a bracket pair of the text, and in a callout, the same.
+  assert.deepEqual(targets('[a [b `](c.md)` d] e](f.md) [[N]]'), ['f.md', 'N'])
+  assert.deepEqual(noteLinks('> [!note] T\n> [a [x](b y) `](b.md)` [[N]]', 'Docs/Note.md'), [{ label: 'N', target: 'N' }])
+  // A run of backticks that never closes is text, so the link it is in is one.
+  assert.deepEqual(targets('[a `b](c.md) [[N]]'), ['c.md', 'N'])
+  assert.deepEqual(noteLinks('[a `b](c.md)', 'Docs/Note.md'), [{ label: 'a `b', target: 'Docs/c.md' }])
+})
