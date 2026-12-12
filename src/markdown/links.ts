@@ -36,11 +36,15 @@ export function markdownNoteAddress(address: string): string | null {
   return path.toLowerCase().endsWith('.md') ? path : null
 }
 
-/** `[[note|alias]]` as bold text (the panel lists the links below the note); embeds as a note. */
+/**
+ * `[[note|alias]]` as bold text (the panel lists the links below the note), and so is an embed of a
+ * note, a heading or a block: it is a link where the panel cannot draw a button. An embed of a file
+ * stays `*(name)*`.
+ */
 export function replaceWikilinks(text: string): string {
   return text.replace(WIKILINK, (_whole, embed: string, target: string, heading: string | undefined, alias: string | undefined) => {
     const shown = (shownAlias(embed, alias) || target + (heading || '')).trim()
-    return embed === '!' ? `*(${shown})*` : `**${shown}**`
+    return embed === '!' && isAttachmentName(target.trim()) ? `*(${shown})*` : `**${shown}**`
   })
 }
 
@@ -50,13 +54,13 @@ export function replaceNoteLinks(text: string): string {
     const path = markdownNoteAddress(angled || bare || '')
     if (path === null) return whole
     const shown = plainLabel(label) || noteTitleOf(path)
-    return embed === '!' ? `*(${shown})*` : `**${shown}**`
+    return `**${shown}**`
   })
 }
 
 /**
  * The distinct notes a note links to, in order: `[[wikilinks]]` by their target, Markdown links
- * as the vault path they lead to from `notePath`. Embeds, code and comments are left out.
+ * as the vault path they lead to from `notePath`. Embeds of notes count, each note once; embeds of files, code and comments are left out.
  */
 export function noteLinks(text: string, notePath: string): NoteLink[] {
   const links: NoteLink[] = []
@@ -70,11 +74,11 @@ export function noteLinks(text: string, notePath: string): NoteLink[] {
   }
   eachProse(stripComments(stripFrontMatter(text)), (prose) => {
     for (const match of prose.matchAll(WIKILINK)) {
-      if (match[1] !== '!' && !isAttachmentName(match[2].trim())) add(match[2].trim(), match[2].trim())
+      if (!isAttachmentName(match[2].trim())) add(match[2].trim(), match[2].trim())
     }
     for (const match of prose.matchAll(MARKDOWN_LINK)) {
       const path = markdownNoteAddress(match[3] || match[4] || '')
-      if (match[1] !== '!' && path !== null) add(plainLabel(match[2]) || noteTitleOf(path), joinNotePath(notePath, path))
+      if (path !== null) add(plainLabel(match[2]) || noteTitleOf(path), joinNotePath(notePath, path))
     }
   })
   return links
