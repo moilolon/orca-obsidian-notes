@@ -5,19 +5,17 @@
  *
  * @module
  */
-import { ADDRESS_MAX, AUTOLINK_TEXT, bareAddress, DATA_ADDRESS, EMPHASIS_MAX, HIGHLIGHT, LINK_TEXT, mathParts, outsideWhole, replaceInProse, TEXT_IMAGE, TEXT_IMAGE_ALT, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts, withParts } from './code'
+import { AUTOLINK_TEXT, EMPHASIS_MAX, HIGHLIGHT, LINK_TEXT, linkDestination, mathParts, outsideWhole, replaceInProse, TEXT_IMAGE, TEXT_IMAGE_ALT, UNESCAPED, WEB_ADDRESS_PATH, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts, withParts } from './code'
 import { HTML_TAG, throughTags } from './html'
 import { markdownFileAddress, markdownNoteAddress, plainLabel, shownAlias, WIKILINK } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
 import { refOfAddress, splitRefs } from './refs'
+import type { WholePart } from './code'
 import type { Inline, ListLine } from './types'
 
-/** A destination: `<address>`, a `data:` address or a bare address (`bareAddress`); the title that may follow it. */
-const DESTINATION_CAPTURED = String.raw`(?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))`
 /** Strong text, `**b**` or `__b__`: the mark is followed by no space and the closing one follows none, and `__` neither opens nor closes inside a word (CommonMark). */
 const STRONG = String.raw`\*\*(?=\S)([\s\S]{1,${EMPHASIS_MAX}}?)(?<=\S)\*\*`
 const UNDERSCORE_STRONG = String.raw`(?<![\p{L}\p{N}])__(?=\S)([\s\S]{1,${EMPHASIS_MAX}}?)(?<=\S)__(?![\p{L}\p{N}])`
-const TITLE = String.raw`(?:\s+"[^"]{0,${TITLE_MAX}}")?`
 /**
  * Code, a wikilink, a Markdown link or image, bold text, a web address, or an image that is a link
  * (`[![alt](picture)](address)`, which is one link, after the plain link, which does not read it), or inline math, in a line of text.
@@ -26,12 +24,12 @@ const INLINE = new RegExp(
   [
     String.raw`(\x60+)([\s\S]*?)\1`,
     UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`,
-    UNESCAPED + String.raw`(!?)\[(?!${TEXT_IMAGE}\]\()(${LINK_TEXT})\]\(${DESTINATION_CAPTURED}${TITLE}\)`,
+    UNESCAPED + String.raw`(!?)\[(?!${TEXT_IMAGE}\]\()(${LINK_TEXT})\]${linkDestination(true)}`,
     STRONG,
     UNDERSCORE_STRONG,
     UNESCAPED + String.raw`<(${AUTOLINK_TEXT})>`,
-    String.raw`(https?:\/\/[^\s<>)\]]+)`,
-    String.raw`\[${TEXT_IMAGE_ALT}\]\(${DESTINATION_CAPTURED}${TITLE}\)`,
+    String.raw`(https?:\/\/${WEB_ADDRESS_PATH})`,
+    String.raw`\[${TEXT_IMAGE_ALT}\]${linkDestination(true)}`,
     String.raw`(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])`,
     HIGHLIGHT
   ].join('|'),
@@ -58,7 +56,7 @@ function escapedAt(text: string, at: number): boolean {
 /** Text with the marks the panel cannot draw taken out: HTML tags (an escaped `<` is none), emphasis, strikethrough, escapes (of any ASCII punctuation, as CommonMark has them). */
 function plainInline(text: string): string {
   const marked = throughTags(text, (head) => head.replace(HTML_TAG, (tag: string, at: number) => (escapedAt(head, at) ? tag : '')))
-  return replaceInProse(marked.replace(/~~/g, ''), new RegExp(HIGHLIGHT, 'g'), (match) => match[1])
+  return replaceInProse(marked.replace(/~~/g, ''), new RegExp(HIGHLIGHT, 'g'), (match) => match[1], () => true)
     .replace(/(^|[^*\\])\*(?=\S)([^*]+?)\*/g, '$1$2')
     .replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
@@ -131,15 +129,64 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
   let at = 0
   // What is left whole (`wholeParts`): math is read in none, as in the Markdown Orca draws.
   const whole = wholeParts(line)
-  // Whole pieces and math: what a highlight neither holds nor ends inside.
-  const guarded = line.includes('==') ? withParts(whole, mathParts(line)) : whole
+  // Whole pieces and math: what strong text and a highlight may hold, never start or end inside (`HIGHLIGHT`), worked out once and only when asked.
+  let guarded: readonly WholePart[] | undefined
+  const marked = (from: number, to: number): boolean => outsideWhole((guarded ??= line.includes('$') ? withParts(whole, mathParts(line)) : whole), from, to, () => true)
+  // Strong text is bold; a highlight is drawn as the text around it (the runs have none), its marks gone. What either holds is read as a line.
+  const strong = (inner: string, isStrong: boolean): void => {
+    for (const run of inlineRuns(inner, notePath, isStrong || bold)) {
+      const last = runs[runs.length - 1]
+      if (run.kind === 'text' && last && last.kind === 'text' && Boolean(last.bold) === Boolean(run.bold) && !last.code && !run.code) last.text += run.text
+      else runs.push(run)
+    }
+  }
+  // The whole piece (or math) `at` is inside, if any: `guarded` is in order, so it is found by halving.
+  const pieceAt = (at: number): WholePart | undefined => {
+    const parts = (guarded ??= line.includes('$') ? withParts(whole, mathParts(line)) : whole)
+    let low = 0
+    let high = parts.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (parts[middle].to <= at) low = middle + 1
+      else high = middle
+    }
+    return low < parts.length && parts[low].from <= at ? parts[low] : undefined
+  }
+  // Where strong text opened at `open` closes when its first closing mark, at `first`, is inside a whole piece: the next
+  // mark of its kind after each piece that holds one, within `EMPHASIS_MAX`, that ends it as `STRONG` would; -1 for none,
+  // or when a mark that can only open comes first (`**a \`x**\` **b**`: `b` is the strong text).
+  const laterClose = (open: number, first: number): number => {
+    if (pieceAt(open)) return -1
+    const mark = line.slice(open, open + 2)
+    for (let from = first; ; ) {
+      const piece = pieceAt(from)
+      const next = line.indexOf(mark, piece ? piece.to : from + 1)
+      if (next < 0 || next - open > EMPHASIS_MAX + 2) return -1
+      const ends = /\S/u.test(line[next - 1]) && (mark === '**' || !/[\p{L}\p{N}]/u.test(line[next + 2] ?? ''))
+      if (!pieceAt(next)) {
+        if (ends && marked(open, next + 2)) return next
+        // A mark that can only open starts a pair of its own, which takes the closing marks after it.
+        if (!ends && /\S/u.test(line[next + 2] ?? '')) return -1
+      }
+      from = next
+    }
+  }
   // A copy of its own: a highlight reads what it holds as a line with the same pattern.
   const search = new RegExp(INLINE.source, INLINE.flags)
   for (let match = search.exec(line); match; match = search.exec(line)) {
     if (match[18] !== undefined && !outsideWhole(whole, match.index, match.index + match[0].length, (part) => part.startsWith('[['))) continue
-    // A highlight holds nothing whole (as `readInlineMarks` has it) and starts and ends outside every whole piece: code, math, a wikilink or an address binds tighter.
-    if (match[19] !== undefined && !outsideWhole(guarded, match.index, match.index + match[0].length)) {
-      search.lastIndex = match.index + 1
+    // Strong text and a highlight start and end outside every whole piece: code, math, a tag, a wikilink or an address binds tighter.
+    if ((match[11] !== undefined || match[12] !== undefined || match[19] !== undefined) && !marked(match.index, match.index + match[0].length)) {
+      // Strong text whose first closing mark is inside a whole piece closes at the next one after it, as CommonMark reads it.
+      const close = match[19] === undefined ? laterClose(match.index, match.index + match[0].length - 2) : -1
+      if (close < 0) {
+        search.lastIndex = match.index + 1
+        continue
+      }
+      text(line.slice(at, match.index), false, at === 0)
+      strong(line.slice(match.index + 2, close), true)
+      at = close + 2
+      search.lastIndex = at
       continue
     }
     text(line.slice(at, match.index), false, at === 0)
@@ -160,18 +207,13 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const note = markdownNoteAddress(address)
       const file = markdownFileAddress(address)
       if (!linkedImage && match[7] === '!' && note === null) text(label ? `(${label})` : '', false, false, false)
-      else if (/^(https?:\/\/|mailto:)/i.test(address)) runs.push({ kind: 'link', text: label || address, href: address })
+      else if (/^(https?:\/\/|mailto:)/i.test(address)) runs.push({ kind: 'link', text: label || address, href: lowerScheme(address) })
       else if (note !== null) runs.push({ kind: 'note', text: label || noteTitleOf(note), target: joinNotePath(notePath, note), ...(!linkedImage && match[7] === '!' ? { embed: true } : {}) })
       else if (file !== null) runs.push({ kind: 'file', text: label || file.split('/').pop() || file, target: joinNotePath(notePath, file) })
       else text(label, false, false, false)
     } else if (match[11] !== undefined || match[12] !== undefined || match[19] !== undefined) {
-      // Strong text is bold; a highlight is drawn as the text around it (the runs have none), its marks gone. What either holds is read as a line.
       const inner = match[11] ?? match[12]
-      for (const run of inlineRuns(inner ?? match[19], notePath, inner !== undefined || bold)) {
-        const last = runs[runs.length - 1]
-        if (run.kind === 'text' && last && last.kind === 'text' && Boolean(last.bold) === Boolean(run.bold) && !last.code && !run.code) last.text += run.text
-        else runs.push(run)
-      }
+      strong(inner ?? match[19], inner !== undefined)
     } else if (match[13] !== undefined && !/^https?:\/\//i.test(match[13])) {
       // An autolink that is no web address: an e-mail address is a link (its scheme in lower case), any other scheme stays as written, marks and escapes included.
       const target = match[13]

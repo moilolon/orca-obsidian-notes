@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { ADDRESS_MAX, bareAddress, DATA_ADDRESS, fenceAfter, LABEL_MAX, LINK_TEXT, LINK_TEXT_MAX, mathParts, replaceInProse, TEXT_IMAGE_ALT, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
+import { fenceAfter, LABEL_MAX, LINK_TEXT, LINK_TEXT_MAX, linkDestination, mathParts, replaceInProse, TEXT_IMAGE_ALT, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts } from './code'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
@@ -15,10 +15,7 @@ export const WIKILINK = new RegExp(UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\]
  * `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text (`LINK_TEXT`) may hold
  * an image (`[![alt](pic.png)](note.md)`) and brackets that pair. Past the bounds the text stays as written.
  */
-export const MARKDOWN_LINK = new RegExp(
-  UNESCAPED + String.raw`(!?)\[(${LINK_TEXT})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
-  'g'
-)
+export const MARKDOWN_LINK = new RegExp(UNESCAPED + String.raw`(!?)\[(${LINK_TEXT})\]${linkDestination(true)}`, 'g')
 
 /** An embed's `|200` or `|200x100`: a size, not a name to show. */
 export const EMBED_SIZE = /^\d+(?:x\d+)?$/
@@ -56,14 +53,67 @@ export function replaceWikilinks(text: string): string {
   })
 }
 
-/** Both kinds of note link as bold text: `[[wikilinks]]` and `[text](note.md)`. Web links stay. */
-export function replaceNoteLinks(text: string): string {
-  return replaceWikilinks(text).replace(MARKDOWN_LINK, (whole, embed: string, label: string, angled?: string, bare?: string) => {
+/**
+ * Both kinds of note link as bold text: `[[wikilinks]]` and `[text](note.md)`. Web links stay, an `http`, `https` or
+ * `mailto` scheme in lower case (`[x](HTTPS://e.com)` opens, as a scheme is read in any case). A link holds no link: the
+ * brackets still open where a note link stands (`[a [b](c.md) d](e.md)`) are text, as CommonMark has them, so they are
+ * escaped once the link is bold text, or the Markdown Orca draws would make them the link it was not; with `escape`
+ * false they are left as they are, for a title read as plain text.
+ */
+export function replaceNoteLinks(text: string, escape: boolean = true): string {
+  const named = replaceWikilinks(text)
+  // What changes, where in `named`: a note link made bold text, a scheme made lower case, a `\` before a `[` left open.
+  const changes: { from: number; to: number; text: string }[] = []
+  // The `[` open where the walk is (an image's `![` as -1: it may hold a link), as CommonMark keeps them; a link is stepped over.
+  // The first `done` of them were open where a note link stood: each is escaped when a `]` right before a `(` closes it, which
+  // would make it the link it was not, and only then (one never so closed is text as it is, in an address too).
+  const open: number[] = []
+  let done = 0
+  let at = 0
+  const close = (bracket: number): void => {
+    if (open.length <= done && named[bracket + 1] === '(' && open[open.length - 1] >= 0) changes.push({ from: open[open.length - 1], to: open[open.length - 1], text: '\\' })
+    open.pop()
+    done = Math.min(done, open.length)
+  }
+  // What stays whole (`wholeParts`) is stepped over, so no `\\` is written inside a tag, an autolink or an address; a link's
+  // destination, `](address)`, still closes the bracket before it.
+  const parts = wholeParts(named)
+  let part = 0
+  const walk = (to: number): void => {
+    for (; at < to; at++) {
+      while (part < parts.length && parts[part].to <= at) part++
+      if (part < parts.length && parts[part].from === at) {
+        if (named[at] === ']' && open.length) close(at)
+        at = parts[part].to - 1
+      } else if (named[at] === '\\') at++
+      else if (named[at] === '[') open.push(named[at - 1] === '!' ? -1 : at)
+      else if (named[at] === ']' && open.length) close(at)
+    }
+  }
+  for (const match of named.matchAll(MARKDOWN_LINK)) {
+    const [whole, embed, label, angled, bare] = match
+    walk(match.index)
+    at = match.index + whole.length
     const path = markdownNoteAddress(angled || bare || '')
-    if (path === null) return whole
-    const shown = plainLabel(label) || noteTitleOf(path)
-    return `**${shown}**`
-  })
+    if (path !== null) {
+      if (escape) done = open.length
+      changes.push({ from: match.index, to: at, text: `**${plainLabel(label) || noteTitleOf(path)}**` })
+      continue
+    }
+    const scheme = /^(?:https?|mailto)(?=:)/i.exec(angled ?? bare ?? '')?.[0]
+    if (embed || !scheme || scheme === scheme.toLowerCase()) continue
+    const from = match.index + label.length + 3 + (angled === undefined ? 0 : 1)
+    changes.push({ from, to: from + scheme.length, text: scheme.toLowerCase() })
+  }
+  if (done) walk(named.length)
+  if (!changes.length) return named
+  let out = ''
+  let last = 0
+  for (const change of changes.sort((a, b) => a.from - b.from)) {
+    out += named.slice(last, change.from) + change.text
+    last = change.to
+  }
+  return out + named.slice(last)
 }
 
 /** What makes two links one note: the target in lower case, `.md` or not (`Note` and `Note.md` are the one note, as a name and as a file). */
