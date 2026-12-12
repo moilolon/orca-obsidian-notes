@@ -35,7 +35,7 @@ code.
   callout inside a callout is one of `nested` and drawn as a `Callout` inside the outer one; a callout whose type is followed by `-` or `+` (`[!note]-`) carries `fold`, `closed` or `open`, and any other has none),
   `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the patterns of a note's links and its reference links; an escaped `\[[` is text, `UNESCAPED` in `code.ts`, in `headingText` (but in code) and `summaryText` too; `noteLinks` and `fileLinks`, which list them, are in `segments.ts` and read the note as `noteSegments` does: `readNote`, `readableLines`, so no line of code, display math or HTML table handed on whole; a note `needsReading` finds none of that in skips them, its test in `links.test.ts`), `inline.ts` (a line as runs, see
-  below), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
+  below; strong and highlight marks need a word beside them and `__` none inside a word, a highlight and a strong text are read as a line, a label of a button is plain, an autolink is `AUTOLINK` and no HTML tag, an escaped `!` is text), `images.ts` (images on a line or inside text, badge lines), `html.ts`, `code.ts`
   (fences, inline code, comments of Obsidian and of HTML, block ids), `chunks.ts` (pieces under 16 KiB), `sections.ts` (the title,
   the folders, each section's own color, a hue no other section of the note has, and `layoutOf`: each segment's section, a `##` heading inside a details block starting one, and the key each fold is remembered by),
   `plain.ts`, `paths.ts`, `recurrence.ts` (a task's repeat rule, as the Tasks plugin writes it, and
@@ -61,7 +61,7 @@ code.
       constant of `code.ts` that every pattern reading the construct shares, so one construct is read
       to one length everywhere (past a bound the text stays as written, whole, never half-read): a
       link's text 1,000 (`LINK_TEXT_MAX`), an image's alt 1,000 (`IMAGE_ALT_MAX`), an address 2,000
-      (`ADDRESS_MAX`, an image inside a link takes the same), a title 1,000 (`TITLE_MAX`), a wikilink's
+      (`ADDRESS_MAX`, an image inside a link takes the same; a bare one holds parentheses that pair, `bareAddress`, and a link's text brackets that pair, `LINK_TEXT`, both in `code.ts` for every reader), emphasis, strong and highlight text 2,000 (`EMPHASIS_MAX`), a title 1,000 (`TITLE_MAX`), a wikilink's
       target 300, heading 300 and alias 500 (`WIKI_*_MAX`, 1,102 whole), a reference label 999 as
       CommonMark has it (`LABEL_MAX`), an inline footnote 2,000 (`FOOTNOTE_MAX`), a tag 1,000, an
       `<img>` tag and a `<summary>` 2,000, a table cell 5,000 and a row 20,000. A `data:` address is

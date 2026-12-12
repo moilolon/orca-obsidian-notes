@@ -21,3 +21,7 @@ test('leaves the images of a code line as written, and finds none there', () => 
   assert.equal(mapImages(text, 'Note.md', () => 'cache/1.png', undefined, code), 'Text.\n\n    ![a](a.png)\n\n![b](cache/1.png)')
   assert.deepEqual(inlineImages(text, 'Note.md', code).map((image) => image.src), ['b.png'])
 })
+
+test('an image address holds parentheses that pair, and an escaped bang is no image', () => {
+  assert.equal(mapImages('![a](p_(1).png) \\![b](q.png) ![c](r.png)', 'Note.md', () => 'cache/1.png'), '![a](cache/1.png) \\![b](q.png) ![c](cache/1.png)')
+})
