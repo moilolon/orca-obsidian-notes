@@ -8,7 +8,7 @@
 import { chunkMarkdown, TABLE_LINE } from './chunks'
 import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, readInlineMarks, summaryAsBold, tableMarkdown } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, detailsParts, htmlAttribute, htmlFlag, readInlineMarks, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, imageEmbedsAsMarkdown, isReferenceDefinition, replaceNoteLinks, resolveReferenceLinks } from './links'
@@ -16,7 +16,7 @@ import { headingText } from './plain'
 import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
 import type { CalloutSegment, CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
-const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
+const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\]([+-]?)\s*(.*)$/
 const QUOTE_LINE = /^>\s?/
 
 const MERMAID_FENCE = /^\s*(`{3,}|~{3,})\s*mermaid\s*$/i
@@ -188,9 +188,9 @@ function trimmedLines(lines: readonly string[]): string[] {
  * it (a line of `> [!type]` and the quoted lines after it) is one of `nested`, with the text that
  * follows it. With none, the body is its text, as it always was.
  */
-function calloutOf(type: string, title: string, body: readonly string[]): CalloutSegment {
+function calloutOf(type: string, fold: string, title: string, body: readonly string[]): CalloutSegment {
   // A callout's title is plain text: the bold of a link would show as asterisks.
-  const head = { kind: 'callout' as const, tone: calloutTone(type), title: headingText(title) || capitalized(type) }
+  const head = { kind: 'callout' as const, tone: calloutTone(type), title: headingText(title) || capitalized(type), ...(fold ? { fold: fold === '-' ? ('closed' as const) : ('open' as const) } : {}) }
   const first = body.findIndex((line) => CALLOUT_START.test(line))
   if (first < 0) return { ...head, text: joinWrappedLines(body).join('\n') }
   const nested: NonNullable<CalloutSegment['nested']> = []
@@ -202,7 +202,7 @@ function calloutOf(type: string, title: string, body: readonly string[]): Callou
     while (end < body.length && QUOTE_LINE.test(body[end])) end++
     let next = end
     while (next < body.length && !CALLOUT_START.test(body[next])) next++
-    nested.push({ callout: calloutOf(start[1], start[2], body.slice(at + 1, end).map((line) => line.replace(QUOTE_LINE, ''))), text: text(body.slice(end, next)) })
+    nested.push({ callout: calloutOf(start[1], start[2], start[3], body.slice(at + 1, end).map((line) => line.replace(QUOTE_LINE, ''))), text: text(body.slice(end, next)) })
     at = next
   }
   return { ...head, text: text(body.slice(0, first)), nested }
@@ -406,6 +406,14 @@ function isParagraphLine(line: string): boolean {
 }
 
 /**
+ * The segments with what a fold holds taken out of it, in the order they are drawn: what the reader
+ * asks of a note (its files, its images, its headings' colors) reaches a folded block too.
+ */
+export function allSegments(segments: readonly Segment[]): Segment[] {
+  return segments.flatMap((segment) => (segment.kind === 'fold' ? [segment, ...allSegments(segment.segments)] : [segment]))
+}
+
+/**
  * The note body as Markdown pieces, headings and Obsidian callouts, in order. Headings are
  * their own segments so the panel can draw them with Orca's heading and space the sections.
  * Front matter and comments are dropped; code is shown as written. An image on a line of its own
@@ -577,18 +585,22 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         }
         continue
       }
-      // A details block's summary is its title, as bold text above what it folds.
-      const inner = summaryAsBold(text.slice(open, close >= open ? close : undefined))
-      for (const segment of noteSegments(inner, notePath, true)) {
-        // What is inside is read from a piece of the file: its line numbers are not the file's.
-        if (segment.kind === 'tasks') {
-          segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) })
-          continue
-        }
-        // A block inside keeps its own alignment; only what can be lined up takes this one.
-        const alignable = segment.kind === 'markdown' || segment.kind === 'heading' || segment.kind === 'image' || segment.kind === 'badges'
-        segments.push(align && alignable && !('align' in segment) ? { ...segment, align } : segment)
-      }
+      // What is inside is read from a piece of the file: its line numbers are not the file's.
+      const readInner = (inner: string): Segment[] =>
+        noteSegments(inner, notePath, true).map(function line(segment): Segment {
+          // A fold takes the alignment to what it folds.
+          if (segment.kind === 'fold') return { ...segment, segments: segment.segments.map(line) }
+          if (segment.kind === 'tasks') return { ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) }
+          // A block inside keeps its own alignment; only what can be lined up takes this one.
+          const alignable = segment.kind === 'markdown' || segment.kind === 'heading' || segment.kind === 'image' || segment.kind === 'badges'
+          return align && alignable && !('align' in segment) ? { ...segment, align } : segment
+        })
+      const inner = text.slice(open, close >= open ? close : undefined)
+      if (block[1].toLowerCase() === 'details') {
+        // A details block folds: its summary is the line that is pressed, shut unless it has `open`.
+        const { title, body } = detailsParts(inner)
+        segments.push({ kind: 'fold', title: title ?? '', open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(body) })
+      } else segments.push(...readInner(inner))
       continue
     }
     if (i > listEnd && LIST_ITEM.test(lines[i])) {
@@ -677,7 +689,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     }
     // Code in a callout, a fence or an indented block, stays as written.
     const quotedCode = codeLines(quoted)
-    segments.push(calloutOf(start[1], start[2], quoted.map((line, at) => (quotedCode[at] ? line : proseLine(line)))))
+    segments.push(calloutOf(start[1], start[2], start[3], quoted.map((line, at) => (quotedCode[at] ? line : proseLine(line)))))
   }
   flushMarkdown()
   return segments

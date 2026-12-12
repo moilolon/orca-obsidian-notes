@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { stripComments } from './code'
 import { fileLinks, isReferenceDefinition, noteLinks, replaceWikilinks } from './links'
-import { joinWrappedLines, noteSegments } from './segments'
+import { allSegments, joinWrappedLines, noteSegments } from './segments'
 import type { Segment } from './types'
 
 /** What a note reads as, and what its CRLF twin reads as: the same, which every test below asserts too. */
@@ -88,18 +88,51 @@ test('a task keeps its line number and its line as written when a comment of HTM
   assert.equal(task.raw, '- [ ] Pay <!-- later --> the bill 📅 2026-02-05')
 })
 
-test('reads a details block like the rest of a README HTML block: its summary becomes bold text, no tag is left', () => {
+test('reads a details block as a fold: its summary the title, its body read like the rest, no tag left', () => {
   const block = '<details>\n<summary>A details block</summary>\n\nThe hidden text.\n\n</details>\n\nAfter.'
   const segments = read(block)
-  const text = segments.map((segment) => (segment.kind === 'markdown' ? segment.text : '')).join('')
-  assert.ok(!/<\/?(?:details|summary)/i.test(text), text)
-  assert.ok(text.includes('**A details block**'), text)
-  assert.ok(text.includes('The hidden text.'), text)
-  assert.ok(text.includes('After.'), text)
+  assert.equal(segments.length, 2)
+  const fold = segments[0] as Extract<Segment, { kind: 'fold' }>
+  assert.equal(fold.kind, 'fold')
+  assert.equal(fold.title, 'A details block')
+  assert.equal(fold.open, false)
+  assert.ok(!/<\/?(?:details|summary)/i.test(JSON.stringify(segments)), JSON.stringify(segments))
+  assert.ok(JSON.stringify(fold.segments).includes('The hidden text.'))
+  assert.ok(JSON.stringify(segments[1]).includes('After.'))
   const open = read('<details open><summary>Title <b>one</b></summary>Body line.</details>')
-  assert.ok(!JSON.stringify(open).includes('<summary'), JSON.stringify(open))
-  assert.ok(!JSON.stringify(open).includes('<details'), JSON.stringify(open))
-  assert.ok(JSON.stringify(open).includes('Body line.'))
+  assert.deepEqual(open, [{ kind: 'fold', title: 'Title one', open: true, segments: [{ kind: 'markdown', text: 'Body line.' }] }])
+})
+
+test('a details block is open only with the open attribute, and says nothing of a summary it has none of', () => {
+  const fold = (text: string) => read(text)[0] as Extract<Segment, { kind: 'fold' }>
+  assert.equal(fold('<details OPEN>\n<summary>T</summary>\nx\n</details>').open, true)
+  assert.equal(fold('<details open="">\n<summary>T</summary>\nx\n</details>').open, true)
+  assert.equal(fold('<details title="open" data-x=\'open\'>\n<summary>T</summary>\nx\n</details>').open, false)
+  assert.equal(fold('<details>\nJust a body.\n</details>').title, '')
+  assert.equal(fold('<details><summary> <img src="p.png"> </summary>x</details>').title, '')
+  assert.equal(fold('<details><summary>A **bold** [link](https://e.com)\n  title</summary>x</details>').title, 'A bold link title')
+})
+
+test('a details block inside a details block is a fold inside the fold, and tasks inside it keep no line', () => {
+  const [outer] = read('<details open>\n<summary>Outer</summary>\n\nOuter text.\n\n<details>\n<summary>Inner</summary>\n\n- [ ] A task\n\n</details>\n\n</details>') as Extract<Segment, { kind: 'fold' }>[]
+  assert.equal(outer.title, 'Outer')
+  assert.equal(outer.segments.length, 2)
+  const inner = outer.segments[1] as Extract<Segment, { kind: 'fold' }>
+  assert.equal(inner.kind, 'fold')
+  assert.equal(inner.title, 'Inner')
+  assert.equal(inner.open, false)
+  assert.deepEqual(inner.segments, [{ kind: 'tasks', items: [{ level: 0, status: 'todo', text: 'A task' }] }])
+})
+
+test('a details block inside a div is a fold, aligned like what it holds', () => {
+  const [div] = read('<div align="center">\n<details>\n<summary>S</summary>\n\nText.\n\n</details>\n</div>') as Extract<Segment, { kind: 'fold' }>[]
+  assert.equal(div.kind, 'fold')
+  assert.deepEqual(div.segments, [{ kind: 'markdown', text: 'Text.\n\n', align: 'center' }])
+})
+
+test('allSegments reaches what a fold holds, in order', () => {
+  const kinds = allSegments(read('Before.\n\n<details>\n<summary>S</summary>\n\n![](a.png)\n\n<details><summary>T</summary>\n\n## H\n\n</details>\n\n</details>')).map((segment) => segment.kind)
+  assert.deepEqual(kinds, ['markdown', 'fold', 'image', 'fold', 'heading'])
 })
 
 test('reads a simple HTML table as a Markdown table, lined up as the table says', () => {
@@ -165,7 +198,7 @@ test('keeps the lines of display math as written, not joined into one', () => {
 
 test('a details block has no empty lines where its summary was', () => {
   const segments = read('<details>\n<summary>Title</summary>\n\nBody.\n\n</details>')
-  assert.deepEqual(segments, [{ kind: 'markdown', text: '\n**Title**\n\nBody.\n\n' }])
+  assert.deepEqual(segments, [{ kind: 'fold', title: 'Title', open: false, segments: [{ kind: 'markdown', text: 'Body.\n\n' }] }])
 })
 
 test('hides the id of a block, which Obsidian shows nowhere, and nothing else that has a caret', () => {
@@ -383,9 +416,7 @@ test('no pass rewrites inside an image, a link destination, an address, a code s
     ['a `b $x$ c', 'a `b $x$ c', []],
     // A highlight may hold a tag, an image or code whole.
     ['A <mark>marked $x$</mark> word', 'A **marked `x`** word', []],
-    ['<mark>see ![i](pic.png) now</mark> end', '**see ![i](pic.png) now** end', [pic('i')]],
-    // An image in a summary stays.
-    ['<details>\n<summary>A $x$ <img src="pic.png" alt="$y$"></summary>\n\nbody $z$\n</details>', '\n**A `x` <img src="pic.png" alt="$y$">**\n\nbody `z`\n', [pic('$y$')]]
+    ['<mark>see ![i](pic.png) now</mark> end', '**see ![i](pic.png) now** end', [pic('i')]]
   ]
   for (const [input, text, images] of rows) {
     const segments = read(input)
@@ -526,9 +557,18 @@ test('a line indented four columns past a list item\'s text, after a blank line,
   assert.equal(only('- a\n  - b\n\n    para of b $x$'), '- a\n  - b\n\n    para of b `x`')
 })
 
+/** The text of the one Markdown segment a details block folds. */
+function folded(text: string): string {
+  const [fold] = read(text) as Extract<Segment, { kind: 'fold' }>[]
+  assert.equal(fold.kind, 'fold')
+  assert.equal(fold.segments.length, 1)
+  return (fold.segments[0] as Extract<Segment, { kind: 'markdown' }>).text
+}
+
 test('a details block keeps the blank line after its summary, and the indentation of the line after that', () => {
-  assert.equal(only('<details>\n<summary>T</summary>\n\n    $x$ ==y== <www.e.com> code\n\n</details>'), '\n**T**\n\n    $x$ ==y== <www.e.com> code\n\n')
-  assert.equal(only('<details><summary>T</summary>     text $x$</details>'), '**T**\n\ntext `x`')
+  assert.equal(folded('<details>\n<summary>T</summary>\n\n    $x$ ==y== <www.e.com> code\n\n</details>'), '    $x$ ==y== <www.e.com> code\n\n')
+  assert.equal(folded('<details><summary>T</summary>     text $x$</details>'), 'text `x`')
+  assert.equal(folded('<details>\n<summary>A $x$</summary>\n\nbody $z$\n</details>'), 'body `z`\n')
 })
 
 test('a tab after spaces counts to the next stop of four, and a line that goes on a definition is no code', () => {
@@ -536,6 +576,6 @@ test('a tab after spaces counts to the next stop of four, and a line that goes o
   assert.equal(only('[r]: https://r.com\n    $x$ ==y== [r]'), '\n`x` **y** [r](https://r.com)')
 })
 
-test('a details block whose lines are all indented reads as before: its summary bold, its text prose', () => {
-  assert.equal(only('<details>\n    <summary>Title</summary>\n    Body $x$\n</details>'), '\n    **Title**\n\nBody `x`\n')
+test('a details block whose lines are all indented reads as before: its summary the title, its text prose', () => {
+  assert.equal(folded('<details>\n    <summary>Title</summary>\n    Body $x$\n</details>'), 'Body `x`\n')
 })

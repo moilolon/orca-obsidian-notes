@@ -5,7 +5,8 @@
  *
  * @module
  */
-import { mapOutsideFences, replaceInProse } from './code'
+import { replaceInProse } from './code'
+import { headingText } from './plain'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -29,18 +30,25 @@ export function alignOf(tag: string): Align | undefined {
 }
 
 /**
- * A `<summary>` line of a details block as a bold line of its own: Orca's Markdown cannot fold it, so
- * the title heads what was folded. Its tags go, but an `<img>`, which stays whole. The blank lines
- * after it go and the line after them keeps its indentation (the block ended: it may be code); a line
- * right after it, still the block's, loses it, since the blank line the bold one brings would make it code.
+ * Whether an opening tag has a boolean attribute (`<details open>`), a quoted value never counting
+ * as one.
  */
-export function summaryAsBold(text: string): string {
-  return mapOutsideFences(text, (outside) =>
-    outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/gi, (_whole, title: string) => {
-      const shown = title.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
-      return shown ? `**${shown}**\n\n` : ''
-    })
-  )
+export function htmlFlag(tag: string, name: string): boolean {
+  const bare = tag.replace(/"[^"]*"|'[^']*'/g, '""')
+  return new RegExp(`\\s${name}(?=[\\s=/>]|$)`, 'i').test(bare)
+}
+
+/**
+ * What a details block holds, split at its summary: the `<summary>` that opens it as plain text (its
+ * tags and Markdown marks dropped, an image with them; null when the block has none), and the rest.
+ * The blank lines after the summary go and the line after them keeps its indentation (the summary
+ * ended: it may be code); a line right after it, still the block's, loses it, since a blank line
+ * between would make it code.
+ */
+export function detailsParts(inner: string): { title: string | null; body: string } {
+  const match = /^\s*<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/i.exec(inner)
+  if (!match) return { title: null, body: inner }
+  return { title: headingText(match[1].replace(HTML_TAG, '').replace(/\s+/g, ' ')), body: inner.slice(match[0].length) }
 }
 
 /** The tags a table's cell may hold and keep: inline HTML that Orca's Markdown draws within a line. */

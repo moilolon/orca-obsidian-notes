@@ -5,6 +5,7 @@
  */
 import { Box, EmptyState, env, List, ListItem, read, Separator, Stack } from 'orca'
 import { sectionColor, sectionIndexes, splitTitle } from '../../markdown/sections'
+import { allSegments } from '../../markdown/segments'
 import { loadRules, loadSwatches } from '../actions/note'
 import { openNote } from '../actions/note'
 import { FileItem, LinkItem } from '../segments/files'
@@ -27,9 +28,9 @@ export function ReadingView() {
         const scheme = env.theme.colorScheme === 'light' ? 'light' : 'dark'
         if (read(sectionLines)) {
           void loadRules([...new Set(tones)].map((section) => sectionColor(section, scheme)))
-          void loadSwatches([...new Set(body.flatMap((segment, index) => (segment.kind === 'heading' && segment.level > 2 ? [sectionColor(tones[index], scheme)] : [])))])
+          void loadSwatches([...new Set(body.flatMap((segment, index) => allSegments([segment]).flatMap((inner) => (inner.kind === 'heading' && inner.level > 2 ? [sectionColor(tones[index], scheme)] : []))))])
         }
-        return body.map((segment, index) => SegmentView(segment, tones[index]))
+        return body.map((segment, index) => SegmentView(segment, tones[index], String(index)))
       })()}
       {open.links.length || open.files.length || linkedFrom.length ? (
         // Apart from the note: a rule and room above, then a section each, as Orca's sidebars list.

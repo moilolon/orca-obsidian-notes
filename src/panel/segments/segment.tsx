@@ -5,9 +5,10 @@
  *
  * @module
  */
-import { Callout, Markdown, read } from 'orca'
+import { Callout, Collapsible, Markdown, read, Stack, type OrcaNode } from 'orca'
 import type { CalloutSegment, Segment } from '../../markdown/types'
-import { today } from '../state'
+import { setFold } from '../actions/note'
+import { folds, text, today } from '../state'
 import { BadgesView } from './badges'
 import { DiagramView } from './diagram'
 import { FilesView } from './files'
@@ -17,17 +18,34 @@ import { MarkdownView } from './markdown'
 import { ListView, Runs } from './runs'
 import { TasksView } from './tasks'
 
-/** A callout: its text, then each callout inside it with the text that follows that one. */
-function CalloutView(segment: CalloutSegment) {
+/**
+ * What folds: Orca's Collapsible, open as the person left it at `at` or else as the note has it. The
+ * panel keeps the state (`folds`), so a redraw of the note, a task ticked in it, leaves it as it was.
+ */
+function Fold(at: string, title: string, startsOpen: boolean, children: OrcaNode) {
   return (
-    <Callout tone={segment.tone} title={segment.title}>
-      {segment.text ? <Markdown content={segment.text} /> : null}
-      {(segment.nested || []).map((inner) => [CalloutView(inner.callout), inner.text ? <Markdown content={inner.text} /> : null])}
-    </Callout>
+    <Collapsible title={title} open={read(folds)[at] ?? startsOpen} onChange={(open) => setFold(at, open)}>
+      <Stack gap="sm">{children}</Stack>
+    </Collapsible>
   )
 }
 
-export function SegmentView(segment: Segment, section: number) {
+/**
+ * A callout: its text, then each callout inside it with the text that follows that one. One that folds
+ * (`[!note]-`, `[!note]+`) keeps its tone in a Callout without a title, and holds a Collapsible with it: that one's title is a line of text, so it cannot carry the callout's tone.
+ */
+function CalloutView(segment: CalloutSegment, at: string) {
+  const body = [
+    segment.text ? <Markdown content={segment.text} /> : null,
+    (segment.nested || []).map((inner, index) => [CalloutView(inner.callout, `${at}.${index}`), inner.text ? <Markdown content={inner.text} /> : null])
+  ]
+  if (!segment.fold) return <Callout tone={segment.tone} title={segment.title}>{body}</Callout>
+  return <Callout tone={segment.tone}>{Fold(at, segment.title, segment.fold === 'open', body)}</Callout>
+}
+
+/** `at` says where the segment is in the note (`2`, `2.0` inside a fold's first segment), which is what a fold is remembered by. */
+export function SegmentView(segment: Segment, section: number, at: string = '0'): OrcaNode {
+  if (segment.kind === 'fold') return Fold(at, segment.title || text('details'), segment.open, segment.segments.map((inner, index) => SegmentView(inner, section, `${at}.${index}`)))
   if (segment.kind === 'rich') return Runs(segment.runs)
   if (segment.kind === 'list') return ListView(segment)
   if (segment.kind === 'markdown') return MarkdownView(segment)
@@ -37,5 +55,5 @@ export function SegmentView(segment: Segment, section: number) {
   if (segment.kind === 'diagram') return DiagramView(segment)
   if (segment.kind === 'tasks') return TasksView(segment, read(today))
   if (segment.kind === 'heading') return HeadingView(segment, section)
-  return CalloutView(segment)
+  return CalloutView(segment, at)
 }

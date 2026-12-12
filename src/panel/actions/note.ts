@@ -10,10 +10,10 @@ import { fileLinks, noteLinks } from '../../markdown/links'
 import { onlyLineFeeds } from '../../markdown/task-note-edit'
 import { taskNote } from '../../markdown/task-note'
 import { folderCrumbs } from '../../markdown/sections'
-import { noteSegments } from '../../markdown/segments'
+import { allSegments, noteSegments } from '../../markdown/segments'
 import type { BadgeImage, NoteLink, Segment, Task } from '../../markdown/types'
 import type { NoteFile } from '../../protocol'
-import { backlinks, badgeSources, diagramSources, expanded, imageSources, lastNote, note, propertiesOpen, recent, ruleSources, steps, stepsAt, swatchSources, text, vault, view, type Drawing, type ResolvedLink, type View } from '../state'
+import { backlinks, badgeSources, diagramSources, expanded, folds, imageSources, lastNote, note, propertiesOpen, recent, ruleSources, steps, stepsAt, swatchSources, text, vault, view, type Drawing, type ResolvedLink, type View } from '../state'
 import { NOTE_STEP, recordStep, scrollToTop } from './navigation'
 
 const MAX_RECENT = 10
@@ -66,10 +66,12 @@ export async function openNote(path: string, show: boolean = true, record: boole
   if (record && show) recordStep(NOTE_STEP + answer.path)
   if (show) set(recent, [answer.path, ...read(recent).filter((path) => path !== answer.path)].slice(0, MAX_RECENT))
   const changed = read(note)?.path !== answer.path
+  // The folds pressed belong to the note they were pressed in.
+  if (changed) set(folds, {})
   const segments = noteSegments(answer.text, answer.path)
   const properties = frontMatterProperties(answer.text)
   // The files drawn where they are: on lines of their own, and as the values of a property.
-  const onLines = [...segments.flatMap((segment) => (segment.kind === 'files' ? segment.items : [])), ...properties.flatMap((property) => property.files || [])]
+  const onLines = [...allSegments(segments).flatMap((segment) => (segment.kind === 'files' ? segment.items : [])), ...properties.flatMap((property) => property.files || [])]
   const [links, files, placed] = await Promise.all([resolveLinks(noteLinks(answer.text, answer.path)), resolveFiles(fileLinks(answer.text, answer.path)), resolveFiles(onLines)])
   // The notes a task note's projects link to, resolved after the text's links, so a missing one is drawn as a missing link is. Only a task note's, and a note already linked or named twice is listed once: any other note lists what it did.
   const seen = new Set(links.map((link) => link.target.toLowerCase()))
@@ -182,6 +184,11 @@ export async function openInObsidian(path: string): Promise<void> {
   await plugin.request('notes.openInObsidian', { vault: read(vault), path })
 }
 
+/** Opens or closes the fold at `at` in the open note (a callout or a details block); forgotten when another note is read. */
+export function setFold(at: string, open: boolean): void {
+  set(folds, { ...read(folds), [at]: open })
+}
+
 /** Folds or unfolds the open note's properties; remembered from one note to the next. */
 export function togglePropertiesOpen(): void {
   set(propertiesOpen, !read(propertiesOpen))
@@ -190,7 +197,7 @@ export function togglePropertiesOpen(): void {
 /** Asks the worker for the note's images it has not copied yet, one after another. */
 export async function loadImages(segments: readonly Segment[]): Promise<void> {
   // The images of the note, those inside its text and the icon a heading shows before its text.
-  const targets = segments.flatMap((segment) =>
+  const targets = allSegments(segments).flatMap((segment) =>
     segment.kind === 'image'
       ? [segment.target]
       : segment.kind === 'heading' && segment.icon
