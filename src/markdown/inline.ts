@@ -6,7 +6,7 @@
  * @module
  */
 import { outsideWhole, wholeParts } from './code'
-import { HTML_TAG } from './html'
+import { HTML_TAG, throughTags } from './html'
 import { markdownFileAddress, markdownNoteAddress, shownAlias } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
 import { refOfAddress, splitRefs } from './refs'
@@ -17,12 +17,11 @@ import type { Inline, ListLine } from './types'
  * (`[![alt](picture)](address)`, which is one link, after the plain link, which does not read it), or inline math, in a line of text.
  */
 const INLINE =
-  /(`+)([\s\S]*?)\1|(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]|(!?)\[(?!!\[[^\]]*\]\([^)]*\)\]\()([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)\]]+)|\[!\[([^\]]*)\]\((?:<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)|(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
+  /(`+)([\s\S]*?)\1|(!?)\[\[((?:[^\]|#]|\](?!\])){1,300})(#[^\]|]{0,300})?(?:\|([^\]]{1,500}))?\]\]|(!?)\[(?!!\[[^\]]{0,300}\]\([^)]{0,500}\)\]\()([^\]]{0,1000})\]\((?:<([^>]{1,1000})>|([^)\s]{1,1000}))(?:\s+"[^"]{0,1000}")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>)\]]+)|\[!\[([^\]]{0,300})\]\((?:<[^>]{1,1000}>|[^)\s]{1,1000})(?:\s+"[^"]{0,1000}")?\)\]\((?:<([^>]{1,1000})>|([^)\s]{1,1000}))(?:\s+"[^"]{0,1000}")?\)|(?<![\\$\w])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![\w$])/g
 
 /** Text with the marks the panel cannot draw taken out: HTML tags, emphasis, strikethrough, escapes. */
 function plainInline(text: string): string {
-  return text
-    .replace(HTML_TAG, '')
+  return throughTags(text, (head) => head.replace(HTML_TAG, ''))
     .replace(/~~/g, '')
     .replace(/==(?=\S)([^=\n]+?)(?<=\S)==/g, '$1')
     .replace(/(^|[^*\\])\*(?=\S)([^*]+?)\*/g, '$1$2')

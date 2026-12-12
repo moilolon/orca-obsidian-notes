@@ -350,6 +350,36 @@ test('draws a property that links to files as rows that open them', async () => 
   await view.unmount()
 })
 
+test('every way of linking one note is drawn as a found link when the note exists, and a note linked twice is listed once', async () => {
+  const notes = {
+    'Note.md': 'A note [[Release]], with an alias [[Release|the release]], to a heading [[Release#Tools]], as a file [Release file](Release.md), encoded [encoded](Release%20Notes.md) and [from a folder](Sub/Other.md) and [[No such note]].',
+    'Release.md': '# Release\n',
+    'Release Notes.md': '# Notes\n',
+    'Sub/Other.md': '# Other\n'
+  }
+  // The worker resolves a target as a name or as a file, with or without `.md`, and as a path.
+  const resolve = ({ targets }: { targets: string[] }) => ({ paths: targets.map((target) => [target, `${target}.md`].find((path) => path in notes) ?? null) })
+  const view = await mount(panel, { host: host([VAULT], notes, undefined, DOCS, { 'notes.resolve': resolve }), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Note.md' } } })
+  await view.settled()
+  for (const label of ['Release', 'the release', 'Release file', 'encoded', 'from a folder']) assert.equal(view.find({ type: 'Button', text: label })?.disabled, false, label + ' ' + view.summary().join(' | '))
+  assert.equal(view.find({ type: 'Button', text: 'No such note' })?.disabled, true)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('an image inside a link is handed to Markdown as the image when its copy exists, and as its alt text, still linked, when it does not', async () => {
+  const notes = { 'Note.md': 'A linked image: [![A linked swatch](Pictures/swatch.png)](https://example.com/linked)\n\nA badge [![b](https://img.shields.io/x.svg)](https://e.com) in text' }
+  const shown = async (src: string | null): Promise<string[]> => {
+    const view = await mount(panel, { host: host([VAULT], notes, undefined, DOCS, { 'notes.image': () => ({ src }) }), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Note.md' } } })
+    await view.settled()
+    const content = view.findAll({ type: 'Markdown' }).map((node) => String(node.props.content))
+    await view.unmount()
+    return content
+  }
+  assert.deepEqual(await shown('cache/swatch.png'), ['A linked image: [![A linked swatch](cache/swatch.png)](https://example.com/linked)\n\nA badge [*(b)*](https://e.com) in text'])
+  assert.deepEqual(await shown(null), ['A linked image: [*(A linked swatch)*](https://example.com/linked)\n\nA badge [*(b)*](https://e.com) in text'])
+})
+
 test('opens a note from its box inside the text; a link to no note is drawn, but cannot be pressed', async () => {
   const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()

@@ -539,3 +539,37 @@ test('a tab after spaces counts to the next stop of four, and a line that goes o
 test('a details block whose lines are all indented reads as before: its summary bold, its text prose', () => {
   assert.equal(only('<details>\n    <summary>Title</summary>\n    Body $x$\n</details>'), '\n    **Title**\n\nBody `x`\n')
 })
+
+test('a paragraph indented one to three columns after a list ends the list, and an indented block after it is code', () => {
+  const after = '- a\n\n Para at col 1\n\n    $x$ ==y== <www.e.com>'
+  assert.equal(only(after), '- a\n\n Para at col 1\n\n    $x$ ==y== <www.e.com>')
+  assert.equal(only('1. a\n\n  Para at col 2 $z$\n\n    $x$ ==y=='), '1. a\n\n  Para at col 2 `z`\n\n    $x$ ==y==')
+  // A line at the item's own text is still the item's, so what follows it as code is not (it is prose of the item).
+  assert.equal(only('- a\n\n  second $x$\n\n    still the item ==y=='), '- a\n\n  second `x`\n\n    still the item **y**')
+  // A nested list ends at a paragraph that is left of its text but not of the outer one.
+  assert.equal(only('- a\n  - b\n\n  para of a\n\n      $x$ code'), '- a\n  - b\n\n  para of a\n\n      $x$ code')
+  // A paragraph at the margin ends it as before.
+  assert.equal(only('- a\n\nPara\n\n    $x$ ==y=='), '- a\n\nPara\n\n    $x$ ==y==')
+})
+
+test('a list item whose own text is indented code, five or more spaces after the marker, is code', () => {
+  assert.equal(only('-     $x$ ==y== <www.e.com>'), '-     $x$ ==y== <www.e.com>')
+  assert.equal(only('1.      $x$ ==y=='), '1.      $x$ ==y==')
+  assert.equal(only('- a\n-     $x$ ==y==\n- b $z$'), '- a\n-     $x$ ==y==\n- b `z`')
+  // Its code goes on at four columns past the item's text, and four spaces after the marker are no code.
+  assert.equal(only('-     $x$\n      $y$\n\n  after $z$'), '-     $x$\n      $y$\n\n  after `z`')
+  assert.equal(only('-    $x$'), '-    `x`')
+  // A box in it is no task, and the note's task list does not take it.
+  assert.deepEqual(read('-     [ ] not a task').map((segment) => segment.kind), ['markdown'])
+})
+
+test('a definition whose title is on the next line is read with its title, and hidden with it', () => {
+  assert.equal(only('See [r].\n\n[r]: https://r.com\n  "Title"'), 'See [r](https://r.com "Title").\n\n\n')
+  assert.equal(only('See [r].\n\n[r]: https://r.com\n    "Title"'), 'See [r](https://r.com "Title").\n\n\n')
+  assert.equal(only("See [r].\n\n[r]: https://r.com\n  'Title'"), 'See [r](https://r.com "Title").\n\n\n')
+  assert.equal(only('See [r].\n\n[r]: https://r.com\n  (Title)'), 'See [r](https://r.com "Title").\n\n\n')
+  // A title on the definition's own line wins, a line of text after it is text, and a definition kept in view keeps its title line.
+  assert.equal(only('[r]: https://r.com "Own"\n  "Next"'), '\n  "Next"')
+  assert.equal(only('[r]: https://r.com\n  "Title" and more'), '\n  "Title" and more')
+  assert.equal(only('Label in brackets \\[r] and [r][].\n\n[r]: https://r.com\n  "Title"').includes('"Title"'), true)
+})

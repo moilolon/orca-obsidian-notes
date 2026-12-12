@@ -6,7 +6,7 @@
  * @module
  */
 import { fenceAfter, mapOutsideCode } from './code'
-import { HTML_IMAGE, INLINE_WRAPPER, alignOf, htmlAttribute } from './html'
+import { HTML_IMAGE, INLINE_WRAPPER, alignOf, htmlAttribute, throughTags } from './html'
 import { isImageName, joinNotePath, safeDecode } from './paths'
 import type { Align, BadgeImage, InlineImage } from './types'
 
@@ -56,8 +56,9 @@ export function vaultImage(address: string, notePath: string): string | undefine
  * it shows, on the side its `align` asks for. Undefined for any other line.
  */
 export function htmlImageOnLine(line: string, notePath: string): { target: string; alt: string; width?: number; align?: Align } | undefined {
-  const images = line.match(HTML_IMAGE)
-  if (!images || images.length !== 1 || line.replace(HTML_IMAGE, '').replace(INLINE_WRAPPER, '').trim()) return undefined
+  const images: string[] = []
+  const rest = throughTags(line, (head) => head.replace(HTML_IMAGE, (tag) => (images.push(tag), '')))
+  if (images.length !== 1 || throughTags(rest, (head) => head.replace(INLINE_WRAPPER, '')).trim()) return undefined
   const src = htmlAttribute(images[0], 'src') || ''
   const target = vaultImage(src, notePath)
   if (!target) return undefined
@@ -67,7 +68,7 @@ export function htmlImageOnLine(line: string, notePath: string): { target: strin
 }
 
 /** `![alt](address "title")`: the address in group 2 or 3. */
-const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\s*\)/g
+const MARKDOWN_IMAGE = /!\[([^\]]{0,1000})\]\(\s*(?:<([^>]{1,1000})>|([^)\s]{1,1000}))(?:\s+"[^"]{0,1000}")?\s*\)/g
 
 /**
  * The text with each image's address changed by `change`, given the image as written: Markdown
@@ -92,8 +93,8 @@ export function mapImages(
       fence = next
       if (inCode) return line
       return mapOutsideCode(line, (prose) =>
-        prose
-          .replace(HTML_IMAGE, (tag) => {
+        throughTags(prose, (head) =>
+          head.replace(HTML_IMAGE, (tag) => {
             const src = htmlAttribute(tag, 'src') || ''
             const image = imageOf(src, (htmlAttribute(tag, 'alt') || '').trim(), notePath)
             if (!image) return tag
@@ -101,12 +102,12 @@ export function mapImages(
             if (to === null) return dropped(image)
             return tag.replace(/(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `$1"${to}"`)
           })
-          .replace(MARKDOWN_IMAGE, (whole, alt: string, angled?: string, bare?: string) => {
-            const image = imageOf(angled || bare || '', alt.trim(), notePath)
-            if (!image) return whole
-            const to = change(image)
-            return to === null ? dropped(image) : `![${alt}](${to})`
-          })
+        ).replace(MARKDOWN_IMAGE, (whole, alt: string, angled?: string, bare?: string) => {
+          const image = imageOf(angled || bare || '', alt.trim(), notePath)
+          if (!image) return whole
+          const to = change(image)
+          return to === null ? dropped(image) : `![${alt}](${to})`
+        })
       )
     })
     .join('\n')
@@ -119,7 +120,7 @@ function imageOf(src: string, alt: string, notePath: string): InlineImage | null
 }
 
 /** A badge as Markdown (`![alt](url)`, maybe inside a link) or as an HTML `<img>`. */
-const BADGE_TOKEN = /\[!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)\]\([^)]*\)|!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\b[^>]*>/gi
+const BADGE_TOKEN = /\[!\[([^\]]{0,1000})\]\(\s*<?([^)\s>]{1,1000})>?[^)]{0,1000}\)\]\([^)]{0,1000}\)|!\[([^\]]{0,1000})\]\(\s*<?([^)\s>]{1,1000})>?[^)]{0,1000}\)|<img\b[^>]{0,2000}>/gi
 
 /**
  * The web images a line holds and nothing else, links and wrappers aside: a README's badges,
@@ -134,7 +135,7 @@ export function badgesOnLine(line: string): BadgeImage[] | null {
     found.push({ alt: (tag ? htmlAttribute(whole, 'alt') || '' : linkedAlt ?? alt ?? '').trim(), url: address })
     return ''
   })
-  return found.length && !rest.replace(INLINE_WRAPPER, '').trim() ? found : null
+  return found.length && !throughTags(rest, (head) => head.replace(INLINE_WRAPPER, '')).trim() ? found : null
 }
 
 /** The images a piece of Markdown shows, each once; `code` as `mapImages` reads it. */

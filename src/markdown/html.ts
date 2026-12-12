@@ -10,6 +10,21 @@ import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
 export const HTML_TAG = /<\/?[a-z][^>]*>/gi
+
+/**
+ * The text with `change` run over what a tag can be found in: up to its last `>`. A tag that opens
+ * and has a `>` after it always closes at the first one, so past the last `>` there is none, and a
+ * line of tags that never close is not scanned to its end from each of them.
+ */
+export function throughTags(text: string, change: (head: string) => string): string {
+  const end = text.lastIndexOf('>') + 1
+  return end === text.length ? change(text) : change(text.slice(0, end)) + text.slice(end)
+}
+
+/** The part of a text a tag can be found in (`throughTags`), to search and not to change. */
+export function tagRegion(text: string): string {
+  return text.slice(0, text.lastIndexOf('>') + 1)
+}
 /** HTML that lays a block out: from such a tag to its closing one the lines stay together. */
 export const HTML_BLOCK_OPEN = /^\s*<(div|p|center|details|table|picture|section)\b[^>]*>/i
 
@@ -36,7 +51,7 @@ export function alignOf(tag: string): Align | undefined {
  */
 export function summaryAsBold(text: string): string {
   return mapOutsideFences(text, (outside) =>
-    outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/gi, (_whole, title: string) => {
+    outside.replace(/<summary\b[^>]{0,1000}>([\s\S]{0,2000}?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/gi, (_whole, title: string) => {
       const shown = title.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
       return shown ? `**${shown}**\n\n` : ''
     })
@@ -60,11 +75,11 @@ export function tableMarkdown(block: string): string | null {
   let readable = true
   const rest = block
     .slice(open[0].length, close)
-    .replace(/<\/?(?:thead|tbody|tfoot)\b[^>]*>/gi, '')
-    .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi, (_whole, row: string) => {
+    .replace(/<\/?(?:thead|tbody|tfoot)\b[^>]{0,1000}>/gi, '')
+    .replace(/<tr\b[^>]{0,1000}>([\s\S]{0,20000}?)<\/tr\s*>/gi, (_whole, row: string) => {
       const cells: string[] = []
       let head = true
-      const left = row.replace(/<(th|td)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (_cell, kind: string, attrs: string, content: string) => {
+      const left = row.replace(/<(th|td)\b([^>]{0,1000})>([\s\S]{0,5000}?)<\/\1\s*>/gi, (_cell, kind: string, attrs: string, content: string) => {
         if (/\b(?:colspan|rowspan)\s*=/i.test(attrs) || !tagsAllowed(content)) readable = false
         if (kind.toLowerCase() === 'td') head = false
         cells.push(content.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
@@ -83,7 +98,7 @@ export function tableMarkdown(block: string): string | null {
 
 /** Whether a cell's content holds only text and the inline tags a Markdown table cell keeps. */
 function tagsAllowed(content: string): boolean {
-  return [...content.matchAll(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi)].every((tag) => CELL_TAGS.has(tag[1].toLowerCase()))
+  return [...content.matchAll(/<\/?([a-z][a-z0-9]*)\b[^>]{0,1000}>/gi)].every((tag) => CELL_TAGS.has(tag[1].toLowerCase()))
 }
 
 /**
@@ -92,6 +107,6 @@ function tagsAllowed(content: string): boolean {
  * (`replaceInProse`): a `<mark>` may hold them whole, a `==` nothing.
  */
 export function readInlineMarks(line: string): string {
-  const marked = replaceInProse(line, /<mark\b[^>]*>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>/gi, (match) => `**${match[1]}**`, () => true)
+  const marked = replaceInProse(line, /<mark\b[^>]{0,1000}>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>/gi, (match) => `**${match[1]}**`, () => true)
   return replaceInProse(marked, /==(?=\S)([^=\n]+?)(?<=\S)==/g, (match) => `**${match[1]}**`)
 }

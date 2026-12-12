@@ -35,12 +35,16 @@ function splitLongLine(line: string, maxBytes: number): string[] {
   if (utf8Length(line) <= maxBytes) return [line]
   const pieces: string[] = []
   let piece = ''
+  let size = 0
   for (const char of line) {
-    if (utf8Length(piece) + utf8Length(char) > maxBytes) {
+    const width = utf8Length(char)
+    if (size + width > maxBytes) {
       pieces.push(piece)
       piece = ''
+      size = 0
     }
     piece += char
+    size += width
   }
   return piece ? [...pieces, piece] : pieces
 }

@@ -4,6 +4,7 @@
  * @module
  */
 import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
+import { noteKey } from '../../markdown/links'
 import { repeatNotRead, tickable } from '../../markdown/segments'
 import { dueState } from '../../markdown/task-fields'
 import { completedOn, taskDayText, taskDueState, taskNote, type Recurrence, type TaskNote } from '../../markdown/task-note'
@@ -172,7 +173,7 @@ export function taskNoteChips(task: TaskNote, day: string): TaskNoteChip[] {
 export function projectLink(project: TaskNote['projects'][number], links: readonly ResolvedLink[]): { link: ResolvedLink; missing: boolean } | null {
   const { target } = project
   if (!target) return null
-  const found = links.find((candidate) => candidate.target.toLowerCase() === target.toLowerCase())
+  const found = findLink(links, target, true)
   return { link: found || { label: project.label, target }, missing: found?.path === null }
 }
 
@@ -219,9 +220,14 @@ export function headerProperties(properties: Property[]): HeaderProperties {
   }
 }
 
-/** The link of a note whose target is `target`, however its case; undefined when the note has none. */
-export function findLink(links: readonly ResolvedLink[] | undefined, target: string): ResolvedLink | undefined {
-  return links?.find((link) => link.target.toLowerCase() === target.toLowerCase())
+/**
+ * The link of a note whose target is `target`, however its case; undefined when the note has none. A
+ * note linked as `Note`, `Note.md` or both is listed once (`noteKey`), so a run finds its link by that key:
+ * `notes` is true for notes, and false for files, which are found by their whole name.
+ */
+export function findLink(links: readonly ResolvedLink[] | undefined, target: string, notes: boolean = false): ResolvedLink | undefined {
+  const key = notes ? noteKey : (name: string) => name.toLowerCase()
+  return links?.find((link) => key(link.target) === key(target))
 }
 
 /** The link a file on a line of its own resolved to, as the note was read; the item itself, keyed by its place, when it has none. */
