@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, UNESCAPED } from './code'
+import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, HIGHLIGHT, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, UNESCAPED } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -206,5 +206,5 @@ function tagsAllowed(content: string): boolean {
  */
 export function readInlineMarks(line: string): string {
   const marked = replaceInProse(line, new RegExp(String.raw`<mark\b[^>]{0,${TAG_MAX}}>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>`, 'gi'), (match) => `**${match[1]}**`, () => true)
-  return replaceInProse(marked, /==(?=\S)([^=\n]+?)(?<=\S)==/g, (match) => `**${match[1]}**`)
+  return replaceInProse(marked, new RegExp(HIGHLIGHT, 'g'), (match) => `**${match[1]}**`)
 }

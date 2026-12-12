@@ -11,7 +11,7 @@ import { guarded, note, text } from '../state'
 import { TASK_BOX_WIDTH } from '../ui'
 
 /** What Orca's Markdown links in plain text: a `www.` address and an e-mail address, at the start of the text or after a space or an opening mark. */
-const AUTOLINKED = /(?<![^\s(*_~])(?:www\.[^\s<]+|[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
+const AUTOLINKED = /(?<![^\s(*_~])(?:www\.(?:[\w-]+\.)*[A-Za-z0-9-]+\.[A-Za-z0-9-]+[^\s<]*|[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
 
 /**
  * A run as Markdown, for a `#` heading's pieces, each of which goes to Orca's Markdown as `# ` and its text: the text is

@@ -41,7 +41,14 @@ const text = (value: string, bold?: boolean) => ({ kind: 'text', text: value, ..
 const note = { kind: 'note', text: 'N', target: 'N' }
 
 test('a highlight is plain text around what it holds, its marks gone, wherever its text is bold, a link or code', () => {
-  assert.deepEqual(inlineRuns('[[N]] ==**h**== ==a [[N]] b==', 'D.md'), [note, text(' '), text('h', true), text(' a '), note, text(' b')])
+  assert.deepEqual(inlineRuns('[[N]] ==**h**== ==a b==', 'D.md'), [note, text(' '), text('h', true), text(' a b')])
+  // One rule with readInlineMarks: no `=` inside, and nothing whole (code, math, a wikilink, an address) across a mark.
+  assert.deepEqual(inlineRuns('==a=b== [[N]]', 'D.md'), [text('==a=b== '), note])
+  assert.deepEqual(inlineRuns('[[N]] ==a ==b== c==', 'D.md'), [note, text(' ==a b c==')])
+  assert.deepEqual(inlineRuns('[[N]] ==a `b==` c==', 'D.md'), [note, text(' ==a '), { kind: 'text', text: 'b==', code: true }, text(' c==')])
+  assert.deepEqual(inlineRuns('[[N]] ==a $b==c$ d==', 'D.md'), [note, text(' ==a '), { kind: 'text', text: 'b==c', code: true }, text(' d==')])
+  assert.deepEqual(inlineRuns('[[N]] ==a [[X==Y]] b==', 'D.md'), [note, text(' ==a '), { kind: 'note', text: 'X==Y', target: 'X==Y' }, text(' b==')])
+  assert.deepEqual(inlineRuns('[[N]] ==a [x](https://e.com/==) b==', 'D.md'), [note, text(' ==a '), { kind: 'link', text: 'x', href: 'https://e.com/==' }, text(' b==')])
   // Not a highlight: a space after the opening mark or before the closing one.
   assert.deepEqual(inlineRuns('[[N]] a == b == c', 'D.md'), [note, text(' a == b == c')])
 })
@@ -78,8 +85,10 @@ test('an autolink is a web link, in a heading and a paragraph; an e-mail one is 
     { kind: 'link', text: 'mailto:a@e.com', href: 'mailto:a@e.com' },
     text(' '),
     { kind: 'link', text: 'a@e.com', href: 'mailto:a@e.com' },
-    text(' <ftp://x.y/z> t')
+    text(' ftp://x.y/z t')
   ])
+  // An escaped one is a `<` and the text after it; an upper case scheme is a web address too.
+  assert.deepEqual(inlineRuns('[[N]] a \\<a@b.c> b \\<ftp://x> <HTTPS://E.COM>', 'D.md'), [note, text(' a <a@b.c> b <ftp://x> '), { kind: 'link', text: 'HTTPS://E.COM', href: 'HTTPS://E.COM' }])
   const [heading] = noteSegments('## See <https://e.com/x> [[N]]', 'D.md')
   assert.deepEqual(heading.kind === 'heading' ? [heading.text, heading.runs] : [], ['See https://e.com/x N', [text('See '), { kind: 'link', text: 'https://e.com/x', href: 'https://e.com/x' }, text(' '), note]])
   const [plain] = noteSegments('## See <https://e.com/x>', 'D.md')
@@ -104,9 +113,9 @@ test('an escaped bang is text and the link after it stays a link; an escaped ban
   assert.deepEqual(inlineRuns('[[N]] ![web](https://u.com)', 'D.md'), [note, text(' (web)')])
 })
 
-test('a link text may hold brackets that pair, a wikilink among them: the link is one, its text as written', () => {
+test('a link text may hold brackets that pair, a wikilink among them: the link is one, its text plain (a wikilink is its name)', () => {
   assert.deepEqual(inlineRuns('[a [[X]] b](https://u.com) [d [e] f](https://u.com) [[N]]', 'D.md'), [
-    { kind: 'link', text: 'a [[X]] b', href: 'https://u.com' },
+    { kind: 'link', text: 'a X b', href: 'https://u.com' },
     text(' '),
     { kind: 'link', text: 'd [e] f', href: 'https://u.com' },
     text(' '),
@@ -117,4 +126,8 @@ test('a link text may hold brackets that pair, a wikilink among them: the link i
 test('the label of a button is plain: the marks of a wikilink alias and of a link text are gone', () => {
   const labels = inlineRuns('[[N|*x*]] [[N|**b** and `c`]] [[N|__u__]] [[N|a_b_c]] [**x**](n.md) [*i*](n.md)', 'D.md').flatMap((run) => (run.kind === 'note' ? [run.text] : []))
   assert.deepEqual(labels, ['x', 'b and c', 'u', 'a_b_c', 'x', 'i'])
+})
+
+test('the label of a link reads an image as its alt text', () => {
+  assert.deepEqual(inlineRuns('[[N]] [a ![b](p.png) c](https://u.com)', 'D.md'), [note, text(' '), { kind: 'link', text: 'a b c', href: 'https://u.com' }])
 })

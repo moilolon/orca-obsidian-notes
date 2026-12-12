@@ -18,7 +18,7 @@ export const IMAGE_ALT_MAX = 1000
 /** A link's or an image's address (the web ones of Maps or SharePoint reach a thousand), and its title. */
 export const ADDRESS_MAX = 2000
 export const TITLE_MAX = 1000
-/** The text a pair of emphasis marks (`**`, `__`, `==`) holds. */
+/** The text a pair of strong marks (`**`, `__`) holds. */
 export const EMPHASIS_MAX = 2000
 /** A wikilink's target (a file name is at most 255, with a few folders), its heading and its alias. */
 export const WIKI_TARGET_MAX = 300
@@ -66,8 +66,7 @@ export const LINK_TEXT = String.raw`(?:[^\][]|\[(?:[^\][]|\[[^\][]{0,${LINK_TEXT
  * An autolink, `<https://e.com>`, `<mailto:a@e.com>` or `<a@e.com>`: a scheme and what follows it up to the `>`, or an
  * e-mail address, with no space inside. It is no HTML tag (`HTML_TAG` leaves it), and it reads as its address.
  */
-export const AUTOLINK_TEXT = String.raw`[a-z][a-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+`
-export const AUTOLINK = new RegExp(`<(${AUTOLINK_TEXT})>`, 'gi')
+export const AUTOLINK_TEXT = String.raw`[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+`
 
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 
@@ -422,6 +421,15 @@ export function mathBlocksAsCode(lines: readonly string[], code?: readonly boole
 
 /** A position not right after an odd run of backslashes: what a `\[[` is not (an escaped bracket is text, as in Obsidian). */
 export const UNESCAPED = String.raw`(?<!(?<!\\)(?:\\\\)*\\)`
+
+/** An autolink that is not escaped (`\<https://e.com>` is a `<` and an address), with `AUTOLINK_TEXT` as group 1. */
+export const AUTOLINK = new RegExp(UNESCAPED + `<(${AUTOLINK_TEXT})>`, 'gi')
+
+/**
+ * A highlight, `==text==`: the text has no space beside the marks, no `=` and no line end (`==a=b==` is none). The one
+ * rule: `readInlineMarks`, `plainInline` and the runs of `inline.ts` read it, none of them across what `WHOLE` keeps whole.
+ */
+export const HIGHLIGHT = String.raw`==(?=\S)([^=\n]+?)(?<=\S)==`
 
 /**
  * The prose of the lines, inline code left out: where links and marks count. `code` says which lines

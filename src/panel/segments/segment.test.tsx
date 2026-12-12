@@ -217,6 +217,8 @@ test('a bare www. address or an e-mail address in a # heading piece keeps its un
   const pieces = async (text: string) => find(JSON.parse(await drawn(text)) as unknown, (item) => item.type === 'Markdown').map((item) => (item as { props: { content: string } }).props.content)
   assert.deepEqual(await pieces('# [[Garden target]] see www.e.com/a_b_c and x_y@e.com, a_b'), ['# see www.e.com/a_b_c and x_y@e.com, a\\_b'])
   assert.deepEqual(await pieces('# [[Garden target]] www.e.com/a_. **b**'), ['# www.e.com/a\\_. **b**'])
+  // Not an address GFM links (an underscore in its last two labels): escaped as any text.
+  assert.deepEqual(await pieces('# [[Garden target]] www._a_.b'), ['# www.\\_a\\_.b'])
 })
 
 test('an embed of a note in a heading is a button in the heading, not a picture', async () => {
