@@ -76,16 +76,52 @@ const TEXT_IMAGE_ALT_TEXT = String.raw`[^\][]{0,${IMAGE_ALT_MAX}}`
 export const TEXT_IMAGE = String.raw`!\[${TEXT_IMAGE_ALT_TEXT}\]\(${INNER_DESTINATION}\)`
 export const TEXT_IMAGE_ALT = String.raw`!\[(${TEXT_IMAGE_ALT_TEXT})\]\(${INNER_DESTINATION}\)`
 
-/** A character of a link's text that is no bracket, or an escaped one (`\]` is text). */
-const TEXT_CHAR = String.raw`(?:[^\][\\]|\\[\s\S])`
+/** The longest run of backticks that opens a code span inside a link's text (`CODE_IN_TEXT`); a longer run is text there. */
+const CODE_TICKS_MAX = 3
+
+/** A code span of `ticks` backticks inside a link's text: what it holds is no run of as many, at most `LINK_TEXT_MAX` pieces. */
+function codeSpanOf(ticks: number): string {
+  const others = [...(ticks > 1 ? [String.raw`\x60{1,${ticks - 1}}(?!\x60)`] : []), String.raw`\x60{${ticks + 1},}(?!\x60)`]
+  return String.raw`\x60{${ticks}}(?!\x60)(?:[^\x60]|${others.join('|')}){0,${LINK_TEXT_MAX}}\x60{${ticks}}(?!\x60)`
+}
 
 /**
- * A link's text, as CommonMark has it: characters, escapes, images (`TEXT_IMAGE`) and brackets that pair, two levels
- * deep (`[a [[X]] b](address)`, `[a [b] c](address)`), but none followed by `(`: a link holds no link (`[a [b](c) d]`
- * is no link, `[b](c)` is). At most `LINK_TEXT_MAX` pieces, a bracketed one at most as long. Each character is read one
- * way: a `!` before a `[` only with it, as an image or as brackets, and an image never as brackets, which refuse a `(`.
+ * A run of backticks in a link's text: a code span, read whole, as CommonMark binds it tighter than the link's brackets
+ * (`[a `](b)` c](d)` is a link to `d`, `[a `](b)` is none), or, where none closes, the run as text. Each run is read one
+ * way, whole: a run of 1 to `CODE_TICKS_MAX` that closes within `LINK_TEXT_MAX` pieces is a span, any other is text.
  */
-export const LINK_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!]|\\[\s\S]|!(?!\[)|!?\[(?:${TEXT_CHAR}|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\](?!\()){0,${LINK_TEXT_MAX}}`
+const CODE_SPAN_IN_TEXT = `(?:${Array.from({ length: CODE_TICKS_MAX }, (_, at) => codeSpanOf(at + 1)).join('|')})`
+const CODE_IN_TEXT = String.raw`(?:${CODE_SPAN_IN_TEXT}|(?!${CODE_SPAN_IN_TEXT})\x60+(?!\x60))`
+
+/** A character of a link's text that is no bracket, or an escaped one (`\]` is text), or a code span (`CODE_IN_TEXT`). */
+const TEXT_CHAR = String.raw`(?:[^\][\\\x60]|\\[\s\S]|${CODE_IN_TEXT})`
+/**
+ * What follows a link's text, `(address "title")`: an address in `<>`, a `data:` address or a bare one (`bareAddress`),
+ * and an optional title. The one rule for where a link ends: the links of `links.ts` and `inline.ts` read it, and a link's
+ * text refuses a bracket pair it follows (`LINK_TEXT`). `captured` makes the `<>` address and the other one groups.
+ */
+export function linkDestination(captured: boolean): string {
+  const group = captured ? '(' : '(?:'
+  return String.raw`\((?:<${group}[^>]{1,${ADDRESS_MAX}})>|${group}${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`
+}
+
+/**
+ * What a bracket pair in a link's text holds, read as the text is (`LINK_TEXT`), one level down: characters, escapes,
+ * images and brackets that pair, but none a link's destination follows, so a link two levels deep is still no part of
+ * an outer link's text (`[x [[b](c.md)] y](e)` holds the link `[b](c.md)`); the brackets inside hold no bracket. Code
+ * spans are whole at every level (`CODE_IN_TEXT`).
+ */
+const BRACKETED_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!\x60]|\\[\s\S]|${CODE_IN_TEXT}|!(?!\[)|!\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!\(${INNER_DESTINATION}\))|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
+
+/**
+ * A link's text, as CommonMark has it: characters, escapes, code spans whole (`CODE_IN_TEXT`), images (`TEXT_IMAGE`)
+ * and brackets that pair, two levels deep (`[a [[X]] b](address)`, `[a [b] c](address)`), but none a link's destination
+ * follows (`linkDestination`): a link holds no link (`[a [b](c) d]` is no link, `[b](c)` is), while `[x [a](b y](c)` is
+ * one, as `[a](b y` is none. At most `LINK_TEXT_MAX` pieces, a bracketed one at most as long. Each character is read
+ * one way: a `!` before a `[` only with it, as an image or as brackets, and brackets after a `!` never where an image
+ * would read them (`TEXT_IMAGE`).
+ */
+export const LINK_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!\x60]|\\[\s\S]|${CODE_IN_TEXT}|!(?!\[)|!\[${BRACKETED_TEXT}\](?!\(${INNER_DESTINATION}\))|\[${BRACKETED_TEXT}\](?!${linkDestination(false)})){0,${LINK_TEXT_MAX}}`
 
 /**
  * An autolink, `<https://e.com>`, `<mailto:a@e.com>` or `<a@e.com>`: a scheme and what follows it up to the `>`, or an
@@ -284,23 +320,41 @@ export function stripBlockIds(text: string, code?: readonly boolean[]): string {
     .join('\n')
 }
 
+/** A position not right after an odd run of backslashes: what a `\[[` is not (an escaped bracket is text, as in Obsidian). */
+export const UNESCAPED = String.raw`(?<!(?<!\\)(?:\\\\)*\\)`
+
+/** An HTML tag's name, as CommonMark has it: a letter, then letters, digits and `-`, and after it a space, `/` or `>` (`<a:b>` is no tag). */
+export const TAG_NAME = String.raw`[A-Za-z][A-Za-z0-9-]*(?=[\s/>])`
+
+/**
+ * What follows `https://` or `www.` in a bare web address, to a space or a `<`: parentheses that pair, two levels deep, as
+ * a destination's (`bareAddress`), so `https://e.com/a_(b)` is whole and a `)` that closes what came before ends it, and
+ * brackets that pair but are no link's text (`a[1]` and `^[a]`, not `[a](n.md)` or `![i](p.png)` after it: a `!` or `^`
+ * before a `[` goes with the brackets, so such a link or image ends it). A `(` that pairs with none is part of it,
+ * as GFM has it (`https://e.com/a(b`), taken only where a pair found no close; a `[` that pairs with none ends it, so a
+ * wikilink after it is one (`https://e.com[[N]]`). `WHOLE` and the runs read it, and nothing follows it in either, so it
+ * is never read again; it has no bound of its own, as each character is read once, so a long address is read whole.
+ */
+const ADDRESS_CHAR = String.raw`(?:[^\s<>()[\]!^]|[!^](?!\[))`
+const ADDRESS_BRACKETS = String.raw`[!^]?\[${ADDRESS_CHAR}{0,${ADDRESS_MAX}}\](?!\()`
+export const WEB_ADDRESS_PATH = String.raw`(?:${ADDRESS_CHAR}|${ADDRESS_BRACKETS}|\((?:${ADDRESS_CHAR}|${ADDRESS_BRACKETS}|\(${ADDRESS_CHAR}{0,${ADDRESS_MAX}}\)){0,${ADDRESS_MAX}}\)|\()+`
+
 /**
  * What every pass over a line of prose leaves whole, as written: inline code, an HTML tag (its
  * attributes, quoted `>` included), an autolink, a whole Markdown image (`inlineImages` finds it only
  * whole: its alt text, its address and its title), a link's destination (`](address "title")`), a
- * wikilink or an embed, and a bare `https://` or `www.` address (with the brackets that pair in it). `$`, `==`, `^[`, `[ref]` or `<mark>`
+ * wikilink or an embed (not an escaped one, `\[[x]]`, which is text), and a bare `https://` or `www.` address (`WEB_ADDRESS_PATH`). `$`, `==`, `^[`, `[ref]` or `<mark>`
  * in one are part of it. The one list: `replaceInProse` and the runs of `inline.ts` read it.
  */
 const WHOLE = new RegExp(
   [
     /(`+)[\s\S]*?\1/.source,
-    /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
+    String.raw`<\/?${TAG_NAME}(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>`,
     `<(?:${AUTOLINK_TEXT})>`,
     String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
     String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
-    String.raw`!?\[\[(?:[^\]\n]|\](?!\])){1,${WIKI_WHOLE_MAX}}\]\]`,
-    // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
-    /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source
+    UNESCAPED + String.raw`!?\[\[(?:[^\]\n]|\](?!\])){1,${WIKI_WHOLE_MAX}}\]\]`,
+    String.raw`(?:https?:\/\/|www\.)${WEB_ADDRESS_PATH}`
   ].join('|'),
   'gi'
 )
@@ -466,15 +520,13 @@ export function mathBlocksAsCode(lines: readonly string[], code?: readonly boole
   return out
 }
 
-/** A position not right after an odd run of backslashes: what a `\[[` is not (an escaped bracket is text, as in Obsidian). */
-export const UNESCAPED = String.raw`(?<!(?<!\\)(?:\\\\)*\\)`
-
 /** An autolink that is not escaped (`\<https://e.com>` is a `<` and an address), with `AUTOLINK_TEXT` as group 1. */
 export const AUTOLINK = new RegExp(UNESCAPED + `<(${AUTOLINK_TEXT})>`, 'gi')
 
 /**
  * A highlight, `==text==`: the text has no space beside the marks, no `=` and no line end (`==a=b==` is none). The one
- * rule: `readInlineMarks`, `plainInline` and the runs of `inline.ts` read it, none of them across what `WHOLE` keeps whole.
+ * rule: `readInlineMarks`, `plainInline` and the runs of `inline.ts` read it, none of them across what `WHOLE` keeps whole:
+ * it may hold such a piece (`==a <b>c</b> d==`), never start or end inside one, as strong text.
  */
 export const HIGHLIGHT = String.raw`==(?=\S)([^=\n]+?)(?<=\S)==`
 

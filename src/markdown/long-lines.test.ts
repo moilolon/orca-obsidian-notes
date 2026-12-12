@@ -162,3 +162,81 @@ test('each pattern of a link, an address, a mark and a heading reads its worst l
   ]
   for (const [name, make, read] of cases) grows(name, make, read)
 })
+
+test("each pattern of a link in a link's text, an address, a tag's name, an HTML block, a quote and an escape reads its worst line in linear time", () => {
+  const cases: [string, (size: number) => string, (text: string) => unknown][] = [
+    // A link's text refuses only the brackets a destination follows (`linkDestination` in `LINK_TEXT`).
+    ['brackets that no destination follows', line('[[N]] [', '[a](b y'), runsAndLinks],
+    ['brackets before a destination that never closes', line('[[N]] [', '[a]('), runsAndLinks],
+    ['brackets before parentheses', line('[[N]] [', '[a](b(c)'), runsAndLinks],
+    ['images that no destination follows', line('[[N]] [', '![a](b y'), runsAndLinks],
+    ['images that never close in a link text', line('[', '![a](b'), runsAndLinks],
+    // The bracket pairs inside it, one level down (`BRACKETED_TEXT`): links, images and destinations there too.
+    ['links in brackets in a link text', line('[[N]] [x [', '[a](b) '), runsAndLinks],
+    ['images in brackets in a link text', line('[[N]] [x [', '![a](b) '), runsAndLinks],
+    ['brackets in brackets that no destination follows', line('[[N]] [', '[[a](b y) '), runsAndLinks],
+    ['brackets in brackets before a destination that never closes', line('[[N]] [', '[[a]('), runsAndLinks],
+    ['images that never close in brackets', line('[[N]] [x [', '![a](b'), runsAndLinks],
+    // A code span in a link's text, read whole at every level (`CODE_IN_TEXT`), and runs of backticks that never close.
+    ['backticks that never close in a link text', line('[[N]] [', 'a `'), runsAndLinks],
+    ['runs of backticks that never close in a link text', line('[[N]] [', '`a ``b ```c ````d '), runsAndLinks],
+    ['backticks that never close in brackets in a link text', line('[[N]] [x [', 'a ``'), runsAndLinks],
+    ['backticks that never close two levels down', line('[[N]] [x [y [', '```a '), runsAndLinks],
+    ['code spans holding brackets in a link text', line('[[N]] [', '`](b.md)` [x](b y) '), runsAndLinks],
+    ['code spans that close past a link text', line('[[N]] ', '[a `b](c.md) '), runsAndLinks],
+    ['code spans in a link text in a callout', line('> [!note] T\n> ', '[a [x](b y) `](b.md)` '), readAll],
+    // The brackets a note link leaves open, each escaped once (`replaceNoteLinks`), and schemes in capitals.
+    ['links inside links in a callout', line('> [!note] T\n> ', '[a [b](c.md) '), readAll],
+    ['open brackets before a link in a task', line('- [ ] ', '[ ', '[b](c.md)'), readAll],
+    ['schemes in capitals', line('> [!note] T\n> ', '[x](HTTPS://E.COM) '), readAll],
+    ['open brackets after addresses', line('> [!note] T\n> ', 'https://e.com/a[ [b](c.md) '), readAll],
+    ['open brackets in one long address', line('> [!note] T\n> https://e.com/', 'a[', ' [b](c.md)'), readAll],
+    ['open brackets in tags and autolinks', line('> [!note] T\n> ', '<span title="["> <https://e.com/[x> [b](c.md) '), readAll],
+    ['titles of links inside links', line('## ', '[a [b](c.md) d](e.md) '), readAll],
+    ['callout titles of links inside links', line('> [!note] ', '[a [b](c.md) d](e.md) '), readAll],
+    // A bare address (`WEB_ADDRESS_PATH`), in the runs and in what stays whole.
+    ['an address of open parentheses', line('[[N]] https://', 'a('), runsAndLinks],
+    ['an address of open brackets', line('[[N]] https://', 'a['), runsAndLinks],
+    ['an address of parentheses and brackets', line('[[N]] https://', '(a[b]('), runsAndLinks],
+    ['an address of bangs before brackets', line('[[N]] https://e.com/', '!['), runsAndLinks],
+    ['an address of carets before brackets', line('[[N]] https://e.com/', '^[a'), runsAndLinks],
+    ['an address of nested parentheses', line('[[N]] https://', '((a)'), runsAndLinks],
+    ['an address of pairs', line('[[N]] https://', '(a)[b]'), runsAndLinks],
+    ['addresses of open parentheses', line('[[N]] ', 'https://a( '), runsAndLinks],
+    ['an address in Markdown', line('https://', '(a[b]('), segments],
+    // A tag's name (`TAG_NAME`).
+    ['names with a colon', line('[[N]] ', '<a:'), runsAndLinks],
+    ['names with a colon in a heading', line('## ', '<a:'), segments],
+    // Strong text and a highlight, never across what stays whole.
+    ['strong marks across code', line('[[N]] ', '**a `b** c` '), runsAndLinks],
+    ['strong text past marks in tags', line('[[N]] **a ', '<b title="**"> '), runsAndLinks],
+    ['strong text past marks in code', line('[[N]] **a ', '`b**` '), runsAndLinks],
+    ['strong marks before marks in code', line('[[N]] ', '**a `b**` '), runsAndLinks],
+    ['strong marks that open beside code', line('[[N]] ', '**`**` '), runsAndLinks],
+    ['underscore marks that open beside code', line('[[N]] ', '__`__` '), runsAndLinks],
+    ['underscores before marks in code', line('[[N]] ', '__a `b__` '), runsAndLinks],
+    ['highlights across code', line('[[N]] ', '==a `b== `c '), runsAndLinks],
+    ['highlights holding tags', line('', '==a <b>c</b> '), segments],
+    // The tags of an HTML block (`blockTags`), and the text after its closing tag.
+    ['closing tags in code inside a block', line('<div>\n', 'a `</div>` \\</div> '), segments],
+    ['closing tags in indented code inside a block', line('<div>\n\n', '    </div>\n'), segments],
+    ['blocks on one line', line('', '<div></div>'), readAll],
+    ['blocks and text on one line', line('', '<p>a</p> '), readAll],
+    ['closing tags after a block', line('<div>\na\n</div>', '</div>'), readAll],
+    ['tables and text on one line', line('', '<table><tr><td>a</td></tr></table> [[N]] '), readAll],
+    // Blocks only a looser reading closes (`READINGS`, `blockCloser`): each one sought once, never by a reading per line.
+    ['blocks closed by an indented tag', line('', '<div>\n\n    </div> [a](b.md)\n\n'), readAll],
+    ['blocks closed by a tag in code', line('', '<p>\nUse `</p>` x\n\n'), readAll],
+    ['tables closed by an indented tag', line('', '<table>\n\n    </table>\n\n'), readAll],
+    ['tables closed by a tag in code', line('', '<table> W\n\nUse `</table>` x\n\n'), readAll],
+    ['details closed by an indented tag', line('', '<details>\n<summary>S</summary>\n\n    </details>\n\n'), readAll],
+    ['details closed by a tag in code', line('', '<details>\nUse `</details>` x\n\n'), readAll],
+    ['details in a line closed nowhere strictly', line('', 'Text <details><summary>S</summary>\n\n    </details>\n\n'), readAll],
+    // Quote marks and the tabs after them (`unquoted`).
+    ['quote marks and tabs', line('', '>\t'), readAll],
+    ['quote marks, spaces and tabs', line('', '> \t'), readAll],
+    // A heading's escapes (`headingText`).
+    ['escapes in a plain heading', line('## ', '\\#'), headingText]
+  ]
+  for (const [name, make, read] of cases) grows(name, make, read)
+})

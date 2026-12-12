@@ -5,12 +5,12 @@
  *
  * @module
  */
-import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, HIGHLIGHT, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, UNESCAPED } from './code'
+import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, HIGHLIGHT, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, TAG_NAME, UNESCAPED } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
-/** An HTML tag: not an autolink (`<https://e.com>`), which is a link and is shown as its address. */
-export const HTML_TAG = new RegExp(String.raw`<(?!(?:${AUTOLINK_TEXT})>)\/?[a-z][^>]*>`, 'gi')
+/** An HTML tag, its name as CommonMark has it (`TAG_NAME`: `<a:b>` is text): not an autolink (`<https://e.com>`), which is a link and is shown as its address. */
+export const HTML_TAG = new RegExp(String.raw`<(?!(?:${AUTOLINK_TEXT})>)\/?${TAG_NAME}[^>]*>`, 'gi')
 
 /**
  * The text with `change` run over what a tag can be found in: up to its last `>`. A tag that opens
@@ -26,8 +26,11 @@ export function throughTags(text: string, change: (head: string) => string): str
 export function tagRegion(text: string): string {
   return text.slice(0, text.lastIndexOf('>') + 1)
 }
-/** HTML that lays a block out: from such a tag to its closing one the lines stay together. */
-export const HTML_BLOCK_OPEN = /^\s*<(div|p|center|details|table|picture|section)\b[^>]*>/i
+/**
+ * HTML that lays a block out: from such a tag to its closing one the lines stay together. Its name ends at a space, `/` or
+ * `>`, as CommonMark has it (`<div</div>` opens none).
+ */
+export const HTML_BLOCK_OPEN = /^\s*<(div|p|center|details|table|picture|section)(?=[\s/>])[^>]*>/i
 
 /** HTML around badges or an image that does not change how it shows. */
 export const INLINE_WRAPPER = /<\/?(?:p|a|span|picture|source)\b[^>]*>|<br\s*\/?>/gi
@@ -98,7 +101,7 @@ const LEADING_SUMMARY = new RegExp(String.raw`^\s*` + SUMMARY, 'i')
 /** A `<summary>` open tag no `</summary>` follows within the bound: a summary too long to read, which leaves the block as written. */
 const UNREAD_SUMMARY = String.raw`(<summary\b)`
 /** A details tag, which opens or closes a block inside, a summary, or one too long to read. */
-const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
+const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details(?=[\s/>])[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
 
 /** How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. */
 export type DetailsReading = { fold: true; title: string; body: string; afterBlank: boolean } | { fold: false; body: string }
@@ -202,9 +205,9 @@ function tagsAllowed(content: string): boolean {
 /**
  * Inline marks Orca's Markdown shows as written, made what they mean in a line: a highlight
  * (`==text==` or `<mark>`) as bold text. Never inside code, a tag, an image or an address
- * (`replaceInProse`): a `<mark>` may hold them whole, a `==` nothing.
+ * (`replaceInProse`), which either may hold whole (`HIGHLIGHT`).
  */
 export function readInlineMarks(line: string): string {
   const marked = replaceInProse(line, new RegExp(String.raw`<mark\b[^>]{0,${TAG_MAX}}>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>`, 'gi'), (match) => `**${match[1]}**`, () => true)
-  return replaceInProse(marked, new RegExp(HIGHLIGHT, 'g'), (match) => `**${match[1]}**`)
+  return replaceInProse(marked, new RegExp(HIGHLIGHT, 'g'), (match) => `**${match[1]}**`, () => true)
 }
