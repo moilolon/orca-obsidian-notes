@@ -60,6 +60,8 @@ export const treeLimit = atom(0)
 export const treeRefused = atom<{ keys: string[]; filter: string; open: string[] } | null>(null)
 export const expanded = atom('expanded', [] as string[], { persist: 'storage' })
 export const note = atom<OpenNote | null>(null)
+/** The folds the person pressed in the open note, by its key in `layoutOf` (kind, title and a count): true is open. One not here is as the note has it; another note set clears them, the same note read again keeps them (not persisted). */
+export const folds = atom<Record<string, boolean>>({})
 /**
  * The panel's local day (`YYYY-MM-DD`), worked out again each time a note is read, since the open
  * note is set then: the drawer of tasks marks the ones due by it. The reader never reads the clock.

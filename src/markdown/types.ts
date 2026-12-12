@@ -14,7 +14,9 @@ export type HeadingLevel = 1 | 2 | 3 | 4
 export type Align = 'center' | 'right'
 
 /**
- * An Obsidian callout. `nested` holds the callouts inside it, each with the text that follows it in
+ * An Obsidian callout. `fold` is there when the title says it folds: `closed` for `[!note]-`, `open` for
+ * `[!note]+` (starts open, and can be closed); a callout with neither has none and is never folded.
+ * `nested` holds the callouts inside it, each with the text that follows it in
  * the body (the text before the first is `text`): a callout with none is as it ever was.
  */
 export type CalloutSegment = {
@@ -22,6 +24,7 @@ export type CalloutSegment = {
   tone: CalloutTone
   title: string
   text: string
+  fold?: 'closed' | 'open'
   nested?: { callout: CalloutSegment; text: string }[]
 }
 
@@ -36,6 +39,11 @@ export type Segment =
    */
   | { kind: 'heading'; level: HeadingLevel; text: string; markdown: string; runs?: Inline[]; icon?: string; align?: Align }
   | CalloutSegment
+  /**
+   * A `<details>` block: `title` is its summary as plain text (empty when it has none: the panel says
+   * "Details"), `open` whether it has the `open` attribute, `segments` what it folds, read like the rest of a note.
+   */
+  | { kind: 'fold'; title: string; open: boolean; segments: Segment[] }
   /** An image on a line of its own: `target` is a file name or a vault path, for the worker. */
   | { kind: 'image'; target: string; alt: string; width?: number; align?: Align }
   /** Links to files on lines of their own, which the panel draws as rows that open them. */
