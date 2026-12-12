@@ -5,17 +5,16 @@
  *
  * @module
  */
-import { ADDRESS_MAX, bareAddress, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
-import { stripFrontMatter } from './front-matter'
+import { ADDRESS_MAX, bareAddress, DATA_ADDRESS, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
 /** A target may hold a lone `]`, as in `[[[V] Hours.json]]`: only `]]` ends it. */
-const WIKILINK = new RegExp(String.raw`((?<!\\)!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
+export const WIKILINK = new RegExp(UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 /** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
 // The image the text may hold has the bounds of an image on its own: past them it is no image and the text stays as written.
-const MARKDOWN_LINK = new RegExp(
-  String.raw`((?<!\\)!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)|[^\][]|\[(?:[^\][]|\[[^\][]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
+export const MARKDOWN_LINK = new RegExp(
+  UNESCAPED + String.raw`(!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)|[^\][]|\[(?:[^\][]|\[[^\][]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
   'g'
 )
 
@@ -29,7 +28,7 @@ export function shownAlias(embed: string, alias: string | undefined): string {
 }
 
 /** A link's text with the images in it as their alt text: `![alt](pic.png)` is `alt`. */
-function plainLabel(label: string): string {
+export function plainLabel(label: string): string {
   return label.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
 }
 
@@ -67,31 +66,6 @@ export function noteKey(target: string): string {
   return target.toLowerCase().replace(/\.md$/, '')
 }
 
-/**
- * The distinct notes a note links to, in order: `[[wikilinks]]` by their target, Markdown links
- * as the vault path they lead to from `notePath`. Embeds of notes count, each note once; embeds of files, code and comments are left out.
- */
-export function noteLinks(text: string, notePath: string): NoteLink[] {
-  const links: NoteLink[] = []
-  const seen = new Set<string>()
-  const add = (label: string, target: string): void => {
-    const key = noteKey(target)
-    if (!target || seen.has(key)) return
-    seen.add(key)
-    links.push({ label, target })
-  }
-  eachProse(stripComments(stripFrontMatter(text)), (prose) => {
-    for (const match of prose.matchAll(WIKILINK)) {
-      if (!isAttachmentName(match[2].trim())) add(match[2].trim(), match[2].trim())
-    }
-    for (const match of prose.matchAll(MARKDOWN_LINK)) {
-      const path = markdownNoteAddress(match[3] || match[4] || '')
-      if (path !== null) add(plainLabel(match[2]) || noteTitleOf(path), joinNotePath(notePath, path))
-    }
-  })
-  return links
-}
-
 /** The local file other than a note a Markdown link's address names; null for a web address or a note. */
 export function markdownFileAddress(address: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(address)) return null
@@ -99,30 +73,8 @@ export function markdownFileAddress(address: string): string | null {
   return isAttachmentName(path) ? path : null
 }
 
-/**
- * The distinct files other than notes a note links to or embeds, in order (`[[hours.json]]`,
- * `![[plan.pdf]]`, `[plan](files/plan.pdf)`): wikilinks by their target, which the worker looks
- * up as Obsidian does, Markdown links as the vault path they lead to. Embedded images are left
- * out, since the note draws them; so are code and comments.
- */
-export function fileLinks(text: string, notePath: string): NoteLink[] {
-  const links: NoteLink[] = []
-  const seen = new Set<string>()
-  eachProse(stripComments(stripFrontMatter(text)), (prose) => {
-    // A line of file links alone is drawn where it is, as rows that open them.
-    if (fileLineLinks(prose, notePath)) return
-    for (const link of fileLinksIn(prose, notePath).links) {
-      const key = link.target.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      links.push(link)
-    }
-  })
-  return links
-}
-
 /** The file links in a piece of prose, in order, and the prose with them taken out. */
-function fileLinksIn(prose: string, notePath: string): { links: NoteLink[]; rest: string } {
+export function fileLinksIn(prose: string, notePath: string): { links: NoteLink[]; rest: string } {
   const found: { at: number; link: NoteLink }[] = []
   let rest = prose.replace(WIKILINK, (whole, embed: string, rawTarget: string, _heading: string | undefined, alias: string | undefined, at: number) => {
     const target = rawTarget.trim()
@@ -150,7 +102,7 @@ export function fileLineLinks(line: string, notePath: string): NoteLink[] | null
 }
 
 /** `![[pic.png|120]]`: the target, and what follows the bar. */
-const EMBED = new RegExp(String.raw`!\[\[([^\]|#]{1,${WIKI_TARGET_MAX}})(?:\|([^\]]{0,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
+const EMBED = new RegExp(UNESCAPED + String.raw`!\[\[([^\]|#]{1,${WIKI_TARGET_MAX}})(?:\|([^\]]{0,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 
 /**
  * Embedded images in a line of text as Markdown images, which the panel draws (Obsidian finds the

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { ADDRESS_MAX, AUTOLINK_TEXT, bareAddress, DATA_ADDRESS, EMPHASIS_MAX, IMAGE_ALT_MAX, INNER_DESTINATION, LINK_TEXT, outsideWhole, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts } from './code'
+import { ADDRESS_MAX, AUTOLINK_TEXT, bareAddress, DATA_ADDRESS, EMPHASIS_MAX, IMAGE_ALT_MAX, INNER_DESTINATION, LINK_TEXT, outsideWhole, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts } from './code'
 import { HTML_TAG, throughTags } from './html'
 import { markdownFileAddress, markdownNoteAddress, shownAlias } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
@@ -28,8 +28,8 @@ const IMAGE = String.raw`!\[[^\]]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)`
 const INLINE = new RegExp(
   [
     String.raw`(\x60+)([\s\S]*?)\1`,
-    String.raw`((?<!\\)!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`,
-    String.raw`((?<!\\)!?)\[(?!${IMAGE}\]\()(${LINK_TEXT})\]\(${DESTINATION_CAPTURED}${TITLE}\)`,
+    UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`,
+    UNESCAPED + String.raw`(!?)\[(?!${IMAGE}\]\()(${LINK_TEXT})\]\(${DESTINATION_CAPTURED}${TITLE}\)`,
     STRONG,
     UNDERSCORE_STRONG,
     String.raw`<(${AUTOLINK_TEXT})>`,

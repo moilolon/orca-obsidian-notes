@@ -6,7 +6,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { noteTags } from '../markdown/front-matter'
-import { noteLinks } from '../markdown/links'
+import { noteLinks } from '../markdown/segments'
 import type { NoteFile } from '../protocol'
 import { noteTitle, resolveWikilink, snippetAt } from './vault'
 import type { Index } from './vault-index'

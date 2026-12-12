@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX } from './code'
+import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, UNESCAPED } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -64,8 +64,8 @@ export function summaryText(summary: string): string {
     .replace(new RegExp(String.raw`<img\b[^>]{0,${IMG_TAG_MAX}}>`, 'gi'), (tag) => htmlAttribute(tag, 'alt') || '')
     .replace(AUTOLINK, '$1')
     .replace(HTML_TAG, '')
-    .replace(/!\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, _target: string, alias?: string) => (alias && !/^\d+(?:x\d+)?$/.test(alias) ? alias : ''))
-    .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, target: string, alias?: string) => alias || target)
+    .replace(new RegExp(UNESCAPED + String.raw`!\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`, 'g'), (_whole, _target: string, alias?: string) => (alias && !/^\d+(?:x\d+)?$/.test(alias) ? alias : ''))
+    .replace(new RegExp(UNESCAPED + String.raw`\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`, 'g'), (_whole, target: string, alias?: string) => alias || target)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|~~|==/g, '')
@@ -77,7 +77,9 @@ export function summaryText(summary: string): string {
       if (!Number.isNaN(point)) return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : whole
       return ENTITIES[name!.toLowerCase()] ?? whole
     })
-  return plain.replace(/\uE000(\d+)\uE001/g, (_whole, at: string) => code[Number(at)]).replace(/\s+/g, ' ').trim()
+  return plain
+    .replace(/\\([[\]])/g, '$1')
+    .replace(/\uE000(\d+)\uE001/g, (_whole, at: string) => code[Number(at)]).replace(/\s+/g, ' ').trim()
 }
 
 /**

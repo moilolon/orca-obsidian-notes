@@ -420,13 +420,15 @@ export function mathBlocksAsCode(lines: readonly string[], code?: readonly boole
   return out
 }
 
-/** Every line's prose, code fences and inline code left out: where links and marks count. */
-export function eachProse(text: string, visit: (prose: string) => void): void {
-  let fence: string | null = null
-  for (const line of text.split(/\r?\n/)) {
-    const next = fenceAfter(line, fence)
-    const inCode = fence !== null || next !== null
-    fence = next
-    if (!inCode) mapOutsideCode(line, (prose) => (visit(prose), prose))
-  }
+/** A position not right after an odd run of backslashes: what a `\[[` is not (an escaped bracket is text, as in Obsidian). */
+export const UNESCAPED = String.raw`(?<!(?<!\\)(?:\\\\)*\\)`
+
+/**
+ * The prose of the lines, inline code left out: where links and marks count. `code` says which lines
+ * are code (`codeLines`: a fence, a quote's or a list item's too, and an indented block), which have none.
+ */
+export function eachProse(lines: readonly string[], code: readonly boolean[], visit: (prose: string) => void): void {
+  lines.forEach((line, at) => {
+    if (!code[at]) mapOutsideCode(line, (prose) => (visit(prose), prose))
+  })
 }

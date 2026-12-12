@@ -5,15 +5,27 @@
  *
  * @module
  */
-
-import { ADDRESS_MAX, AUTOLINK, bareAddress, TITLE_MAX } from './code'
+import { ADDRESS_MAX, AUTOLINK, bareAddress, mapOutsideCode, TITLE_MAX, WIKI_WHOLE_MAX } from './code'
 
 /** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets, and a link's destination (parentheses that pair, a title, or else up to the first `)`). */
 const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(\s*(?:<[^>]{0,${ADDRESS_MAX}}>|${bareAddress(0)})(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)|\]\([^)]*\)|\]`, 'g')
 
+/** `\[[text]]`, an escaped wikilink, read as far as a wikilink is. */
+const ESCAPED_WIKILINK = new RegExp(String.raw`\\\[\[([^\]\n]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')
+
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
-  return raw.replace(AUTOLINK, '$1').replace(INLINE_MARKS, '').trim()
+  // An escaped bracket outside code is text, as `inline.ts` reads it: set aside while the marks go, then put back without its backslash.
+  return mapOutsideCode(raw, (prose) =>
+    prose
+      .replace(AUTOLINK, '$1')
+      .replace(ESCAPED_WIKILINK, '\uE002\uE002$1\uE003\uE003')
+      .replace(/\\([[\]])/g, (_whole, bracket: string) => (bracket === '[' ? '\uE002' : '\uE003'))
+  )
+    .replace(INLINE_MARKS, '')
+    .replace(/\uE002/g, '[')
+    .replace(/\uE003/g, ']')
+    .trim()
 }
 
 /**

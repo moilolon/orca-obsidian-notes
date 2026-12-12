@@ -6,15 +6,16 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
+import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, eachProse, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
-import { definitionTitleOnNextLine, fileLineLinks, imageEmbedsAsMarkdown, isReferenceDefinition, isTitleLine, replaceNoteLinks, resolveReferenceLinks } from './links'
+import { definitionTitleOnNextLine, fileLineLinks, fileLinksIn, imageEmbedsAsMarkdown, isReferenceDefinition, isTitleLine, markdownNoteAddress, MARKDOWN_LINK, noteKey, plainLabel, replaceNoteLinks, resolveReferenceLinks, WIKILINK } from './links'
+import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
 import { headingText } from './plain'
 import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
-import type { CalloutSegment, CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
+import type { CalloutSegment, CalloutTone, HeadingLevel, NoteLink, Segment, Task, TaskStatus } from './types'
 
 /** How many HTML blocks are read one inside another: a README's are two or three deep. */
 const MAX_NESTING = 8
@@ -458,6 +459,131 @@ export function allSegments(segments: readonly Segment[]): Segment[] {
 }
 
 /**
+ * A note's text (its front matter gone) as `noteSegments` and the links read it: the lines left once the comments
+ * go, which of them are code (a fence or an indented block, `inHtml`: not the first lines of an HTML block), and which
+ * are an HTML table handed on whole or code (`raw`), the lines no pass of the reader rewrites.
+ */
+function readNote(stripped: string, inHtml: boolean = false, origins?: number[]): { uncommented: string; code: boolean[]; raw: boolean[] } {
+  // Read from inside an HTML block (`inHtml`), the lines up to the first blank one are the block's
+  // HTML, never indented code, as CommonMark reads them.
+  const lineCode = (text: string): boolean[] => {
+    const lines = text.split('\n').map((line) => line.replace(/\r$/, ''))
+    const code = codeLines(lines)
+    for (let at = 0; inHtml && at < lines.length && (at === 0 || lines[at].trim()); at++) code[at] = false
+    return code
+  }
+  // The links ask for no origins; with no comment to take out the lines are the text's, and `codeLines` is read once.
+  const commented = origins !== undefined || /%%|<!--/.test(stripped)
+  const uncommented = commented ? stripComments(stripped, origins, lineCode(stripped)) : stripped
+  const code = lineCode(uncommented)
+  return { uncommented, code, raw: htmlTableLines(uncommented.split(/\r?\n/), code) }
+}
+
+/** The lines as the panel reads them for what it draws: reference links written out and display math as code, each line for line. */
+function readableLines(body: string, code: readonly boolean[], raw: readonly boolean[]): string[] {
+  return resolveReferenceLinks(
+    mathBlocksAsCode(body.split(/\r?\n/), raw),
+    code,
+    raw.map((isRaw, at) => isRaw && !code[at])
+  )
+}
+
+/**
+ * A note's prose as its links count it, the one reading `noteLinks` and `fileLinks` share, and the one the
+ * panel draws: the lines `noteSegments` reads (`readNote`), reference links written out and display math as
+ * code, with no line of code (a fence, a quote's or an item's, an indented block, display math) and none of
+ * an HTML table handed on whole, nor inline code. A note with none of what changes a line (`needsReading`, before
+ * and after its comments go) is its lines as they are, with no `codeLines` pass: the same answer, sooner.
+ */
+function eachNoteProse(text: string, visit: (prose: string) => void): void {
+  if (read?.text !== text) {
+    const stripped = stripFrontMatter(text)
+    // As `readNote` takes the comments out; one taken out can leave a line indented, so what is left is tested too.
+    const uncommented = needsReading(stripped) ? null : /%%|<!--/.test(stripped) ? stripComments(stripped) : stripped
+    if (uncommented !== null && (uncommented === stripped || !needsReading(uncommented))) {
+      const lines = uncommented.split(/\r?\n/)
+      read = { text, lines, skip: lines.map(() => false) }
+    } else {
+      const { uncommented, code, raw } = readNote(stripped)
+      const lines = readableLines(uncommented, code, raw)
+      let fence: string | null = null
+      // Math became a fence: what the fence holds is code too.
+      const skip = lines.map((line, at) => {
+        const next = fenceAfter(line.replace(/\r$/, ''), fence)
+        const inside = fence !== null || next !== null
+        fence = next
+        return inside || code[at] || raw[at]
+      })
+      read = { text, lines, skip }
+    }
+  }
+  eachProse(read.lines, read.skip, visit)
+}
+
+/** The last note read for its links: the panel asks for its notes and its files in turn, and the worker for one note at a time. */
+let read: { text: string; lines: string[]; skip: boolean[] } | undefined
+
+/** A line whose quote marks and indentation, or those and a list item's marker and the spaces after it, hold four spaces or a tab; or a reference definition. Linear: a marker can only start where the quote marks and indentation end. */
+const NEEDS_READING_LINE = /^(?:[> \t]*(?:(?:[-*+]|\d+[.)])[ \t]*?)?(?: {4}|\t)| {0,3}\[[^\]\n]*\]:)/m
+
+/**
+ * Whether a note's lines may differ from its text for the links, a superset of what `readNote` and `readableLines`
+ * act on: a fence, display math, an HTML table, a reference definition, or a line `NEEDS_READING_LINE` finds, which
+ * every line `codeLines` calls code but a fence's is (an item whose text is code included). `links.test.ts` compares
+ * both readings on seeded notes.
+ */
+function needsReading(text: string): boolean {
+  return text.includes('```') || text.includes('~~~') || text.includes('$$') || /<table/i.test(text) || NEEDS_READING_LINE.test(text)
+}
+
+/**
+ * The distinct notes a note links to, in order: `[[wikilinks]]` by their target, Markdown links
+ * as the vault path they lead to from `notePath`. Embeds of notes count, each note once; embeds of files, code and comments are left out.
+ */
+export function noteLinks(text: string, notePath: string): NoteLink[] {
+  const links: NoteLink[] = []
+  const seen = new Set<string>()
+  const add = (label: string, target: string): void => {
+    const key = noteKey(target)
+    if (!target || seen.has(key)) return
+    seen.add(key)
+    links.push({ label, target })
+  }
+  eachNoteProse(text, (prose) => {
+    for (const match of prose.matchAll(WIKILINK)) {
+      if (!isAttachmentName(match[2].trim())) add(match[2].trim(), match[2].trim())
+    }
+    for (const match of prose.matchAll(MARKDOWN_LINK)) {
+      const path = markdownNoteAddress(match[3] || match[4] || '')
+      if (path !== null) add(plainLabel(match[2]) || noteTitleOf(path), joinNotePath(notePath, path))
+    }
+  })
+  return links
+}
+
+/**
+ * The distinct files other than notes a note links to or embeds, in order (`[[hours.json]]`,
+ * `![[plan.pdf]]`, `[plan](files/plan.pdf)`): wikilinks by their target, which the worker looks
+ * up as Obsidian does, Markdown links as the vault path they lead to. Embedded images are left
+ * out, since the note draws them; so are code and comments.
+ */
+export function fileLinks(text: string, notePath: string): NoteLink[] {
+  const links: NoteLink[] = []
+  const seen = new Set<string>()
+  eachNoteProse(text, (prose) => {
+    // A line of file links alone is drawn where it is, as rows that open them.
+    if (fileLineLinks(prose, notePath)) return
+    for (const link of fileLinksIn(prose, notePath).links) {
+      const key = link.target.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      links.push(link)
+    }
+  })
+  return links
+}
+
+/**
  * The note body as Markdown pieces, headings and Obsidian callouts, in order. Headings are
  * their own segments so the panel can draw them with Orca's heading and space the sections.
  * Front matter and comments are dropped; code is shown as written. An image on a line of its own
@@ -470,20 +596,9 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
   const origins: number[] = []
   const written = stripped.split('\n')
-  // Which lines are code, a fence or an indented code block: no pass rewrites them, comments,
+  // Which lines are code, or an HTML table that goes on as HTML, read by no Markdown: no pass rewrites them, comments,
   // block ids, display math and references included.
-  // Read from inside an HTML block (`inHtml`), the lines up to the first blank one are the block's
-  // HTML, never indented code, as CommonMark reads them.
-  const lineCode = (text: string): boolean[] => {
-    const lines = text.split('\n').map((line) => line.replace(/\r$/, ''))
-    const code = codeLines(lines)
-    for (let at = 0; inHtml && at < lines.length && (at === 0 || lines[at].trim()); at++) code[at] = false
-    return code
-  }
-  const uncommented = stripComments(stripped, origins, lineCode(stripped))
-  const code = lineCode(uncommented)
-  // An HTML table goes on as HTML, read by no Markdown: the line passes leave it as written too.
-  const raw = htmlTableLines(uncommented.split(/\r?\n/), code)
+  const { uncommented, code, raw } = readNote(stripped, inHtml, origins)
   const body = stripBlockIds(uncommented, raw)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
@@ -568,11 +683,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     pending = []
   }
   // Reference links written out, and display math as code, each line for line: a task finds its line again.
-  const lines = resolveReferenceLinks(
-    mathBlocksAsCode(body.split(/\r?\n/), raw),
-    code,
-    raw.map((isRaw, at) => isRaw && !code[at])
-  )
+  const lines = readableLines(body, code, raw)
   // The last line of the list the loop is in, and whether that list holds a numbered task: a numbered
   // list with one is the panel's from its first line to its last, so Orca's Markdown numbers none of it.
   let listEnd = -1
