@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { AUTOLINK_TEXT, EMPHASIS_MAX, HIGHLIGHT, LINK_TEXT, linkDestination, mathParts, outsideWhole, replaceInProse, TEXT_IMAGE, TEXT_IMAGE_ALT, UNESCAPED, WEB_ADDRESS_PATH, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts, withParts } from './code'
+import { AUTOLINK_TEXT, codeSpans, EMPHASIS_MAX, HIGHLIGHT, LINK_TEXT, linkDestination, mathParts, outsideWhole, replaceInProse, TEXT_IMAGE, TEXT_IMAGE_ALT, UNESCAPED, WEB_ADDRESS_PATH, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, wholeParts, withCode, withParts } from './code'
 import { HTML_TAG, throughTags } from './html'
 import { markdownFileAddress, markdownNoteAddress, plainLabel, shownAlias, WIKILINK } from './links'
 import { isAttachmentName, joinNotePath, noteTitleOf } from './paths'
@@ -22,7 +22,8 @@ const UNDERSCORE_STRONG = String.raw`(?<![\p{L}\p{N}])__(?=\S)([\s\S]{1,${EMPHAS
  */
 const INLINE = new RegExp(
   [
-    String.raw`(\x60+)([\s\S]*?)\1`,
+    // Code, found by `codeSpans` (`withCode`), which reads it as this pattern would, without its square on a run of backticks.
+    String.raw`(?!)(\x60+)([\s\S]*?)\1`,
     UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`,
     UNESCAPED + String.raw`(!?)\[(?!${TEXT_IMAGE}\]\()(${LINK_TEXT})\]${linkDestination(true)}`,
     STRONG,
@@ -38,8 +39,6 @@ const INLINE = new RegExp(
 
 /** The same marks as patterns of their own, to take them out of a label. */
 const STRONG_MARKS = new RegExp(`${STRONG}|${UNDERSCORE_STRONG}`, 'gu')
-/** The code spans of a label, their content as group 2. */
-const CODE_SPANS = /(`+)([\s\S]*?)\1/g
 /** A punctuation mark or symbol, as CommonMark's flanking rule reads one. */
 const PUNCTUATION = /[\p{P}\p{S}]/u
 
@@ -82,7 +81,9 @@ function labelText(text: string): string {
   const plain = plainLabel(replaceInProse(named, STRONG_MARKS, (match) => match[1] ?? match[2], () => true, named.includes('$') ? mathParts(named) : []))
   const prose = (piece: string): string => plainInline(piece).replace(/`/g, '')
   // Code and math are their text as written, their marks gone, as the run of each shows it.
-  const code = [...plain.matchAll(CODE_SPANS)].map((span) => ({ from: span.index, to: span.index + span[0].length, text: span[2] }))
+  const code: { from: number; to: number; text: string }[] = []
+  const spans = codeSpans(plain)
+  for (let span = spans.next(0); span; span = spans.next(span.to)) code.push({ from: span.from, to: span.to, text: plain.slice(span.from + span.open, span.to - span.open) })
   const math = (plain.includes('$') ? mathParts(plain) : []).map((part) => ({ ...part, text: part.text.replace(/^\$+|\$+$/g, '') }))
   const kept = [...code, ...math].sort((a, b) => a.from - b.from)
   let out = ''
@@ -182,7 +183,8 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
   }
   // A copy of its own: a highlight reads what it holds as a line with the same pattern.
   const search = new RegExp(INLINE.source, INLINE.flags)
-  for (let match = search.exec(line); match; match = search.exec(line)) {
+  const next = withCode(search, line)
+  for (let match = next(); match; match = next()) {
     if (match[18] !== undefined && !outsideWhole(whole, match.index, match.index + match[0].length, (part) => part.startsWith('[['))) continue
     // Strong text and a highlight start and end outside every whole piece: code, math, a tag, a wikilink or an address binds tighter.
     if ((match[11] !== undefined || match[12] !== undefined || match[19] !== undefined) && !marked(match.index, match.index + match[0].length)) {

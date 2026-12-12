@@ -56,7 +56,9 @@ code.
   GitLab address, each as a short name and an address built from the text alone: nothing is
   fetched).
     - Time: a note is read in time that grows with its size, never with its square (`long-lines.test.ts`
-      holds it on lines of every opening mark that never closes, long paragraphs, lists, tables and quotes).
+      holds it on lines of every opening mark that never closes, long paragraphs, lists, deep ones too, tables and
+      quotes, each pattern timed where its square would show). Inline code is found by `codeSpans` (`code.ts`), as
+      `` (`+)[\s\S]*?\1 `` reads it but without its square on a run of backticks.
       A pattern that starts at an opening mark and scans for its closing one is bounded, each bound a
       constant of `code.ts` that every pattern reading the construct shares, so one construct is read
       to one length everywhere (past a bound the text stays as written, whole, never half-read): a
