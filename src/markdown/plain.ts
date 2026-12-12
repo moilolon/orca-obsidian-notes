@@ -17,8 +17,8 @@ const ESCAPED_WIKILINK = new RegExp(String.raw`\\\[\[([^\]\n]{0,${WIKI_WHOLE_MAX
 const SNIPPET_TARGET = WIKI_TARGET_MAX + 1 + WIKI_HEADING_MAX
 /** A wikilink or an embed in a piece of a note, its alias as group 1 or, when it has none, its target as group 2: the whole at most `WIKI_WHOLE_MAX`. */
 const SNIPPET_WIKILINK = new RegExp(String.raw`!?\[\[(?:[^\]|]{0,${SNIPPET_TARGET}}\|([^\]]{0,${WIKI_ALIAS_MAX}})|([^\]|]{0,${SNIPPET_TARGET}}))\]\]`, 'g')
-/** What is left of a link's destination in a piece of a note, to its `)` or to the piece's end, as far as an address is read. */
-const SNIPPET_DESTINATION = String.raw`\]\([^)]{0,${ADDRESS_MAX}}\)?`
+/** What is left of a link's destination in a piece of a note, to its `)` or to the piece's end, within an address's bound: past it the text stays whole. */
+const SNIPPET_DESTINATION = String.raw`\]\([^)]{0,${ADDRESS_MAX}}(?:\)|$)`
 /** A link or an image in a piece of a note, its text as group 1 (read as far as a link's is), then its destination. */
 const SNIPPET_LINK = new RegExp(String.raw`!?\[([^\]]{0,${LINK_TEXT_MAX}})${SNIPPET_DESTINATION}`, 'g')
 
