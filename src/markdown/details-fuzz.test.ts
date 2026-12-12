@@ -36,12 +36,13 @@ function letters(text: string): string {
 }
 
 /**
- * Lines with details tags the pairing does not count, or counts and pairs on their own line: in an indented code
- * block (eight columns: code after a list item too), a fence, display math, an HTML table, a code span, escaped,
- * in a link's text, or opened and closed on a heading, a list item, a quote, a table row or a setext heading's line.
+ * Lines with details tags the pairing does not count, or counts and pairs on their own line: in a fence, display
+ * math, an HTML table, a code span, escaped, in a link's text, or opened and closed on a heading, a list item, a
+ * quote, a table row or a setext heading's line. Indented code is code only outside a block (`INDENTED`): inside
+ * one a line is the block's, and its tags count.
  */
+const INDENTED = (n: number): string => `        code ${n} <details> and </details> here`
 const UNCOUNTED = [
-  (n: number) => `        code ${n} <details> and </details> here`,
   (n: number) => `\`\`\`\nfence ${n} <details> </details>\n\`\`\``,
   (n: number) => `$$\nmath ${n} <details> b\n$$`,
   (n: number) => `<table><tr><td>cell ${n} <details> </details> b</td></tr></table>`,
@@ -83,6 +84,7 @@ function note(next: () => number): { text: string; blocks: number } {
         out.push([opener, ...units(depth + 1, false), pick(CLOSERS)(n)].join('\n\n'))
       } else if (roll < 0.4) out.push(top ? `- [ ] Top ${n}` : `- [ ] In ${n}`)
       else if (roll < 0.5 && top) out.push(`Use a <details> tag ${n}.`)
+      else if (roll < 0.55 && top) out.push(INDENTED(n))
       else out.push(pick(UNCOUNTED)(n))
     }
     return out
@@ -107,45 +109,66 @@ test('details tags anywhere: the split and the block reader pair the same tags, 
   }
 })
 
-/** The HTML blocks but details and table, and closing tags of each that count nowhere: in code, escaped, in a fence or in indented code (eight columns: code after a list item too). */
+/** The HTML blocks but details and table, and closing tags of each that count nowhere: in code, escaped or in a fence. */
 const BLOCKS = ['div', 'p', 'center', 'section']
 const HIDDEN = [
   (tag: string, n: number) => `In ${n} \`</${tag}>\` code`,
   (tag: string, n: number) => `In ${n} \\</${tag}> escaped`,
-  (tag: string, n: number) => `        In ${n} </${tag}> indented`,
   (tag: string, n: number) => `\`\`\`\nIn ${n} </${tag}> fence\n\`\`\``,
   (_tag: string, n: number) => `In ${n} plain`
 ]
+/** Where a block's closing tag may stand: at the margin, indented four columns or on a quote line so indented, all the block's (CommonMark: no indented code or quote interrupts an HTML block). */
+const MARGINS = ['', '    ', '>     ']
 
-/** A note of aligned blocks (`In` words), nested in each other and holding details blocks and tasks, with `Out` words and tasks after them. */
-function blockNote(next: () => number): string {
+/**
+ * A note of aligned blocks (`In` words), nested in each other and holding details blocks and tasks, with `Out` words and
+ * tasks after them, and blocks written as READMEs have them (`README`): their HTML indented, on lines one after another.
+ */
+function blockNote(next: () => number): { text: string; details: number } {
   let count = 0
+  let details = 0
   const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]
+  const readme = (depth: number, n: number): string => {
+    const margin = pick(MARGINS)
+    const roll = next()
+    if (roll < 0.25) return ['<table>', `    <tr><td>Cell ${n}</td></tr>`, '', `    <tr><td>Cell ${n} b</td></tr>`, `${margin}</table>`].join('\n')
+    if (roll < 0.5) {
+      details++
+      return ['<details>', `<summary>S ${n}</summary>`, '', `    ${depth ? 'In' : 'Body'} ${n} text`, `${margin}</details>`].join('\n')
+    }
+    const tag = pick(BLOCKS)
+    return [`<${tag} align="center">`, `    <h1>In ${n}</h1>`, '', `    <b>In ${n} sub</b>`, `    <${tag}>In ${n} own</${tag}>`, `${margin}</${tag}>`].join('\n')
+  }
   const units = (depth: number, tags: readonly string[]): string[] => {
     const out: string[] = []
     const length = 1 + Math.floor(next() * 4)
     for (let at = 0; at < length; at++) {
       const n = ++count
       const roll = next()
-      if (roll < 0.3 && depth < 3) {
+      if (roll < 0.25 && depth < 3) {
         const tag = pick(BLOCKS)
-        const closer = next() < 0.5 ? `</${tag}>` : `</${tag}> ${depth === 0 ? 'Out' : 'In'} ${n}`
+        const closer = `${pick(MARGINS)}</${tag}>${next() < 0.5 ? '' : ` ${depth === 0 ? 'Out' : 'In'} ${n}`}`
         out.push([`<${tag} align="center">`, ...units(depth + 1, [...tags, tag]), closer].join('\n\n'))
-      } else if (roll < 0.4 && depth > 0) out.push([`<details><summary>S ${n}</summary>`, pick(HIDDEN)(pick(tags), n), '</details>'].join('\n\n'))
-      else if (roll < 0.55) out.push(depth === 0 ? `- [ ] Top ${n}` : `- [ ] In ${n}`)
+      } else if (roll < 0.35) out.push(readme(depth, n))
+      else if (roll < 0.45 && depth > 0) {
+        details++
+        out.push([`<details><summary>S ${n}</summary>`, pick(HIDDEN)(pick(tags), n), '</details>'].join('\n\n'))
+      } else if (roll < 0.6) out.push(depth === 0 ? `- [ ] Top ${n}` : `- [ ] In ${n}`)
       else out.push(depth === 0 ? `Out ${n} text` : pick(HIDDEN)(pick(tags), n))
     }
     return out
   }
-  return units(0, []).join('\n\n')
+  return { text: units(0, []).join('\n\n'), details }
 }
 
 test('HTML blocks of every kind close at the closing tag that counts: no text is lost, what they hold is aligned and what follows is not', () => {
   const next = random(20261213)
   for (let round = 0; round < 400; round++) {
-    const text = blockNote(next)
+    const { text, details } = blockNote(next)
     const segments = noteSegments(text, 'Note.md')
     assert.equal(letters(drawn(segments)), letters(text), text)
+    // Every details block closes, an indented closing tag too, so each is a fold.
+    assert.equal(allSegments(segments).filter((segment) => segment.kind === 'fold').length, details, text)
     for (const segment of segments) {
       if (segment.kind !== 'markdown') continue
       if (/\bOut \d/.test(segment.text)) assert.equal(segment.align, undefined, `${segment.text}: ${text}`)

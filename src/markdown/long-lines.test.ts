@@ -204,6 +204,8 @@ test("each pattern of a link in a link's text, an address, a tag's name, an HTML
     ['strong text past marks in tags', line('[[N]] **a ', '<b title="**"> '), runsAndLinks],
     ['strong text past marks in code', line('[[N]] **a ', '`b**` '), runsAndLinks],
     ['strong marks before marks in code', line('[[N]] ', '**a `b**` '), runsAndLinks],
+    ['strong marks that open beside code', line('[[N]] ', '**`**` '), runsAndLinks],
+    ['underscore marks that open beside code', line('[[N]] ', '__`__` '), runsAndLinks],
     ['underscores before marks in code', line('[[N]] ', '__a `b__` '), runsAndLinks],
     ['highlights across code', line('[[N]] ', '==a `b== `c '), runsAndLinks],
     ['highlights holding tags', line('', '==a <b>c</b> '), segments],

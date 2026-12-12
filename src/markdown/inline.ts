@@ -153,7 +153,8 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
     return low < parts.length && parts[low].from <= at ? parts[low] : undefined
   }
   // Where strong text opened at `open` closes when its first closing mark, at `first`, is inside a whole piece: the next
-  // mark of its kind after each piece that holds one, within `EMPHASIS_MAX`, that ends it as `STRONG` would; -1 for none.
+  // mark of its kind after each piece that holds one, within `EMPHASIS_MAX`, that ends it as `STRONG` would; -1 for none,
+  // or when a mark that can only open comes first (`**a \`x**\` **b**`: `b` is the strong text).
   const laterClose = (open: number, first: number): number => {
     if (pieceAt(open)) return -1
     const mark = line.slice(open, open + 2)
@@ -162,7 +163,11 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const next = line.indexOf(mark, piece ? piece.to : from + 1)
       if (next < 0 || next - open > EMPHASIS_MAX + 2) return -1
       const ends = /\S/u.test(line[next - 1]) && (mark === '**' || !/[\p{L}\p{N}]/u.test(line[next + 2] ?? ''))
-      if (ends && !pieceAt(next) && marked(open, next + 2)) return next
+      if (!pieceAt(next)) {
+        if (ends && marked(open, next + 2)) return next
+        // A mark that can only open starts a pair of its own, which takes the closing marks after it.
+        if (!ends && /\S/u.test(line[next + 2] ?? '')) return -1
+      }
       from = next
     }
   }

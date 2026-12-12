@@ -318,19 +318,25 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
   // First every tag that counts, paired over the whole note: a closing tag with the last one still open.
   const found: Found[][] = []
   const open: Found[] = []
+  // How many of them open a block: inside one a line is the block's, indented or quoted, and only a fence keeps its tags.
+  let blocks = 0
   let fence: string | null = null
   lines.forEach((line, at) => {
     const next = fenceAfter(line, fence)
     const inCode = fence !== null || next !== null
     fence = next
-    const tags = inCode || code[at] || raw[at] ? [] : blockTags(line, 'details')
+    // `raw` holds the code lines too: one that is raw but no code is an HTML table's, where no tag counts.
+    const tags = inCode || (raw[at] && !code[at]) || (code[at] && !blocks) ? [] : blockTags(line, 'details')
     const prose = tags.length > 0 && !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
     found.push(
       tags.map((tag) => {
         const entry: Found = { ...tag, block: prose, paired: false }
-        if (!tag.closing) open.push(entry)
-        else {
+        if (!tag.closing) {
+          open.push(entry)
+          if (prose) blocks++
+        } else {
           const opener = open.pop()
+          if (opener?.block) blocks--
           if (opener) {
             opener.paired = true
             entry.paired = true
@@ -367,7 +373,8 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
       const first = next
       while (next < tags.length && tags[next].from < cut) next++
       const within = tags.slice(first, next)
-      if (piece.trim()) push(!from ? piece.trimEnd() : /^\s*<\/?details\b/i.test(piece) ? piece.trim() : asText(piece.trim()), at, within)
+      // A piece of a code line (one inside a block, whose tags count) stays code, as `noteLinks` reads it.
+      if (piece.trim()) push(!from ? piece.trimEnd() : /^\s*<\/?details\b/i.test(piece) ? piece.trim() : code[at] ? `    ${piece.trim()}` : asText(piece.trim()), at, within)
       from = cut
     }
     // The underline of a heading's line that was cut underlines none of its pieces: a blank line ends the last.
@@ -384,10 +391,14 @@ function htmlTableLines(lines: readonly string[], code: readonly boolean[]): boo
     if (!block || block[1].toLowerCase() !== 'table') continue
     raw[at] = true
     let depth = tagDepth(lines[at], 'table')
+    // Inside the block a line is the block's, indented or quoted: only a fence keeps its tags.
+    let fence: string | null = null
     while (depth > 0 && at + 1 < lines.length) {
       at++
       raw[at] = true
-      if (!code[at]) depth += tagDepth(lines[at], 'table')
+      const next = fenceAfter(lines[at], fence)
+      if (fence === null && next === null) depth += tagDepth(lines[at], 'table')
+      fence = next
     }
   }
   return raw
@@ -899,8 +910,10 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         const after = fenceAfter(lines[i], blockFence)
         const inFence = blockFence !== null || after !== null
         blockFence = after
+        // Inside the block a line is the block's, indented or quoted (CommonMark: no indented code interrupts it), so its
+        // tags count: only a fence's, or a code span's (`blockTags`), count for nothing.
         if (isDetails) depth += depths[i]
-        else if (!inFence && !code[i]) depth += tagDepth(lines[i], name)
+        else if (!inFence) depth += tagDepth(lines[i], name)
       }
       // Any other block closes at the tag of its last line that brings the depth to none (`blockTags`); what follows that tag on
       // its line is no part of it, and is read next as a line of its own, as the split leaves the text after a `</details>`.
@@ -918,7 +931,10 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       if (rest) {
         rests = i === restAt ? rests + 1 : 1
         restAt = i
-        lines[i--] = asText(rest)
+        // On an indented line the rest is past the block, where the line is code (`codeLines`), so it stays code, as
+        // written: `noteLinks` reads no link there either.
+        const after = code[i] ? `    ${rest}` : asText(rest)
+        lines[i--] = after
       }
       const align = alignOf(block[0])
       flushMarkdown()

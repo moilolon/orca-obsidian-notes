@@ -65,38 +65,38 @@ export function replaceNoteLinks(text: string, escape: boolean = true): string {
   // What changes, where in `named`: a note link made bold text, a scheme made lower case, a `\` before a `[` left open.
   const changes: { from: number; to: number; text: string }[] = []
   // The `[` open where the walk is (an image's `![` as -1: it may hold a link), as CommonMark keeps them; a link is stepped over.
-  // The first `done` of them are escaped already: each is escaped once, so the walk stays linear.
+  // The first `done` of them were open where a note link stood: each is escaped when a `]` right before a `(` closes it, which
+  // would make it the link it was not, and only then (one never so closed is text as it is, in an address too).
   const open: number[] = []
   let done = 0
   let at = 0
-  // What stays whole (`wholeParts`) is stepped over, so no `\\` is written inside a tag, an autolink or an address (a bare one
-  // to the next space or `<`, as GFM reads it, a `[` after it included); a link's destination, `](address)`, still closes
-  // the bracket before it.
+  const close = (bracket: number): void => {
+    if (open.length <= done && named[bracket + 1] === '(' && open[open.length - 1] >= 0) changes.push({ from: open[open.length - 1], to: open[open.length - 1], text: '\\' })
+    open.pop()
+    done = Math.min(done, open.length)
+  }
+  // What stays whole (`wholeParts`) is stepped over, so no `\\` is written inside a tag, an autolink or an address; a link's
+  // destination, `](address)`, still closes the bracket before it.
   const parts = wholeParts(named)
   let part = 0
-  for (const match of named.matchAll(MARKDOWN_LINK)) {
-    const [whole, embed, label, angled, bare] = match
-    for (; at < match.index; at++) {
+  const walk = (to: number): void => {
+    for (; at < to; at++) {
       while (part < parts.length && parts[part].to <= at) part++
       if (part < parts.length && parts[part].from === at) {
-        if (named[at] === ']') {
-          open.pop()
-          done = Math.min(done, open.length)
-        }
-        let end = parts[part].to
-        if (/^(?:https?:\/\/|www\.)/i.test(parts[part].text)) while (end < named.length && !/[\s<]/.test(named[end])) end++
-        at = end - 1
+        if (named[at] === ']' && open.length) close(at)
+        at = parts[part].to - 1
       } else if (named[at] === '\\') at++
       else if (named[at] === '[') open.push(named[at - 1] === '!' ? -1 : at)
-      else if (named[at] === ']') {
-        open.pop()
-        done = Math.min(done, open.length)
-      }
+      else if (named[at] === ']' && open.length) close(at)
     }
+  }
+  for (const match of named.matchAll(MARKDOWN_LINK)) {
+    const [whole, embed, label, angled, bare] = match
+    walk(match.index)
     at = match.index + whole.length
     const path = markdownNoteAddress(angled || bare || '')
     if (path !== null) {
-      for (; escape && done < open.length; done++) if (open[done] >= 0) changes.push({ from: open[done], to: open[done], text: '\\' })
+      if (escape) done = open.length
       changes.push({ from: match.index, to: at, text: `**${plainLabel(label) || noteTitleOf(path)}**` })
       continue
     }
@@ -105,6 +105,7 @@ export function replaceNoteLinks(text: string, escape: boolean = true): string {
     const from = match.index + label.length + 3 + (angled === undefined ? 0 : 1)
     changes.push({ from, to: from + scheme.length, text: scheme.toLowerCase() })
   }
+  if (done) walk(named.length)
   if (!changes.length) return named
   let out = ''
   let last = 0
