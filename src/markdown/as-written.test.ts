@@ -300,7 +300,7 @@ test('an embedded image is an image only in the Markdown Orca draws with the ima
   const numbered = read('1. [ ] a task\n2. ![[pic.png]] an item\n')[0]
   assert.equal(numbered.kind === 'tasks' && numbered.items[1].text, '*(pic.png)* an item')
   const [heading] = read('## Title ![[pic.png]]')
-  assert.deepEqual(heading, { kind: 'heading', level: 2, text: 'Title (pic.png)', markdown: '## Title *(pic.png)*', styled: true })
+  assert.deepEqual(heading, { kind: 'heading', level: 2, text: 'Title (pic.png)', markdown: '## Title *(pic.png)*', runs: [{ kind: 'text', text: 'Title (pic.png)' }] })
   // In a list that Orca draws, it is an image.
   assert.equal(only('- ![[pic.png]] item'), '- ![pic.png](<pic.png>) item')
 })

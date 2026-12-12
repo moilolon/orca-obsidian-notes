@@ -643,10 +643,10 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       const icon = headingIcon(lines[i], notePath)
       const raw = heading[2].replace(HTML_TAG, '').trim()
       const text = headingText(raw)
-      // What the plain text drops is formatting the panel shows: as runs when the heading links to a note or
-      // a file or refers to an issue (Orca's Markdown cannot open those), else as the Markdown it is.
+      // A `##` or deeper heading with anything in it (marks, a link, an image) is drawn as runs, so every piece is
+      // a Heading of its level; a `#` one stays Markdown, which draws a link in it but not a link to a note.
       const written = HEADING.exec(lines[i].replace(HTML_TAG, ''))?.[2] ?? ''
-      const form = needsRuns(written, notePath) ? { runs: inlineRuns(written, notePath) } : text !== raw ? { styled: true as const } : {}
+      const form = level > 1 && (text !== raw || needsRuns(written, notePath)) ? { runs: inlineRuns(written, notePath) } : {}
       segments.push({ kind: 'heading', level, text, markdown: `${'#'.repeat(level)} ${raw}`, ...form, ...(icon ? { icon } : {}) })
       continue
     }

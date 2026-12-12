@@ -44,16 +44,18 @@ function find(node: unknown, match: (item: { type?: string; props?: Record<strin
   return found
 }
 
-test('a plain heading is drawn as before, one with marks keeps them, one with a link to a note has it pressable', async () => {
+test('a plain heading is drawn as before; one with marks or links is pieces of the same Heading, links pressable, no Markdown', async () => {
+  const kinds = (tree: unknown, type: string) => find(tree, (item) => item.type === type).length
   const plain = JSON.parse(await drawn('### Plain heading')) as unknown
-  assert.equal(find(plain, (item) => item.type === 'Heading').length, 1)
-  assert.equal(find(plain, (item) => item.type === 'Markdown').length, 0)
-  const styled = await drawn('### A *slanted* [link](https://e.com)')
-  assert.ok(styled.includes('A *slanted* [link](https://e.com)'), styled)
-  assert.ok(!styled.includes('"type":"Heading"'), styled)
-  const linked = JSON.parse(await drawn('### See [[Garden target]] now')) as unknown
-  assert.equal(find(linked, (item) => item.type === 'Heading').length, 2)
-  assert.equal(find(linked, (item) => item.type === 'Button').length, 1)
+  assert.deepEqual([kinds(plain, 'Heading'), kinds(plain, 'Markdown')], [1, 0])
+  const styled = JSON.parse(await drawn('### A *slanted* **strong** `code` [link](https://e.com)')) as unknown
+  assert.deepEqual([kinds(styled, 'Heading'), kinds(styled, 'Markdown'), kinds(styled, 'Link'), kinds(styled, 'Text'), kinds(styled, 'Code')], [1, 0, 1, 0, 0])
+  const linked = JSON.parse(await drawn('## See [[Garden target]] now')) as unknown
+  assert.deepEqual([kinds(linked, 'Heading'), kinds(linked, 'Button')], [2, 1])
   const deep = JSON.parse(await drawn('#### Deep [[Garden target]]')) as unknown
-  assert.equal(find(deep, (item) => item.type === 'Button').length, 1)
+  assert.equal(kinds(deep, 'Button'), 1)
+  const logo = await drawn('## Logo ![logo](assets/icon.png)')
+  assert.ok(logo.includes('Logo (logo)') && !logo.includes('icon.png') && !logo.includes('"type":"Markdown"'), logo)
+  const top = JSON.parse(await drawn('# Top [link](https://e.com)')) as unknown
+  assert.deepEqual([kinds(top, 'Markdown'), kinds(top, 'Heading')], [1, 0])
 })

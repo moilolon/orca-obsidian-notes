@@ -12,14 +12,13 @@ import { Runs } from './runs'
 
 /**
  * A heading's text at its level. Plain, it is Orca's Heading (a `####` the small semibold text), so it
- * can be copied and follows Orca's font. With marks it keeps them: as runs when it links to a note or a
- * file (those can be pressed; Orca's Text has no italics, so those read as plain, as in a paragraph), else
- * as Orca's Markdown, which shows emphasis, strikethrough, code and web links. Either way it is as wide as
- * its text and nothing more, so the line under it still is.
+ * can be copied and follows Orca's font. With runs (marks, a link, an image) it is pieces of that same
+ * Heading, so its size, color and case are the plain heading's: links are pressable, the marks read as
+ * plain text (Orca's Heading has none, and a Text in it takes its own size). It is as wide as its text
+ * and nothing more, so the line under it still is.
  */
 function HeadingText(segment: Extract<Segment, { kind: 'heading' }>) {
   if (segment.runs) return Runs(segment.runs, segment.level)
-  if (segment.styled) return <Markdown content={segment.markdown} />
   return segment.level === 4 ? <Text size="sm" weight="semibold">{segment.text}</Text> : <Heading level={segment.level}>{segment.text}</Heading>
 }
 
@@ -28,10 +27,7 @@ function HeadingText(segment: Extract<Segment, { kind: 'heading' }>) {
  * section also opens with a rule, so each section stands apart from the one before.
  */
 export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, section: number) {
-  if (segment.level === 1) {
-    if (!segment.runs) return <Markdown content={alignedMarkdown(segment.markdown, segment.align)} />
-    return <Row justify={segment.align === 'center' ? 'center' : segment.align === 'right' ? 'end' : 'start'}>{HeadingText(segment)}</Row>
-  }
+  if (segment.level === 1) return <Markdown content={alignedMarkdown(segment.markdown, segment.align)} />
   const color = sectionColor(section, env.theme.colorScheme === 'light' ? 'light' : 'dark')
   // With the lines turned off, the headings keep their room and the band, in no color.
   const lines = read(sectionLines)
