@@ -72,8 +72,8 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
     else if (match[4] !== undefined) {
       const target = match[4].trim()
       const shown = shownAlias(match[3], match[6]) || (isAttachmentName(target) ? target.split('/').pop() || target : target + (match[5] || ''))
-      if (match[3] === '!') text(`(${shown})`, false, false, false)
-      else runs.push({ kind: isAttachmentName(target) ? 'file' : 'note', text: shown, target })
+      if (match[3] === '!' && isAttachmentName(target)) text(`(${shown})`, false, false, false)
+      else runs.push({ kind: isAttachmentName(target) ? 'file' : 'note', text: shown, target, ...(match[3] === '!' ? { embed: true } : {}) })
     } else if (match[18] !== undefined) {
       text(match[18], true)
     } else if (match[8] !== undefined || match[15] !== undefined) {
@@ -82,9 +82,9 @@ export function inlineRuns(line: string, notePath: string, bold: boolean = false
       const label = plainInline(linkedImage ? match[15] : match[8]).replace(/`/g, '').trim()
       const note = markdownNoteAddress(address)
       const file = markdownFileAddress(address)
-      if (!linkedImage && match[7] === '!') text(label ? `(${label})` : '', false, false, false)
+      if (!linkedImage && match[7] === '!' && note === null) text(label ? `(${label})` : '', false, false, false)
       else if (/^(https?:\/\/|mailto:)/i.test(address)) runs.push({ kind: 'link', text: label || address, href: address })
-      else if (note !== null) runs.push({ kind: 'note', text: label || noteTitleOf(note), target: joinNotePath(notePath, note) })
+      else if (note !== null) runs.push({ kind: 'note', text: label || noteTitleOf(note), target: joinNotePath(notePath, note), ...(!linkedImage && match[7] === '!' ? { embed: true } : {}) })
       else if (file !== null) runs.push({ kind: 'file', text: label || file.split('/').pop() || file, target: joinNotePath(notePath, file) })
       else text(label, false, false, false)
     } else if (match[11] !== undefined || match[12] !== undefined) {

@@ -392,6 +392,20 @@ test('opens a note from its box inside the text; a link to no note is drawn, but
   await view.unmount()
 })
 
+test('opens the note an embed points at from its box, marked as an embed; one that points at no note cannot be pressed', async () => {
+  const notes: Record<string, string> = { ...NOTES, 'Docs/Embeds.md': '# Embeds\n\nSee ![[Release|the release]] and ![[Missing]].\n' }
+  const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Embeds.md' } } })
+  await view.settled()
+  assert.equal(view.find({ type: 'Button', text: 'the release' })?.props.icon, 'layers')
+  assert.equal(view.find({ type: 'Button', text: 'Missing' })?.disabled, true)
+  await view.press({ type: 'Button', text: 'the release' })
+  await view.settled()
+  assert.ok(view.find({ type: 'Heading', text: 'Release' }), view.summary().join(' | '))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
 test('goes back and forward through the views and the notes opened, like a browser', async () => {
   const view = await mount(panel, { host: host(), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
