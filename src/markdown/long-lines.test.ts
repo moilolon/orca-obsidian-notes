@@ -55,6 +55,8 @@ test('the same marks on the lines of a paragraph, a list, a task list, a table, 
   inTime('details tags a quote closes', `<details>\n${repeated('> a </details> b\n')}`)
   inTime('details blocks a paragraph cuts out', repeated('a <details>x</details> > b\n'))
   inTime('details tags the block reader leaves uncounted', `<details>\n${repeated('a `</details>` [b </details>](c) \\</details> <details>\n')}`)
+  inTime('details tags that never close, a line each, a task after each', repeated('Use a <details> tag.\n- [ ] Task\n'))
+  inTime('details tags that never close, then one pair at the end', `${repeated('a <details> ')}\n\nA <details>x</details> b`)
   inTime('one long line of uncounted tags in a block', `<details>\n${repeated('`</details>` [</details>] ')}`)
 })
 

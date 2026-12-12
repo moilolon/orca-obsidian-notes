@@ -3,7 +3,7 @@ import { stripComments } from './code'
 import { fileLinks, isReferenceDefinition, noteLinks, replaceWikilinks } from './links'
 import { inlineRuns } from './inline'
 import { allSegments, joinWrappedLines, noteSegments } from './segments'
-import type { Inline, Segment } from './types'
+import type { Inline, Segment, Task } from './types'
 
 /** What a note reads as, and what its CRLF twin reads as: the same, which every test below asserts too. */
 function read(text: string, notePath: string = 'Note.md'): Segment[] {
@@ -924,7 +924,10 @@ const MID_LINE: [string, string][] = [
   ['a footnote definition', `Text[^1]\n\n[^1]: note ${DETAILS} tail`],
   ['a definition list', `Term\n: def ${DETAILS} tail`],
   ['closes on a footnote definition', '<details><summary>S</summary>\n\n[^1]: note </details> tail\n\nText[^1]'],
-  ['closes on a definition list', '<details><summary>S</summary>\n\nTerm\n: def </details> tail']
+  ['closes on a definition list', '<details><summary>S</summary>\n\nTerm\n: def </details> tail'],
+  ['one that never closes', 'Use a <details> block to fold text.\n\n- [ ] Task'],
+  ['one with a summary that never closes', 'Text <details><summary>S</summary>\n\n- [ ] Task'],
+  ['one that never closes, then one that does', `Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`]
 ]
 
 test('a details tag in the middle of a line: no text lost, in order, and no backslash drawn, whatever the line', () => {
@@ -988,13 +991,11 @@ test('a piece after a cut is text: a block mark escaped (drawn without its backs
   assert.deepEqual(indented[indented.length - 1], { kind: 'markdown', text: 'after' })
 })
 
-test('one that has no summary, or never closes, is read like the rest, as on its own lines', () => {
+test('one that has no summary folds with no title; one that never closes stays text of its line, as main reads it', () => {
   const plain = read('Before <details>\nbody\n</details> After')
   assert.deepEqual(plain.map((segment) => segment.kind), ['markdown', 'fold', 'markdown'])
   assert.ok(!/<\/?details/.test(JSON.stringify(plain)))
-  const open = read('Before <details><summary>In</summary>\nbody\n\nMore.')
-  assert.ok(!/<\/?details/i.test(JSON.stringify(open)), JSON.stringify(open))
-  assert.ok(drawn(open).includes('More.'))
+  assert.equal(only('Before <details><summary>In</summary>\nbody\n\nMore.'), 'Before <details><summary>In</summary> body\n\nMore.')
 })
 
 test('a details tag in code, a fence or an indented block, escaped, or in a link text stays as written', () => {
@@ -1045,4 +1046,20 @@ test('a footnote\'s definition and a definition list\'s line keep a tag that ope
   assert.equal(only(`Text[^1]\n\n[^1]: note ${DETAILS} tail`), `Text[^1]\n\n[^1]: note ${DETAILS} tail`)
   assert.equal(only(`Term\n: def ${DETAILS} tail`), `Term\n: def ${DETAILS} tail`)
   assert.deepEqual(read('<details><summary>S</summary>\n\nTerm\n: def </details> tail')[1], { kind: 'markdown', text: 'tail' })
+})
+
+test('a details tag in the middle of a line that never closes is text of its line, and the tasks after it keep their line', () => {
+  const tasks = (text: string): Task[] => allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+  assert.deepEqual(read('Use a <details> block to fold text.\n\n- [ ] Task')[0], { kind: 'markdown', text: 'Use a <details> block to fold text.\n' })
+  assert.deepEqual(tasks('Use a <details> block to fold text.\n\n- [ ] Task').map(({ line, raw }) => ({ line, raw })), [{ line: 3, raw: '- [ ] Task' }])
+  assert.deepEqual(tasks('The <details> element is useful.\n\n- [ ] Task\n\n## Later\n\n- [ ] Other').map(({ line, raw }) => ({ line, raw })), [
+    { line: 3, raw: '- [ ] Task' },
+    { line: 7, raw: '- [ ] Other' }
+  ])
+  assert.deepEqual(read('Text <details><summary>S</summary>\n\n- [ ] Task')[0], { kind: 'markdown', text: 'Text <details><summary>S</summary>\n' })
+  assert.deepEqual(tasks('Text <details><summary>S</summary>\n\n- [ ] Task').map(({ line, raw }) => ({ line, raw })), [{ line: 3, raw: '- [ ] Task' }])
+  // One that never closes leaves a later pair as it was: that one folds, and the task after it keeps its line.
+  const later = read(`Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`)
+  assert.deepEqual(later.map((segment) => segment.kind), ['markdown', 'fold', 'markdown', 'tasks'])
+  assert.deepEqual(tasks(`Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`).map(({ line, raw }) => ({ line, raw })), [{ line: 5, raw: '- [ ] Task' }])
 })

@@ -277,18 +277,45 @@ function asText(piece: string): string {
 /**
  * The lines with each details block's tags on lines of their own, by one rule: a `<details>` opens a block only
  * on a paragraph's line (one that is no heading, setext's included, quote, callout, table row, list item,
- * task, footnote's definition or definition list's), and there it starts a line; a `</details>` that closes a block (the last tag still open is a block's,
- * opened on that line or an earlier one) ends its line, the text after it on a line of its own. Every other tag
+ * task, footnote's definition or definition list's) and only when a closing tag pairs with it (the tags paired
+ * over the whole note first: one that never closes stays text of its line), and there it starts a line; a
+ * `</details>` that closes a block (the last tag still open is a block's, opened on that line or an earlier one)
+ * ends its line, the text after it on a line of its own. Every other tag
  * stays where it is, as text of its line. Never in code, display math (the lines come with it made code) or an
  * HTML table; only the tags `detailsTags` counts, as the block reader does. A piece after a cut starts
  * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
  * `origins` are given and answered line for line.
  */
 function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[] } {
-  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[] }
+  type Found = ReturnType<typeof detailsTags>[number] & { block: boolean; paired: boolean }
+  // First every tag that counts, paired over the whole note: a closing tag with the last one still open.
+  const found: Found[][] = []
+  const open: Found[] = []
   let fence: string | null = null
-  // The tags the lines before left open, innermost last, each a block's (true) or a line's text (false): a closing tag pairs with the last, as the block reader pairs them.
-  const open: boolean[] = []
+  lines.forEach((line, at) => {
+    const next = fenceAfter(line, fence)
+    const inCode = fence !== null || next !== null
+    fence = next
+    const tags = inCode || code[at] || raw[at] ? [] : detailsTags(line)
+    const prose = tags.length > 0 && !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
+    found.push(
+      tags.map((tag) => {
+        const entry: Found = { ...tag, block: prose, paired: false }
+        if (!tag.closing) open.push(entry)
+        else {
+          const opener = open.pop()
+          if (opener) {
+            opener.paired = true
+            entry.paired = true
+            entry.block = opener.block
+          } else entry.block = false
+        }
+        return entry
+      })
+    )
+  })
+  // Then the cuts, only at the tags of a block that pairs: one that never closes is text of its line.
+  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[] }
   const push = (line: string, at: number): void => {
     out.lines.push(line)
     out.code.push(code[at])
@@ -296,18 +323,12 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     out.origins.push(origins[at])
   }
   lines.forEach((line, at) => {
-    const next = fenceAfter(line, fence)
-    const inCode = fence !== null || next !== null
-    fence = next
-    const tags = inCode || code[at] || raw[at] ? [] : detailsTags(line)
-    if (!tags.length) return push(line, at)
-    const prose = !STRUCTURED.test(line) && !LIST_ITEM.test(line) && !(at + 1 < lines.length && SETEXT.test(lines[at + 1]))
+    const tags = found[at]
     const cuts: number[] = []
     tags.forEach((tag, index) => {
-      if (!tag.closing) {
-        open.push(prose)
-        if (prose && line.slice(cuts[cuts.length - 1] ?? 0, tag.from).trim()) cuts.push(tag.from)
-      } else if (open.pop() && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) cuts.push(tag.to)
+      if (!tag.block || !tag.paired) return
+      if (!tag.closing && line.slice(cuts[cuts.length - 1] ?? 0, tag.from).trim()) cuts.push(tag.from)
+      if (tag.closing && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) cuts.push(tag.to)
     })
     if (!cuts.length) return push(line, at)
     let from = 0
