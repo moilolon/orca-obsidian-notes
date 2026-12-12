@@ -5,8 +5,7 @@
  *
  * @module
  */
-import { replaceInProse } from './code'
-import { headingText } from './plain'
+import { mapOutsideFences, replaceInProse } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -29,6 +28,47 @@ export function alignOf(tag: string): Align | undefined {
   return value === 'center' || value === 'right' ? value : undefined
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/**
+ * A summary as the plain text of a title: every tag and inline mark reads as its text (an image as
+ * its alt, a wikilink as its alias or its name, a link as its words, a highlight, math, bold, italic,
+ * strikethrough and code without their marks), entities as the characters they stand for, spaces folded.
+ */
+export function summaryText(summary: string): string {
+  const plain = summary
+    .replace(/<img\b[^>]*>/gi, (tag) => htmlAttribute(tag, 'alt') || '')
+    .replace(HTML_TAG, '')
+    .replace(/!\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, _target: string, alias?: string) => (alias && !/^\d+(?:x\d+)?$/.test(alias) ? alias : ''))
+    .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, target: string, alias?: string) => alias || target)
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|~~|==|`/g, '')
+    .replace(/(^|[^\w*])\*([^*]+)\*(?![\w*])/g, '$1$2')
+    .replace(/\$\$?([^$]+)\$\$?/g, '$1')
+    .replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (whole, dec?: string, hex?: string, name?: string) => {
+      const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : NaN
+      if (!Number.isNaN(code)) return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+      return ENTITIES[name!.toLowerCase()] ?? whole
+    })
+  return plain.replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * A `<summary>` line of a details block as a bold line of its own, for a block that is not folded: its
+ * tags go, but an `<img>`, which stays whole. The blank lines after it go and the line after them keeps
+ * its indentation (the block ended: it may be code); a line right after it, still the block's, loses it,
+ * since the bold line's blank line would make it code.
+ */
+export function summaryAsBold(text: string): string {
+  return mapOutsideFences(text, (outside) =>
+    outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/gi, (_whole, title: string) => {
+      const shown = title.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
+      return shown ? `**${shown}**\n\n` : ''
+    })
+  )
+}
+
 /**
  * Whether an opening tag has a boolean attribute (`<details open>`), a quoted value never counting
  * as one.
@@ -48,7 +88,7 @@ export function htmlFlag(tag: string, name: string): boolean {
 export function detailsParts(inner: string): { title: string | null; body: string } {
   const match = /^\s*<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/i.exec(inner)
   if (!match) return { title: null, body: inner }
-  return { title: headingText(match[1].replace(HTML_TAG, '').replace(/\s+/g, ' ')), body: inner.slice(match[0].length) }
+  return { title: summaryText(match[1]), body: inner.slice(match[0].length) }
 }
 
 /** The tags a table's cell may hold and keep: inline HTML that Orca's Markdown draws within a line. */

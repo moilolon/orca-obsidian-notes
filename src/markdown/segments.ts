@@ -8,7 +8,7 @@
 import { chunkMarkdown, TABLE_LINE } from './chunks'
 import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, detailsParts, htmlAttribute, htmlFlag, readInlineMarks, tableMarkdown } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, detailsParts, htmlAttribute, htmlFlag, readInlineMarks, summaryAsBold, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, imageEmbedsAsMarkdown, isReferenceDefinition, replaceNoteLinks, resolveReferenceLinks } from './links'
@@ -596,11 +596,13 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
           return align && alignable && !('align' in segment) ? { ...segment, align } : segment
         })
       const inner = text.slice(open, close >= open ? close : undefined)
-      if (block[1].toLowerCase() === 'details') {
-        // A details block folds: its summary is the line that is pressed, shut unless it has `open`.
-        const { title, body } = detailsParts(inner)
+      const { title, body } = detailsParts(inner)
+      // A details block folds when it closes and its summary leads it (or it has none): the summary is the line
+      // that is pressed, shut unless it has `open`. One that never closes, or whose summary comes later, is read
+      // as it was before folds, the summary a bold line and nothing folded.
+      if (block[1].toLowerCase() === 'details' && close >= open && (title !== null || !/<summary\b/i.test(inner))) {
         segments.push({ kind: 'fold', title: title ?? '', open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(body) })
-      } else segments.push(...readInner(inner))
+      } else segments.push(...readInner(block[1].toLowerCase() === 'details' ? summaryAsBold(inner) : inner))
       continue
     }
     if (i > listEnd && LIST_ITEM.test(lines[i])) {

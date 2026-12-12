@@ -1,5 +1,6 @@
 import '../components-host'
 import { assert, mount, test } from 'orca/testing'
+import { layoutOf } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
 import { SegmentView } from './segment'
 
@@ -39,7 +40,8 @@ test('a callout inside a callout is drawn as a callout inside it', async () => {
 /** A note's segments drawn the way the reading view draws them, each at its own place. */
 async function mounted(text: string) {
   const segments = noteSegments(text, 'Note.md')
-  return mount(() => <>{segments.map((segment, index) => SegmentView(segment, 0, String(index)))}</>)
+  const layout = layoutOf(segments)
+  return mount(() => <>{segments.map((segment) => SegmentView(segment, 0, layout))}</>)
 }
 
 /** Whether Orca draws the words: what a closed Collapsible holds is in the plugin's tree but not on screen. */

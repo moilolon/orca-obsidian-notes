@@ -4,7 +4,7 @@
  * @module
  */
 import { Box, EmptyState, env, List, ListItem, read, Separator, Stack } from 'orca'
-import { sectionColor, sectionIndexes, splitTitle } from '../../markdown/sections'
+import { layoutOf, sectionColor, splitTitle } from '../../markdown/sections'
 import { allSegments } from '../../markdown/segments'
 import { loadRules, loadSwatches } from '../actions/note'
 import { openNote } from '../actions/note'
@@ -23,14 +23,15 @@ export function ReadingView() {
       {NoteHeader(open)}
       {(() => {
         const { body } = splitTitle(open.segments, open.title)
-        const tones = sectionIndexes(body)
+        const layout = layoutOf(body)
+        const tones = body.map((segment) => layout.sections.get(segment)!)
         // Every section's line, in this theme's colors, asked for at once.
         const scheme = env.theme.colorScheme === 'light' ? 'light' : 'dark'
         if (read(sectionLines)) {
-          void loadRules([...new Set(tones)].map((section) => sectionColor(section, scheme)))
-          void loadSwatches([...new Set(body.flatMap((segment, index) => allSegments([segment]).flatMap((inner) => (inner.kind === 'heading' && inner.level > 2 ? [sectionColor(tones[index], scheme)] : []))))])
+          void loadRules([...new Set(layout.sections.values())].map((section) => sectionColor(section, scheme)))
+          void loadSwatches([...new Set(allSegments(body).flatMap((inner) => (inner.kind === 'heading' && inner.level > 2 ? [sectionColor(layout.sections.get(inner)!, scheme)] : [])))])
         }
-        return body.map((segment, index) => SegmentView(segment, tones[index], String(index)))
+        return body.map((segment, index) => SegmentView(segment, tones[index], layout))
       })()}
       {open.links.length || open.files.length || linkedFrom.length ? (
         // Apart from the note: a rule and room above, then a section each, as Orca's sidebars list.

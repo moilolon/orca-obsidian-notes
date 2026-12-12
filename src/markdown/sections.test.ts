@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { folderCrumbs, sectionColor, sectionIndexes, splitTitle } from './sections'
-import { noteSegments } from './segments'
+import { folderCrumbs, layoutOf, sectionColor, sectionIndexes, splitTitle } from './sections'
+import { allSegments, noteSegments } from './segments'
 
 test('numbers the sections, each subsection with its own', () => {
   const segments = noteSegments('# Title\nIntro\n## One\n### One.a\nText\n## Two\n## Three')
@@ -32,4 +32,15 @@ test('takes the opening # heading as the title, or the file name', () => {
   const segments = noteSegments('# Mi lista\n\nText')
   assert.deepEqual(splitTitle(segments, 'TODO'), { title: 'Mi lista', body: [{ kind: 'markdown', text: '\nText' }] })
   assert.equal(splitTitle(noteSegments('Text\n# Later'), 'TODO').title, 'TODO')
+})
+
+test('a ## heading inside a details block starts a section as it does outside, and a fold is kept by its kind, title and count', () => {
+  const body = noteSegments('## One\n\n<details><summary>S</summary>\n\n## Two\n\nText.\n\n</details>\n\n## Three\n\n> [!note]- S\n> a\n\n<details><summary>S</summary>x</details>\n\n<details><summary>S</summary>y</details>', 'N.md')
+  const { sections, keys } = layoutOf(body)
+  const headings = allSegments(body).filter((segment) => segment.kind === 'heading').map((segment) => sections.get(segment))
+  assert.deepEqual(headings, [0, 1, 2])
+  assert.deepEqual([...keys.values()], ['details:S#0', 'callout:S#0', 'details:S#1', 'details:S#2'])
+  // A block added above leaves the key of the others as it was.
+  const more = layoutOf(noteSegments('New paragraph.\n\n## One\n\n<details><summary>S</summary>\n\n## Two\n\n</details>', 'N.md'))
+  assert.deepEqual([...more.keys.values()], ['details:S#0'])
 })

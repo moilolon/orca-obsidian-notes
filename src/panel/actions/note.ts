@@ -66,8 +66,6 @@ export async function openNote(path: string, show: boolean = true, record: boole
   if (record && show) recordStep(NOTE_STEP + answer.path)
   if (show) set(recent, [answer.path, ...read(recent).filter((path) => path !== answer.path)].slice(0, MAX_RECENT))
   const changed = read(note)?.path !== answer.path
-  // The folds pressed belong to the note they were pressed in.
-  if (changed) set(folds, {})
   const segments = noteSegments(answer.text, answer.path)
   const properties = frontMatterProperties(answer.text)
   // The files drawn where they are: on lines of their own, and as the values of a property.
@@ -79,6 +77,8 @@ export async function openNote(path: string, show: boolean = true, record: boole
     .filter((property) => property.label.trim().toLowerCase() === 'projects')
     .flatMap((property) => (property.notes || []).flatMap((target) => (target && !seen.has(target.toLowerCase()) && seen.add(target.toLowerCase()) ? [{ label: target, target }] : [])))
   links.push(...(await resolveLinks(projects)))
+  // The folds pressed belong to the note they were pressed in: they go when another note is set, not while its links are awaited.
+  if (changed) set(folds, {})
   set(note, {
     path: answer.path,
     title: answer.title,
@@ -184,7 +184,7 @@ export async function openInObsidian(path: string): Promise<void> {
   await plugin.request('notes.openInObsidian', { vault: read(vault), path })
 }
 
-/** Opens or closes the fold at `at` in the open note (a callout or a details block); forgotten when another note is read. */
+/** Opens or closes the fold at `at` in the open note (a callout or a details block); forgotten when another note is set. */
 export function setFold(at: string, open: boolean): void {
   set(folds, { ...read(folds), [at]: open })
 }

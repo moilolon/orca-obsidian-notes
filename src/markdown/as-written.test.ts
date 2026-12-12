@@ -579,3 +579,25 @@ test('a tab after spaces counts to the next stop of four, and a line that goes o
 test('a details block whose lines are all indented reads as before: its summary the title, its text prose', () => {
   assert.equal(folded('<details>\n    <summary>Title</summary>\n    Body $x$\n</details>'), 'Body `x`\n')
 })
+
+test('a summary is a plain title: entities decoded, every mark its text', () => {
+  const title = (summary: string) => (read(`<details><summary>${summary}</summary>x</details>`)[0] as Extract<Segment, { kind: 'fold' }>).title
+  assert.equal(title('Q &amp; A'), 'Q & A')
+  assert.equal(title('&nbsp;Click to expand'), 'Click to expand')
+  assert.equal(title('&lt;b&gt; &#65;&#x42; &bogus;'), '<b> AB &bogus;')
+  assert.equal(title('See [[Wiki|alias]] and [[Name]]'), 'See alias and Name')
+  assert.equal(title('![](pic.png) Pic'), 'Pic')
+  assert.equal(title('![A cat](pic.png) Pic'), 'A cat Pic')
+  assert.equal(title('![[pic.png]] Pic'), 'Pic')
+  assert.equal(title('<img src="p.png" alt="Logo"> Pic'), 'Logo Pic')
+  assert.equal(title('==High== $x^2$ ~~old~~ *it* `code` **bold**'), 'High x^2 old it code bold')
+})
+
+test('a details block that never closes, or whose summary does not lead it, is no fold', () => {
+  const open = read('<details>\n<summary>Open end</summary>\n\nBody.\n\nMore.')
+  assert.ok(open.every((segment) => segment.kind !== 'fold'), JSON.stringify(open))
+  assert.ok(JSON.stringify(open).includes('**Open end**') && JSON.stringify(open).includes('More.'))
+  const late = read('<details>\nText first.\n<summary>Late</summary>\n\nBody.\n\n</details>')
+  assert.ok(late.every((segment) => segment.kind !== 'fold'), JSON.stringify(late))
+  assert.ok(JSON.stringify(late).includes('**Late**') && !JSON.stringify(late).includes('<summary'))
+})
