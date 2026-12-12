@@ -14,6 +14,25 @@ test('turns an Obsidian callout into its own segment', () => {
   ])
 })
 
+test('an embed of a note is a link wherever a link to a note is: a button in a paragraph, a list and a numbered item, bold text in a callout, a task and a heading', () => {
+  const segments = noteSegments(
+    ['Own line:', '', '![[Garden target#Tools]]', '', '- item ![[Garden target|the target]]', '', '> [!note] T', '> in a callout ![[Garden target]]', '', '- [ ] a task ![[Garden target]]', '', '## Head ![[Garden target]]', '', '1. numbered ![[Garden target]]', '2. [ ] numbered task ![[Garden target]]'].join('\n'),
+    'Doc.md'
+  )
+  const embed = (text: string, target = 'Garden target') => ({ kind: 'note', text, target, embed: true })
+  assert.deepEqual(segments[0], { kind: 'markdown', text: 'Own line:\n' })
+  assert.deepEqual(segments[1], { kind: 'rich', runs: [embed('Garden target#Tools')] })
+  assert.deepEqual(segments[2], { kind: 'list', items: [{ level: 0, marker: '•', runs: [{ kind: 'text', text: 'item ' }, embed('the target')] }] })
+  const callout = segments[3]
+  assert.equal(callout.kind === 'callout' && callout.text, 'in a callout **Garden target**')
+  const task = segments[4]
+  assert.equal(task.kind === 'tasks' && task.items[0].text, 'a task **Garden target**')
+  const heading = segments[5]
+  assert.equal(heading.kind === 'heading' && heading.text, 'Head Garden target')
+  const numbered = segments[6]
+  assert.deepEqual(numbered.kind === 'tasks' && numbered.items.map((item) => item.runs ?? item.text), [[{ kind: 'text', text: 'numbered ' }, embed('Garden target')], 'numbered task **Garden target**'])
+})
+
 test('names an untitled callout after its type and maps unknown types to neutral', () => {
   const [callout] = noteSegments('> [!TIP]\n> Short')
   assert.deepEqual(callout, { kind: 'callout', tone: 'success', title: 'Tip', text: 'Short' })
@@ -81,12 +100,12 @@ test('keeps a callout title plain text, its links included', () => {
 })
 
 test('makes an image on a line of its own a segment, by name or by its path from the note', () => {
-  const segments = noteSegments('Before\n![[pic.png|300]]\n![The plan](../img/plan%201.jpg)\nInline ![[pic.png]] stays\n![[Other note]]\n![web](https://x.y/a.png)', 'Docs/TODO.md')
+  const segments = noteSegments('Before\n![[pic.png|300]]\n![The plan](../img/plan%201.jpg)\nInline ![[pic.png]] stays\n\n![web](https://x.y/a.png)', 'Docs/TODO.md')
   assert.deepEqual(segments, [
     { kind: 'markdown', text: 'Before' },
     { kind: 'image', target: 'pic.png', alt: 'pic.png', width: 300 },
     { kind: 'image', target: 'img/plan 1.jpg', alt: 'The plan' },
-    { kind: 'markdown', text: 'Inline ![pic.png](<pic.png>) stays *(Other note)*', images: [{ src: 'pic.png', alt: 'pic.png', target: 'Docs/pic.png' }] },
+    { kind: 'markdown', text: 'Inline ![pic.png](<pic.png>) stays\n', images: [{ src: 'pic.png', alt: 'pic.png', target: 'Docs/pic.png' }] },
     { kind: 'badges', items: [{ alt: 'web', url: 'https://x.y/a.png' }] }
   ])
 })

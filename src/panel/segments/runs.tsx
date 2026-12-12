@@ -64,7 +64,7 @@ export function Runs(runs: readonly Inline[], heading?: 1 | 2 | 3 | 4) {
       <Button
         size="xs"
         variant="outline"
-        icon={run.kind === 'note' ? 'link' : 'file'}
+        icon={run.kind === 'file' ? 'file' : run.embed ? 'layers' : 'link'}
         disabled={missing}
         tooltip={missing ? text(run.kind === 'note' ? 'linkMissing' : 'fileMissing') : link.path || link.target}
         onPress={() => guarded(async () => (link ? (run.kind === 'note' ? followLink(link) : openFile(link)) : undefined))}
