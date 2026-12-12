@@ -5,15 +5,19 @@
  *
  * @module
  */
-import { eachProse, fenceAfter, mathParts, replaceInProse, stripComments } from './code'
+import { ADDRESS_MAX, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
 import { stripFrontMatter } from './front-matter'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
 /** A target may hold a lone `]`, as in `[[[V] Hours.json]]`: only `]]` ends it. */
-const WIKILINK = /(!?)\[\[((?:[^\]|#]|\](?!\]))+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g
+const WIKILINK = new RegExp(String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 /** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
-const MARKDOWN_LINK = /(!?)\[((?:!\[[^\]]*\]\([^)]*\)|[^\]])*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
+// The image the text may hold has the bounds of an image on its own: past them it is no image and the text stays as written.
+const MARKDOWN_LINK = new RegExp(
+  String.raw`(!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)|[^\]]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
+  'g'
+)
 
 /** An embed's `|200` or `|200x100`: a size, not a name to show. */
 export const EMBED_SIZE = /^\d+(?:x\d+)?$/
@@ -58,6 +62,11 @@ export function replaceNoteLinks(text: string): string {
   })
 }
 
+/** What makes two links one note: the target in lower case, `.md` or not (`Note` and `Note.md` are the one note, as a name and as a file). */
+export function noteKey(target: string): string {
+  return target.toLowerCase().replace(/\.md$/, '')
+}
+
 /**
  * The distinct notes a note links to, in order: `[[wikilinks]]` by their target, Markdown links
  * as the vault path they lead to from `notePath`. Embeds of notes count, each note once; embeds of files, code and comments are left out.
@@ -66,8 +75,7 @@ export function noteLinks(text: string, notePath: string): NoteLink[] {
   const links: NoteLink[] = []
   const seen = new Set<string>()
   const add = (label: string, target: string): void => {
-    // `Note` and `Note.md` are the one note, as a name and as a file.
-    const key = target.toLowerCase().replace(/\.md$/, '')
+    const key = noteKey(target)
     if (!target || seen.has(key)) return
     seen.add(key)
     links.push({ label, target })
@@ -142,7 +150,7 @@ export function fileLineLinks(line: string, notePath: string): NoteLink[] | null
 }
 
 /** `![[pic.png|120]]`: the target, and what follows the bar. */
-const EMBED = /!\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]/g
+const EMBED = new RegExp(String.raw`!\[\[([^\]|#]{1,${WIKI_TARGET_MAX}})(?:\|([^\]]{0,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 
 /**
  * Embedded images in a line of text as Markdown images, which the panel draws (Obsidian finds the
@@ -166,7 +174,7 @@ export function imageEmbedsAsMarkdown(line: string): string {
  * A link reference definition, `[label]: address "title"`: the label, the address and the title. A
  * label holds no bracket and something that is not a space, and does not start with `^` (a footnote).
  */
-const DEFINITION = /^ {0,3}\[(?!\^)([^\][]*[^\][\s][^\][]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+const DEFINITION = /^ {0,3}\[(?!\^)(?=[^\][]*[^\][\s])([^\][]*)\]:[ \t]*(?:<([^>]*)>|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
 /**
  * Whether a line is a link reference definition by itself: `[label]: address`, an optional quoted
@@ -177,25 +185,52 @@ const DEFINITION = /^ {0,3}\[(?!\^)([^\][]*[^\][\s][^\][]*)\]:[ \t]*(?:<([^>]*)>
 export function isReferenceDefinition(line: string): boolean {
   return DEFINITION.test(line.replace(/\r$/, ''))
 }
+
+/** A line that is only a title, `"Title"`, `'Title'` or `(Title)`: where a definition's title may go when it is not on its own line. */
+const TITLE_LINE = /^[ \t]*(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))[ \t]*$/
+
+/** Whether a line is only a title (`TITLE_LINE`). */
+export function isTitleLine(line: string): boolean {
+  return TITLE_LINE.test(line.replace(/\r$/, ''))
+}
+
+/** Whether a line is a definition with no title of its own: one on the line after it is its title. */
+export function definitionTitleOnNextLine(line: string): boolean {
+  const found = DEFINITION.exec(line.replace(/\r$/, ''))
+  return found !== null && found[4] === undefined && found[5] === undefined && found[6] === undefined
+}
 /**
  * `[text][label]` and `[text][]`, with the `!` of an image if there is one, not after a backslash.
  * The text may hold brackets one deep, as an image does (`[![CI][badge]][ci]`).
  */
-const REFERENCE_LINK = /(?<!\\)(!?)\[((?:[^\][]|\[[^\][]*\])+)\]\[([^\][]*)\]/g
+const REFERENCE_LINK = new RegExp(String.raw`(?<!\\)(!?)\[((?:[^\][]|\[[^\][]{0,${LABEL_MAX}}\]){1,${LINK_TEXT_MAX}})\]\[([^\][]{0,${LABEL_MAX}})\]`, 'g')
 /** `[label]` or `![label]`, not after a backslash, nor before `[` or `(`, where it would be another kind of link. */
-const SHORTCUT_LINK = /(?<!\\)(!?)\[([^\][]+)\](?![[(])/g
+const SHORTCUT_LINK = new RegExp(String.raw`(?<!\\)(!?)\[([^\][]{1,${LABEL_MAX}})\](?![[(])`, 'g')
 /** A label in brackets, not after a backslash: what is left of a reference once the note is read. */
-const LABEL = /(?<!\\)\[([^\][]+)\]/g
+const LABEL = new RegExp(String.raw`(?<!\\)\[([^\][]{1,${LABEL_MAX}})\]`, 'g')
 /** What a list item or a callout puts before a task's box or a callout's type. */
 const BEFORE_BOX = /^(?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+$/
 const BEFORE_CALLOUT = /^(?:[ \t]*>)+[ \t]*$/
 /** A link's text or label may hold code, a tag, an image or a wikilink whole, but never a link's destination. */
 const IN_LABEL = (part: string): boolean => !part.startsWith(']')
 
+/**
+ * What comes before `index` on its line when it is only what a list item or a callout puts there (quote
+ * marks, spaces, a marker), found by looking back as far as that goes and no further: null when something
+ * else is there. A line is not read from its start for each label in it.
+ */
+function leadBefore(input: string, index: number): string | null {
+  let start = index
+  while (start > 0 && /[ \t>\-*+0-9.)]/.test(input[start - 1])) start--
+  return start === 0 || input[start - 1] === '\n' ? input.slice(start, index) : null
+}
+
 /** Whether a `[x]` found in a line is a task's box: one character right after a list marker, and a space or the end after it. */
 function isBox(match: RegExpExecArray, label: string): boolean {
   const after = match.input.charAt(match.index + match[0].length)
-  return label.length === 1 && BEFORE_BOX.test(match.input.slice(match.input.lastIndexOf('\n', match.index) + 1, match.index)) && (after === '' || /\s/.test(after))
+  if (label.length !== 1 || !(after === '' || /\s/.test(after))) return false
+  const lead = leadBefore(match.input, match.index)
+  return lead !== null && BEFORE_BOX.test(lead)
 }
 
 /** A label as CommonMark matches it: spaces collapsed, case folded. */
@@ -216,8 +251,11 @@ function referenceKey(label: string): string {
 export function resolveReferenceLinks(lines: readonly string[], code?: readonly boolean[], html?: readonly boolean[]): string[] {
   const defined = new Map<string, { address: string; title?: string }>()
   const where = new Map<number, string>()
+  // The lines that are a definition's title, which no definition is read from.
+  const titled = new Set<number>()
   let fence: string | null = null
   lines.forEach((line, at) => {
+    if (titled.has(at)) return
     const next = fenceAfter(line.replace(/\r$/, ''), fence)
     if (fence !== null || next !== null || code?.[at] || html?.[at]) {
       fence = next
@@ -229,8 +267,16 @@ export function resolveReferenceLinks(lines: readonly string[], code?: readonly 
     const before = at > 0 ? lines[at - 1].replace(/\r$/, '') : ''
     if (before.trim() && !where.has(at - 1) && !/^\s*(?:#{1,6}\s|`{3,}|~{3,})/.test(before)) return
     const key = referenceKey(found[1])
-    if (!defined.has(key)) defined.set(key, { address: found[2] ?? found[3], title: found[4] ?? found[5] ?? found[6] })
+    // No title of its own: a line after it that is only a title is its title, and goes with it.
+    const second = at + 1 < lines.length && !code?.[at + 1] && !html?.[at + 1] ? TITLE_LINE.exec(lines[at + 1].replace(/\r$/, '')) : null
+    const own = found[4] ?? found[5] ?? found[6]
+    const title = own ?? (second ? (second[1] ?? second[2] ?? second[3]) : undefined)
+    if (!defined.has(key)) defined.set(key, { address: found[2] ?? found[3], title })
     where.set(at, key)
+    if (own === undefined && second) {
+      where.set(at + 1, key)
+      titled.add(at + 1)
+    }
   })
   if (!defined.size) return [...lines]
   const target = (label: string): string | undefined => {
@@ -259,10 +305,9 @@ export function resolveReferenceLinks(lines: readonly string[], code?: readonly 
       SHORTCUT_LINK,
       (match) => {
         const [, bang, label] = match
-        const before = match.input.slice(0, match.index)
         if (images && !bang) return undefined
         // A task's box (`- [x]`, any one character) and a callout's type (`> [!note]`) are not references.
-        if (!bang && (isBox(match, label) || (label.startsWith('!') && BEFORE_CALLOUT.test(before)))) return undefined
+        if (!bang && (isBox(match, label) || (label.startsWith('!') && BEFORE_CALLOUT.test(leadBefore(match.input, match.index) ?? '-')))) return undefined
         const to = target(label)
         return to === undefined ? undefined : `${bang}[${label}](${to})`
       },

@@ -5,11 +5,26 @@
  *
  * @module
  */
-import { inlineMathAsCode, mapOutsideFences, replaceInProse } from './code'
+import { CELL_MAX, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
 export const HTML_TAG = /<\/?[a-z][^>]*>/gi
+
+/**
+ * The text with `change` run over what a tag can be found in: up to its last `>`. A tag that opens
+ * and has a `>` after it always closes at the first one, so past the last `>` there is none, and a
+ * line of tags that never close is not scanned to its end from each of them.
+ */
+export function throughTags(text: string, change: (head: string) => string): string {
+  const end = text.lastIndexOf('>') + 1
+  return end === text.length ? change(text) : change(text.slice(0, end)) + text.slice(end)
+}
+
+/** The part of a text a tag can be found in (`throughTags`), to search and not to change. */
+export function tagRegion(text: string): string {
+  return text.slice(0, text.lastIndexOf('>') + 1)
+}
 /** HTML that lays a block out: from such a tag to its closing one the lines stay together. */
 export const HTML_BLOCK_OPEN = /^\s*<(div|p|center|details|table|picture|section)\b[^>]*>/i
 
@@ -43,9 +58,9 @@ export function summaryText(summary: string): string {
   const code: string[] = []
   const keep = (text: string): string => `\uE000${code.push(text) - 1}\uE001`
   const plain = inlineMathAsCode(summary)
-    .replace(/<code\b[^>]*>([\s\S]*?)<\/code\s*>/gi, (_whole, text: string) => keep(text.replace(HTML_TAG, '')))
+    .replace(new RegExp(String.raw`<code\b[^>]{0,${TAG_MAX}}>([\s\S]{0,${SUMMARY_MAX}}?)<\/code\s*>`, 'gi'), (_whole, text: string) => keep(text.replace(HTML_TAG, '')))
     .replace(/`([^`]+)`/g, (_whole, text: string) => keep(text))
-    .replace(/<img\b[^>]*>/gi, (tag) => htmlAttribute(tag, 'alt') || '')
+    .replace(new RegExp(String.raw`<img\b[^>]{0,${IMG_TAG_MAX}}>`, 'gi'), (tag) => htmlAttribute(tag, 'alt') || '')
     .replace(HTML_TAG, '')
     .replace(/!\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, _target: string, alias?: string) => (alias && !/^\d+(?:x\d+)?$/.test(alias) ? alias : ''))
     .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, target: string, alias?: string) => alias || target)
@@ -73,11 +88,13 @@ export function htmlFlag(tag: string, name: string): boolean {
 }
 
 /** A `<summary>` element and the blank lines after it, which go with it. */
-const SUMMARY = String.raw`<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?`
+const SUMMARY = String.raw`<summary\b[^>]{0,${TAG_MAX}}>([\s\S]{0,${SUMMARY_MAX}}?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?`
 /** A summary that leads what a details block holds: nothing but white space before it. */
 const LEADING_SUMMARY = new RegExp(String.raw`^\s*` + SUMMARY, 'i')
-/** A details tag, which opens or closes a block inside, or a summary. */
-const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details\b[^>]*>|` + SUMMARY, 'gi')
+/** A `<summary>` open tag no `</summary>` follows within the bound: a summary too long to read, which leaves the block as written. */
+const UNREAD_SUMMARY = String.raw`(<summary\b)`
+/** A details tag, which opens or closes a block inside, a summary, or one too long to read. */
+const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>|` + SUMMARY + '|' + UNREAD_SUMMARY, 'gi')
 
 /** How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. */
 export type DetailsReading = { fold: true; title: string; body: string } | { fold: false; body: string }
@@ -90,24 +107,34 @@ export type DetailsReading = { fold: true; title: string; body: string } | { fol
  * does not fold, is a bold line of its own where it stands: its Markdown kept, its tags dropped but an
  * `<img>`, which stays whole. The blank lines after a summary go and the line after them keeps its
  * indentation (the summary ended: it may be code); a line right after it, still the block's, loses it,
- * since a blank line between would make it code.
+ * since a blank line between would make it code. A block with an own summary too long to read (past
+ * `SUMMARY_MAX`) is left as written, not a fold with no title and a tag in its body.
  */
 export function readDetails(inner: string, closes: boolean): DetailsReading {
   const leading = LEADING_SUMMARY.exec(inner)
-  if (closes && leading) return { fold: true, title: summaryText(leading[1]), body: ownSummariesAsBold(inner.slice(leading[0].length)).text }
-  const { text, found } = ownSummariesAsBold(inner)
+  if (closes && leading) {
+    const rest = ownSummariesAsBold(inner.slice(leading[0].length))
+    return rest.unread ? { fold: false, body: inner } : { fold: true, title: summaryText(leading[1]), body: rest.text }
+  }
+  const { text, found, unread } = ownSummariesAsBold(inner)
+  if (unread) return { fold: false, body: inner }
   return closes && !found ? { fold: true, title: '', body: text } : { fold: false, body: text }
 }
 
 /** A text's own summaries (outside the details blocks it holds and outside fences) as bold lines, and whether it had one. */
-function ownSummariesAsBold(text: string): { text: string; found: boolean } {
+function ownSummariesAsBold(text: string): { text: string; found: boolean; unread: boolean } {
   let depth = 0
   let found = false
+  let unread = false
   const bolded = mapOutsideFences(text, (outside) => {
     let out = ''
     let at = 0
     for (const match of outside.matchAll(DETAILS_OR_SUMMARY)) {
-      const [whole, closing, summary] = match
+      const [whole, closing, summary, tooLong] = match
+      if (tooLong !== undefined) {
+        if (depth === 0) unread = true
+        continue
+      }
       if (summary === undefined) depth = Math.max(0, depth + (closing ? -1 : 1))
       if (summary === undefined || depth > 0) continue
       found = true
@@ -120,7 +147,7 @@ function ownSummariesAsBold(text: string): { text: string; found: boolean } {
     }
     return out + outside.slice(at)
   })
-  return { text: bolded, found }
+  return { text: bolded, found, unread }
 }
 
 /** The tags a table's cell may hold and keep: inline HTML that Orca's Markdown draws within a line. */
@@ -140,11 +167,11 @@ export function tableMarkdown(block: string): string | null {
   let readable = true
   const rest = block
     .slice(open[0].length, close)
-    .replace(/<\/?(?:thead|tbody|tfoot)\b[^>]*>/gi, '')
-    .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi, (_whole, row: string) => {
+    .replace(new RegExp(String.raw`<\/?(?:thead|tbody|tfoot)\b[^>]{0,${TAG_MAX}}>`, 'gi'), '')
+    .replace(new RegExp(String.raw`<tr\b[^>]{0,${TAG_MAX}}>([\s\S]{0,${ROW_MAX}}?)<\/tr\s*>`, 'gi'), (_whole, row: string) => {
       const cells: string[] = []
       let head = true
-      const left = row.replace(/<(th|td)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (_cell, kind: string, attrs: string, content: string) => {
+      const left = row.replace(new RegExp(String.raw`<(th|td)\b([^>]{0,${TAG_MAX}})>([\s\S]{0,${CELL_MAX}}?)<\/\1\s*>`, 'gi'), (_cell, kind: string, attrs: string, content: string) => {
         if (/\b(?:colspan|rowspan)\s*=/i.test(attrs) || !tagsAllowed(content)) readable = false
         if (kind.toLowerCase() === 'td') head = false
         cells.push(content.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'))
@@ -163,7 +190,7 @@ export function tableMarkdown(block: string): string | null {
 
 /** Whether a cell's content holds only text and the inline tags a Markdown table cell keeps. */
 function tagsAllowed(content: string): boolean {
-  return [...content.matchAll(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi)].every((tag) => CELL_TAGS.has(tag[1].toLowerCase()))
+  return [...content.matchAll(new RegExp(String.raw`<\/?([a-z][a-z0-9]*)\b[^>]{0,${TAG_MAX}}>`, 'gi'))].every((tag) => CELL_TAGS.has(tag[1].toLowerCase()))
 }
 
 /**
@@ -172,6 +199,6 @@ function tagsAllowed(content: string): boolean {
  * (`replaceInProse`): a `<mark>` may hold them whole, a `==` nothing.
  */
 export function readInlineMarks(line: string): string {
-  const marked = replaceInProse(line, /<mark\b[^>]*>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>/gi, (match) => `**${match[1]}**`, () => true)
+  const marked = replaceInProse(line, new RegExp(String.raw`<mark\b[^>]{0,${TAG_MAX}}>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>`, 'gi'), (match) => `**${match[1]}**`, () => true)
   return replaceInProse(marked, /==(?=\S)([^=\n]+?)(?<=\S)==/g, (match) => `**${match[1]}**`)
 }

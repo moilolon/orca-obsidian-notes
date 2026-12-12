@@ -21,7 +21,7 @@ code.
 - `src/markdown/`: a note's text into what the panel draws. Pure: each module imports only the
   files beside it (`pure.test.ts` checks it), since the panel loads them and the worker reads
   them too, for the backlinks and the tags. `types.ts` (the segments and their pieces),
-  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
+  `segments.ts` (`noteSegments`, the one way a note becomes segments: headings, callouts, tasks, numbered ones included (`1. [ ]`, `1) [ ]`: the task carries its `marker`, and a numbered list that holds a task is the panel's from its first line to its last, but an item of indented code splits it (tasks, Markdown, tasks), an item that is no task a `plain` one drawn with its marker and no box, so Orca's `Markdown` numbers none of it; `renumberRun` says whether ticking a numbered task that recurs can renumber its list, and the task carries the answer as `renumber`),
   wrapped lines joined because Orca's `Markdown` breaks wherever the file does (but never
   indented code outside a list, display math, a setext underline, a link reference definition or a
   line of a definition list), README HTML blocks read like the rest of the note with their `align`
@@ -31,7 +31,7 @@ code.
   label, the three forms and their images, a task's box and a callout's type excepted) and their
   definitions blanked but one a label left in brackets names, so no address is lost, an embedded image in a line a Markdown image, math as code (display
   math a fence, inline `$x$` inline code: it cannot be typeset), a highlight bold, an inline
-  footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden, `<www.…>` without its brackets; an embedded image is a Markdown image only in the `Markdown` that has its images mapped, never in a callout, a task, a plain numbered item or a heading; no pass rewrites inside code, an HTML tag, an image (an embed's caption included), a link's destination, a wikilink or an address: each goes through `replaceInProse` (`code.ts`), whose `WHOLE` is the one list of what stays whole, and the runs read it too; a code block, fenced or indented, a quote's and a callout's included, is code for every pass, the block ones too, and draws as written: `codeLines` (`segments.ts`) is the one answer to which lines are: an indented one is four columns (a tab to the next stop of four) past where its container's text starts, the margin, a quote's or a list item's, after a blank line, so a line that goes on a paragraph, a list item's second paragraph, a nested list or a line right after a reference definition is none; a reference is not read inside math or in an HTML table handed on whole (whose labels keep their definitions in view), and a task's box keeps none; display math in a list item keeps the item's indentation; an inline `<!--` that never closes, or one inside a tag, is text; a reference definition is only a line `isReferenceDefinition` says so that does not go on a paragraph or list item; a
+  footnote `^[text]` a reference footnote whose text ends its piece, a block id `^id` hidden, `<www.…>` without its brackets; an embedded image is a Markdown image only in the `Markdown` that has its images mapped, never in a callout, a task, a plain numbered item or a heading; no pass rewrites inside code, an HTML tag, an image (an embed's caption included), a link's destination, a wikilink or an address: each goes through `replaceInProse` (`code.ts`), whose `WHOLE` is the one list of what stays whole, and the runs read it too; a code block, fenced or indented, a quote's and a callout's included, is code for every pass, the block ones too, and draws as written: `codeLines` (`segments.ts`) is the one answer to which lines are: an indented one is four columns (a tab to the next stop of four) past where its container's text starts, the margin, a quote's or a list item's, after a blank line, so a line that goes on a paragraph, a list item's second paragraph, a nested list or a line right after a reference definition is none, while an item whose own text starts five columns or more past its marker is code, and a paragraph indented less than an item's text ends the item (a block after it is the margin's); a definition's title on the line after it (`"t"`, `'t'` or `(t)`) is the definition's, read into the link and hidden with it; a reference is not read inside math or in an HTML table handed on whole (whose labels keep their definitions in view), and a task's box keeps none; display math in a list item keeps the item's indentation; an inline `<!--` that never closes, or one inside a tag, is text; a reference definition is only a line `isReferenceDefinition` says so that does not go on a paragraph or list item; a
   callout inside a callout is one of `nested` and drawn as a `Callout` inside the outer one; a callout whose type is followed by `-` or `+` (`[!note]-`) carries `fold`, `closed` or `open`, and any other has none),
   `front-matter.ts` (properties
   and tags, and `frontMatterBlock`, the block as the file has it), `links.ts` (the notes and files a note links to), `inline.ts` (a line as runs, see
@@ -55,6 +55,24 @@ code.
   `refs.ts` (the issues and pull requests a line refers to, as `owner/repo#123` or a GitHub or
   GitLab address, each as a short name and an address built from the text alone: nothing is
   fetched).
+    - Time: a note is read in time that grows with its size, never with its square (`long-lines.test.ts`
+      holds it on lines of every opening mark that never closes, long paragraphs, lists, tables and quotes).
+      A pattern that starts at an opening mark and scans for its closing one is bounded, each bound a
+      constant of `code.ts` that every pattern reading the construct shares, so one construct is read
+      to one length everywhere (past a bound the text stays as written, whole, never half-read): a
+      link's text 1,000 (`LINK_TEXT_MAX`), an image's alt 1,000 (`IMAGE_ALT_MAX`), an address 2,000
+      (`ADDRESS_MAX`, an image inside a link takes the same), a title 1,000 (`TITLE_MAX`), a wikilink's
+      target 300, heading 300 and alias 500 (`WIKI_*_MAX`, 1,102 whole), a reference label 999 as
+      CommonMark has it (`LABEL_MAX`), an inline footnote 2,000 (`FOOTNOTE_MAX`), a tag 1,000, an
+      `<img>` tag and a `<summary>` 2,000, a table cell 5,000 and a row 20,000. A `data:` address is
+      read whole, to its closing parenthesis (`DATA_ADDRESS`): it excludes brackets, so no two marks
+      scan the same characters and the read stays linear. Two bounded runs that can match the same
+      characters cost their product, so they are kept apart (a title must start after white space).
+      An HTML block nests at most 8 deep (`MAX_NESTING`), a `<details>` or any other: one deeper is its lines as written; a `<details>` whose summary is
+      over its bound is left as written. A tag is searched only up to the
+      last `>` of the text (`throughTags`), where one that opens always closes; and what a paragraph, a
+      line or a pass learns about the text after it is worked out once, not again from each line. A new
+      pattern of the kind is bounded the same way, from a constant, and gets a line in that test.
 - `src/panel/`: laid out like Orca's own sidebars.
     - `panel.tsx`: the shell. A head with back and forward through the views and notes shown,
       as in a browser, "back to top", the vault and its actions; a band of segments, as Orca's
@@ -259,8 +277,9 @@ code.
   `runs` and is drawn by `Runs` as pieces of that same `Heading`, so its size, color and case are the plain
   one's: no `Text` nests in it, so emphasis, strong, strikethrough, highlight and code read as plain text; web
   links and issue references are `Link`s, links to notes and files pressable buttons; an image is its alt text
-  in parentheses, never a Markdown image. `text` is always the plain one (the section's name and color, what
-  `[[Note#Heading]]` matches); `headingText` drops `~~` too, and its only other reader, a callout's title,
+  in parentheses, never a Markdown image. `text` is always the plain one: what a heading with no `runs` draws, and the note's title when it is
+  the `#` one that opens it. A section's color comes from its place among the note's `##` headings
+  (`sections.ts`); nothing matches the `#Heading` of a link against a heading's text. `headingText` drops `~~` too, and its only other reader, a callout's title,
   wants it plain as well.
 - The line under a `###` or `####` heading is as long as its text by layout, not by measuring:
   the worker cannot know the font Orca is set to. A `Box` in a `Row` is as wide as the heading

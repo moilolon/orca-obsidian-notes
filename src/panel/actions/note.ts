@@ -6,7 +6,7 @@
 import { read, set } from '../host'
 import { plugin } from '../plugin'
 import { frontMatterBlock, frontMatterProperties } from '../../markdown/front-matter'
-import { fileLinks, noteLinks } from '../../markdown/links'
+import { fileLinks, noteKey, noteLinks } from '../../markdown/links'
 import { onlyLineFeeds } from '../../markdown/task-note-edit'
 import { taskNote } from '../../markdown/task-note'
 import { folderCrumbs } from '../../markdown/sections'
@@ -72,10 +72,10 @@ export async function openNote(path: string, show: boolean = true, record: boole
   const onLines = [...allSegments(segments).flatMap((segment) => (segment.kind === 'files' ? segment.items : [])), ...properties.flatMap((property) => property.files || [])]
   const [links, files, placed] = await Promise.all([resolveLinks(noteLinks(answer.text, answer.path)), resolveFiles(fileLinks(answer.text, answer.path)), resolveFiles(onLines)])
   // The notes a task note's projects link to, resolved after the text's links, so a missing one is drawn as a missing link is. Only a task note's, and a note already linked or named twice is listed once: any other note lists what it did.
-  const seen = new Set(links.map((link) => link.target.toLowerCase()))
+  const seen = new Set(links.map((link) => noteKey(link.target)))
   const projects = (taskNote(properties) ? properties : [])
     .filter((property) => property.label.trim().toLowerCase() === 'projects')
-    .flatMap((property) => (property.notes || []).flatMap((target) => (target && !seen.has(target.toLowerCase()) && seen.add(target.toLowerCase()) ? [{ label: target, target }] : [])))
+    .flatMap((property) => (property.notes || []).flatMap((target) => (target && !seen.has(noteKey(target)) && seen.add(noteKey(target)) ? [{ label: target, target }] : [])))
   links.push(...(await resolveLinks(projects)))
   // The folds pressed belong to the note they were pressed in: they go when another note is set, not while its links are awaited.
   if (changed) set(folds, {})

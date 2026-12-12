@@ -6,6 +6,44 @@
  * @module
  */
 
+/**
+ * The bounds of the patterns that scan from an opening mark to its closing one: without them each mark
+ * that never closes scans to the end of the line, and a line of such marks costs the square of its length.
+ * One number for each construct, whichever pattern reads it (a construct read in two places has the one
+ * bound in both, or one half-reads it), and at a bound the text stays as written, whole.
+ */
+/** The text of a link, `[text](address)`, and the alt text of an image. */
+export const LINK_TEXT_MAX = 1000
+export const IMAGE_ALT_MAX = 1000
+/** A link's or an image's address (the web ones of Maps or SharePoint reach a thousand), and its title. */
+export const ADDRESS_MAX = 2000
+export const TITLE_MAX = 1000
+/** A wikilink's target (a file name is at most 255, with a few folders), its heading and its alias. */
+export const WIKI_TARGET_MAX = 300
+export const WIKI_HEADING_MAX = 300
+export const WIKI_ALIAS_MAX = 500
+/** A whole wikilink, `[[target#heading|alias]]` less its brackets: every part at its bound, and the `#` and the `|`. */
+export const WIKI_WHOLE_MAX = WIKI_TARGET_MAX + WIKI_HEADING_MAX + WIKI_ALIAS_MAX + 2
+/** A reference label, as CommonMark has it. */
+export const LABEL_MAX = 999
+/** An inline footnote `^[text]`, in pieces (a character, or a link or an image with its brackets). */
+export const FOOTNOTE_MAX = 2000
+/** The attributes of an HTML tag, and of an `<img>`, which may hold a long `alt` or a `src`. */
+export const TAG_MAX = 1000
+export const IMG_TAG_MAX = 2000
+/** The text of a `<summary>` or of a `<code>` in one, a table cell and a table row. */
+export const SUMMARY_MAX = 2000
+export const CELL_MAX = 5000
+export const ROW_MAX = 20000
+/**
+ * A `data:` address, the one an address bound would always cut (a picture written in the note): it has no
+ * space, parenthesis, angle or bracket, so it is read whole to its end. That is linear without a bound,
+ * since the scan stops at the next `]` or `[` and no two marks scan the same characters.
+ */
+export const DATA_ADDRESS = String.raw`data:[^\s()[\]<>]*`
+/** The destination of an image inside a link's text, as it was always read: up to the first `)`, spaces and a title included (`[![x](my pic.png)](Note.md)`); a `data:` address is read whole first. */
+export const INNER_DESTINATION = String.raw`(?:${DATA_ADDRESS}(?=\))|[^)]{0,${ADDRESS_MAX}})`
+
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
@@ -28,11 +66,20 @@ const COMMENT_OPEN = /(`+)|%%|<!--/g
 /** The inline code that starts where `lastIndex` is: a copy of `INLINE_CODE` of its own, since `matchAll` reads the lastIndex of the one it is given. */
 const CODE_HERE = /(`+)[\s\S]*?\1/y
 
-/** Whether a `-->` comes after `from` in the line, or in the lines after it up to a blank one. */
-function closesAhead(lines: readonly string[], at: number, from: number): boolean {
-  if (lines[at].includes('-->', from)) return true
-  for (let next = at + 1; next < lines.length && lines[next].trim(); next++) if (lines[next].includes('-->')) return true
-  return false
+/**
+ * Whether a `-->` comes after `from` in the line, or in the lines after it up to a blank one. What
+ * the lines after it hold is worked out once for the whole text (`below`, filled as it is first
+ * asked): a line of many `<!--`, or a paragraph of lines with one each, is not searched again from each.
+ */
+function closesAhead(lines: readonly string[], at: number, from: number, below: { closes?: boolean[]; last: number[] }): boolean {
+  if ((below.last[at] ??= lines[at].lastIndexOf('-->')) >= from) return true
+  if (!below.closes) {
+    // From the last line to the first: a line closes below when the next one is not blank and holds a `-->` or closes below.
+    const closes: boolean[] = new Array<boolean>(lines.length).fill(false)
+    for (let line = lines.length - 2; line >= 0; line--) closes[line] = Boolean(lines[line + 1].trim()) && (lines[line + 1].includes('-->') || closes[line + 1])
+    below.closes = closes
+  }
+  return below.closes[at]
 }
 
 /**
@@ -51,6 +98,7 @@ export function stripComments(text: string, origins?: number[], code?: readonly 
   // Which comment the line is in, if any: Obsidian's closes with `%%`, HTML's with `-->`.
   let inComment: 'obsidian' | 'html' | null = null
   const lines = text.split('\n')
+  const below: { closes?: boolean[]; last: number[] } = { last: [] }
   for (let at = 0; at < lines.length; at++) {
     const cr = lines[at].endsWith('\r')
     const line = cr ? lines[at].slice(0, -1) : lines[at]
@@ -97,7 +145,7 @@ export function stripComments(text: string, origins?: number[], code?: readonly 
         const span = CODE_HERE.exec(line)?.[0] ?? open[0]
         out += span
         from = open.index + span.length
-      } else if (open[0] === '<!--' && (code?.[at] || insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4)))) {
+      } else if (open[0] === '<!--' && (code?.[at] || insideTag((parts ??= wholeParts(line)), open.index) || (line.slice(0, open.index).trim() && !closesAhead(lines, at, open.index + 4, below)))) {
         // Inside a line, a `<!--` that never closes is text: only one that starts a line opens a block that runs on.
         // Nor is one inside an HTML tag (`alt="<!-- x"`) a comment: the tag stays whole.
         out += open[0]
@@ -187,9 +235,9 @@ const WHOLE = new RegExp(
     /(`+)[\s\S]*?\1/.source,
     /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
     /<(?:https?:|mailto:)[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>/.source,
-    /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
-    /\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+"[^"\n]*")?\)/.source,
-    /!?\[\[(?:[^\]\n]|\](?!\]))+\]\]/.source,
+    String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    String.raw`!?\[\[(?:[^\]\n]|\](?!\])){1,${WIKI_WHOLE_MAX}}\]\]`,
     // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
     /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source
   ].join('|'),
@@ -230,6 +278,25 @@ export function outsideWhole(parts: readonly WholePart[], from: number, to: numb
 }
 
 /**
+ * Whether a piece is held whole by one of `extras`, which are in order: the pieces are found by halving,
+ * with the furthest end among those that start no later, which is worked out once for all of them.
+ */
+function coverage(extras: readonly WholePart[]): (part: WholePart) => boolean {
+  const reach: number[] = []
+  extras.forEach((extra, at) => reach.push(Math.max(extra.to, at ? reach[at - 1] : 0)))
+  return (part) => {
+    let low = 0
+    let high = extras.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (extras[middle].from <= part.from) low = middle + 1
+      else high = middle
+    }
+    return low > 0 && part.to <= reach[low - 1]
+  }
+}
+
+/**
  * The line with each match of `pattern` (global) replaced by `replace`, but where the match would
  * reach inside a whole piece (`WHOLE`, and the pieces `more` adds, which hold whatever they cover) or
  * hold one `holds` does not allow, or `replace` answers undefined: there the line stays as written,
@@ -242,9 +309,8 @@ export function replaceInProse(
   holds?: (part: string) => boolean,
   more: readonly WholePart[] = []
 ): string {
-  const parts = more.length
-    ? [...wholeParts(line).filter((part) => !more.some((extra) => extra.from <= part.from && part.to <= extra.to)), ...more].sort((a, b) => a.from - b.from)
-    : wholeParts(line)
+  const covered = coverage(more)
+  const parts = more.length ? [...wholeParts(line).filter((part) => !covered(part)), ...more].sort((a, b) => a.from - b.from) : wholeParts(line)
   // A copy of its own: `replace` may search with the same pattern (a link's text inside a link).
   const search = new RegExp(pattern.source, pattern.flags)
   let out = ''

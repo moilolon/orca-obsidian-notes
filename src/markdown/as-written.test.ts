@@ -727,3 +727,93 @@ test('details nested to three depths, each closed or not, its summary leading, l
   }
   assert.equal(inputs, 216)
 })
+
+test('a paragraph indented one to three columns after a list ends the list, and an indented block after it is code', () => {
+  const after = '- a\n\n Para at col 1\n\n    $x$ ==y== <www.e.com>'
+  assert.equal(only(after), '- a\n\n Para at col 1\n\n    $x$ ==y== <www.e.com>')
+  assert.equal(only('1. a\n\n  Para at col 2 $z$\n\n    $x$ ==y=='), '1. a\n\n  Para at col 2 `z`\n\n    $x$ ==y==')
+  // A line at the item's own text is still the item's, so what follows it as code is not (it is prose of the item).
+  assert.equal(only('- a\n\n  second $x$\n\n    still the item ==y=='), '- a\n\n  second `x`\n\n    still the item **y**')
+  // A nested list ends at a paragraph that is left of its text but not of the outer one.
+  assert.equal(only('- a\n  - b\n\n  para of a\n\n      $x$ code'), '- a\n  - b\n\n  para of a\n\n      $x$ code')
+  // A paragraph at the margin ends it as before.
+  assert.equal(only('- a\n\nPara\n\n    $x$ ==y=='), '- a\n\nPara\n\n    $x$ ==y==')
+})
+
+test('a list item whose own text is indented code, five or more spaces after the marker, is code', () => {
+  assert.equal(only('-     $x$ ==y== <www.e.com>'), '-     $x$ ==y== <www.e.com>')
+  assert.equal(only('1.      $x$ ==y=='), '1.      $x$ ==y==')
+  assert.equal(only('- a\n-     $x$ ==y==\n- b $z$'), '- a\n-     $x$ ==y==\n- b `z`')
+  // Its code goes on at four columns past the item's text, and four spaces after the marker are no code.
+  assert.equal(only('-     $x$\n      $y$\n\n  after $z$'), '-     $x$\n      $y$\n\n  after `z`')
+  assert.equal(only('-    $x$'), '-    `x`')
+  // A box in it is no task, and the note's task list does not take it.
+  assert.deepEqual(read('-     [ ] not a task').map((segment) => segment.kind), ['markdown'])
+})
+
+test('a definition whose title is on the next line is read with its title, and hidden with it', () => {
+  assert.equal(only('See [r].\n\n[r]: https://r.com\n  "Title"'), 'See [r](https://r.com "Title").\n\n\n')
+  assert.equal(only('See [r].\n\n[r]: https://r.com\n    "Title"'), 'See [r](https://r.com "Title").\n\n\n')
+  assert.equal(only("See [r].\n\n[r]: https://r.com\n  'Title'"), 'See [r](https://r.com "Title").\n\n\n')
+  assert.equal(only('See [r].\n\n[r]: https://r.com\n  (Title)'), 'See [r](https://r.com "Title").\n\n\n')
+  // A title on the definition's own line wins, a line of text after it is text, and a definition kept in view keeps its title line.
+  assert.equal(only('[r]: https://r.com "Own"\n  "Next"'), '\n  "Next"')
+  assert.equal(only('[r]: https://r.com\n  "Title" and more'), '\n  "Title" and more')
+  assert.equal(only('Label in brackets \\[r] and [r][].\n\n[r]: https://r.com\n  "Title"').includes('"Title"'), true)
+})
+
+test('a wikilink is read to the same length wherever it is read: the bounds of its parts, whole', () => {
+  const long = `[[${'F/'.repeat(100)}Note#${'h'.repeat(100)}|alias $x$ ==y==]]`
+  assert.ok(long.length > 300 && long.length < 1100)
+  const [callout] = noteSegments(`> [!note] T\n> ${long} text`, 'Note.md')
+  assert.ok(callout.kind === 'callout' && callout.text === '**alias $x$ ==y==** text', JSON.stringify(callout))
+  assert.deepEqual(noteLinks(long, 'Note.md').map((link) => link.target), [`${'F/'.repeat(100)}Note`])
+  // Past the bound of a part it is no link, in the list and in the callout alike: as written, whole.
+  const tooLong = `[[${'a'.repeat(301)}]] $x$`
+  assert.deepEqual(noteLinks(tooLong, 'Note.md'), [])
+  assert.equal(only(tooLong), `[[${'a'.repeat(301)}]] \`x\``)
+})
+
+test('an image inside a link is read with the bounds of an image on its own, and past them the text stays as written, whole', () => {
+  const kinds = (text: string) => noteSegments(`- ${text}`, 'Docs/Note.md')
+  const long = `[![${'a'.repeat(400)}](pic.png)](Target.md)`
+  const [list] = kinds(long)
+  assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'note' && run.target === 'Docs/Target.md'), JSON.stringify(list))
+  assert.deepEqual(noteLinks(long, 'Docs/Note.md').map((link) => link.target), ['Docs/Target.md'])
+  assert.deepEqual(fileLinks(long, 'Docs/Note.md'), [])
+  const tooLong = `[![${'a'.repeat(1001)}](pic.png)](Target.md)`
+  assert.deepEqual(noteLinks(tooLong, 'Docs/Note.md'), [])
+  assert.deepEqual(fileLinks(tooLong, 'Docs/Note.md'), [])
+  assert.deepEqual(kinds(tooLong).map((segment) => segment.kind), ['markdown'])
+})
+
+test('a data: address is read whole: its == is no highlight, and a link around the image stays a link', () => {
+  const data = `data:image/png;base64,${'A'.repeat(3000)}==`
+  const text = `a ![x](${data}) b ![y](${data}) c ==d==`
+  assert.equal(only(text), `a ![x](${data}) b ![y](${data}) c **d**`)
+  assert.deepEqual(noteLinks(`[![x](${data})](Target.md)`, 'Note.md').map((link) => link.target), ['Target.md'])
+})
+
+test('a web address of up to 2,000 characters is a link when its line becomes runs', () => {
+  const address = `https://e.com/${'a'.repeat(1500)}`
+  const [list] = noteSegments(`- [[Note]] [t](${address})`, 'Note.md')
+  assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'link' && run.href === address), JSON.stringify(list))
+})
+
+test('a summary past its bound leaves the block as written, not a fold with no title', () => {
+  const block = `<details>\n<summary>${'x'.repeat(2500)}</summary>\nbody ==y==\n</details>`
+  const segments = noteSegments(block, 'Note.md')
+  assert.ok(segments.every((segment) => segment.kind !== 'fold'), JSON.stringify(segments).slice(0, 300))
+  const text = segments.map((segment) => (segment.kind === 'markdown' ? segment.text : '')).join('')
+  assert.ok(text.includes(`<summary>${'x'.repeat(2500)}</summary>`) && text.includes('body'), text.slice(0, 200))
+  // One that is read still folds.
+  assert.equal(noteSegments('<details>\n<summary>Title</summary>\nbody\n</details>', 'Note.md')[0].kind, 'fold')
+})
+
+test('an image inside a link may have spaces in its destination, as it always could', () => {
+  for (const text of ['[![x](my pic.png)](Target.md)', '[![x](my pic.png "t")](Target.md)']) {
+    assert.deepEqual(noteLinks(text, 'Docs/Note.md').map((link) => link.target), ['Docs/Target.md'], text)
+    const [list] = noteSegments(`- ${text}`, 'Docs/Note.md')
+    assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'note' && run.target === 'Docs/Target.md'), text)
+  }
+})

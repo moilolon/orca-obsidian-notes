@@ -1,0 +1,69 @@
+import { assert, test } from 'orca/testing'
+import { noteTags } from './front-matter'
+import { fileLinks, noteLinks } from './links'
+import { noteSegments } from './segments'
+
+/** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
+const SIZE = 20_000
+/** Loose: a few times what a machine needs for the linear passes, so a slow runner does not fail it. */
+const LIMIT_MS = 4000
+
+/** What the reader and the worker run over a note: its segments, its links to notes and files, and its tags. */
+function readAll(text: string): void {
+  noteSegments(text, 'Docs/Note.md')
+  noteLinks(text, 'Docs/Note.md')
+  fileLinks(text, 'Docs/Note.md')
+  noteTags(text)
+}
+
+/** `unit` repeated up to `SIZE` characters. */
+const repeated = (unit: string): string => unit.repeat(Math.ceil(SIZE / unit.length))
+
+/** The time `readAll` takes, failing the test past the limit. */
+function inTime(name: string, text: string): void {
+  const started = performance.now()
+  readAll(text)
+  const took = performance.now() - started
+  assert.ok(took < LIMIT_MS, `${name}: ${Math.round(took)} ms for ${text.length} characters`)
+}
+
+test('a long line of an opening mark that never closes is read in time that grows with its length', () => {
+  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "']) {
+    inTime(`line of ${JSON.stringify(mark)}`, repeated(mark))
+  }
+  inTime('line of one-line definitions', repeated('[a]: b '))
+  inTime('a label of spaces', `[${' '.repeat(SIZE)}`)
+  inTime('a label of one long word', `[${'a'.repeat(SIZE)}`)
+})
+
+test('the same marks on the lines of a paragraph, a list, a task list, a table, a quote and a callout, in time too', () => {
+  const lines = '[a ![b [[c ^[d <e $f ==g\n'
+  inTime('paragraph', repeated(lines))
+  inTime('list', repeated(`- ${lines}`))
+  inTime('wrapped list', repeated('- item [a\n  ![b [[c\n'))
+  inTime('tasks', repeated(`- [ ] ${lines}`))
+  inTime('numbered tasks', repeated(`1. [ ] ${lines}`))
+  inTime('table', repeated('| [a | ![b | [[c |\n'))
+  inTime('quote', repeated(`> ${lines}`))
+  inTime('callout', `> [!note] Title\n${repeated(`> ${lines}`)}`)
+  inTime('headings', repeated(`## ${lines}`))
+  inTime('one long task', `- [ ] ${repeated('[a ![b [[c ^[d <e ')}`)
+  inTime('one long table row', `| ${repeated('[a ![b [[c ')}`)
+  inTime('one long callout line', `> [!note] t\n> ${repeated('[a ![b [[c ^[d <e ')}`)
+})
+
+test('a paragraph of thousands of wrapped lines is joined in time that grows with its length', () => {
+  inTime('plain lines', 'wrapped text of one line here\n'.repeat(12_000))
+  inTime('lines with marks', '[a] ==b== $c$ `d` <e> [[f]]\n'.repeat(8_000))
+  inTime('display math openers', '$$ a\n'.repeat(20_000))
+  inTime('html comment openers', 'x <!-- a\n'.repeat(20_000))
+  inTime('tags that never close', '<img\n<tr><td>\n<details><summary>\n'.repeat(5_000))
+})
+
+test('references, nested lists, many images and chunks of a very long line are read in time too', () => {
+  inTime('references', `${repeated('[a][b] [c] [d] ')}\n\n[c]: https://c.com\n[b]: https://b.com`)
+  inTime('labels in brackets', repeated('[a] '))
+  inTime('nested list', Array.from({ length: 400 }, (_unused, level) => `${' '.repeat(level * 2)}- item\n`).join(''))
+  inTime('html table', `<table>\n${repeated('<tr><td>a</td><td>')}\n</table>`)
+  inTime('chunks of one long line', 'a'.repeat(SIZE * 2))
+})

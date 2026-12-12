@@ -58,7 +58,7 @@ export function Runs(runs: readonly Inline[], heading?: 1 | 2 | 3 | 4) {
       continue
     }
     flush()
-    const link = run.kind === 'note' ? findLink(open?.links, run.target) : findLink(open?.files, run.target)
+    const link = run.kind === 'note' ? findLink(open?.links, run.target, true) : findLink(open?.files, run.target)
     const missing = !link || link.path === null
     pieces.push(
       <Button

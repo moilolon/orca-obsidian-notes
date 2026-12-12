@@ -32,7 +32,7 @@ export type Segment =
   /** `images`: the vault images it shows, which the panel points at their copies in the plugin. */
   | { kind: 'markdown'; text: string; images?: InlineImage[]; align?: Align }
   /**
-   * `text` is the heading without its marks (its section's name, what a link to it matches). `runs`: set on a
+   * `text` is the heading without its marks: what a heading with no `runs` draws, and the note's title when it is the `#` one that opens the note. A section's color comes from its place among the note's `##` headings (`sections.ts`), not from the text. `runs`: set on a
    * `##` or deeper heading whose text has marks, a link or an image, which the panel draws as pieces of a Heading
    * so the links can be pressed; a `#` one has none, and is `markdown`. `icon`: a vault image before the text,
    * as READMEs open (`# <img src="icon.png"> Name`).
