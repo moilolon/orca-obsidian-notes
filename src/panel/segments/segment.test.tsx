@@ -107,3 +107,42 @@ test('a details block inside a details block folds on its own, and what is insid
   assert.ok(!shows(view, 'Outer text'))
   await view.unmount()
 })
+
+function find(node: unknown, match: (item: { type?: string; props?: Record<string, unknown>; children?: unknown[] }) => boolean, found: unknown[] = []): unknown[] {
+  if (typeof node !== 'object' || node === null) return found
+  const item = node as { type?: string; props?: Record<string, unknown>; children?: unknown[] }
+  if (match(item)) found.push(item)
+  item.children?.forEach((child) => find(child, match, found))
+  return found
+}
+
+test('a plain heading is drawn as before; one with marks or links is pieces of the same Heading, links pressable, no Markdown', async () => {
+  const kinds = (tree: unknown, type: string) => find(tree, (item) => item.type === type).length
+  const plain = JSON.parse(await drawn('### Plain heading')) as unknown
+  assert.deepEqual([kinds(plain, 'Heading'), kinds(plain, 'Markdown')], [1, 0])
+  const styled = JSON.parse(await drawn('### A *slanted* **strong** `code` [link](https://e.com)')) as unknown
+  assert.deepEqual([kinds(styled, 'Heading'), kinds(styled, 'Markdown'), kinds(styled, 'Link'), kinds(styled, 'Text'), kinds(styled, 'Code')], [1, 0, 1, 0, 0])
+  const linked = JSON.parse(await drawn('## See [[Garden target]] now')) as unknown
+  assert.deepEqual([kinds(linked, 'Heading'), kinds(linked, 'Button')], [2, 1])
+  const deep = JSON.parse(await drawn('#### Deep [[Garden target]]')) as unknown
+  assert.equal(kinds(deep, 'Button'), 1)
+  const logo = await drawn('## Logo ![logo](assets/icon.png)')
+  assert.ok(logo.includes('Logo (logo)') && !logo.includes('icon.png') && !logo.includes('"type":"Markdown"'), logo)
+  const top = JSON.parse(await drawn('# Top [link](https://e.com)')) as unknown
+  assert.deepEqual([kinds(top, 'Markdown'), kinds(top, 'Heading')], [1, 0])
+})
+
+test('an embed of a note in a heading is a button in the heading, not a picture', async () => {
+  const tree = JSON.parse(await drawn('### Plan ![[Garden target]]')) as unknown
+  assert.equal(find(tree, (item) => item.type === 'Button').length, 1)
+  assert.equal(find(tree, (item) => item.type === 'Markdown' || item.type === 'Image').length, 0)
+})
+
+test('a heading inside a fold is drawn as one outside: pieces of Orca\'s Heading, its links pressable', async () => {
+  const view = await mounted('<details open>\n<summary>S</summary>\n\n### A **strong** [[Garden target]] heading\n\n</details>')
+  assert.deepEqual(view.errors, [])
+  assert.equal(view.findAll({ type: 'Heading' }).length, 2)
+  assert.equal(view.findAll({ type: 'Button' }).length, 1)
+  assert.equal(view.findAll({ type: 'Markdown' }).length, 0)
+  await view.unmount()
+})

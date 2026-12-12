@@ -666,7 +666,12 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       const level = headingLevel(heading[1])
       const icon = headingIcon(lines[i], notePath)
       const raw = heading[2].replace(HTML_TAG, '').trim()
-      segments.push({ kind: 'heading', level, text: headingText(raw), markdown: `${'#'.repeat(level)} ${raw}`, ...(icon ? { icon } : {}) })
+      const text = headingText(raw)
+      // A `##` or deeper heading with anything in it (marks, a link, an image) is drawn as runs, so every piece is
+      // a Heading of its level; a `#` one stays Markdown, which draws a link in it but not a link to a note.
+      const written = HEADING.exec(lines[i].replace(HTML_TAG, ''))?.[2] ?? ''
+      const form = level > 1 && (text !== raw || needsRuns(written, notePath)) ? { runs: inlineRuns(written, notePath) } : {}
+      segments.push({ kind: 'heading', level, text, markdown: `${'#'.repeat(level)} ${raw}`, ...form, ...(icon ? { icon } : {}) })
       continue
     }
     const start = CALLOUT_START.exec(line)

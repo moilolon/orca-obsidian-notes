@@ -250,6 +250,18 @@ code.
   count together, each once, those reached only by `import type` included; a test, or a file no
   entry loads, does not count. The worker and the panel come to exactly 64: a new module needs
   another merged or removed.
+- What draws a heading (`segments/heading.tsx`, `HeadingText`) is set by the segment: `#` is always
+  Orca's `Markdown` of `markdown` (its size is not Orca's `Heading`'s, and nothing else matches it, so a
+  `#` heading with a link to a note shows it bold and nothing presses it; a web link in it opens). A
+  `##` to `####` heading with nothing in it is Orca's `Heading` of `text` (a `####` the small semibold
+  `Text`). One with anything in it, which `headingText` would drop (emphasis, strong, strikethrough,
+  highlight, code, a link, an image, an escape) or a link to a note or a file or an issue reference, carries
+  `runs` and is drawn by `Runs` as pieces of that same `Heading`, so its size, color and case are the plain
+  one's: no `Text` nests in it, so emphasis, strong, strikethrough, highlight and code read as plain text; web
+  links and issue references are `Link`s, links to notes and files pressable buttons; an image is its alt text
+  in parentheses, never a Markdown image. `text` is always the plain one (the section's name and color, what
+  `[[Note#Heading]]` matches); `headingText` drops `~~` too, and its only other reader, a callout's title,
+  wants it plain as well.
 - The line under a `###` or `####` heading is as long as its text by layout, not by measuring:
   the worker cannot know the font Orca is set to. A `Box` in a `Row` is as wide as the heading
   it holds, and under it a `Box` 3 pixels tall holds an `Image` (`size="full"`, `fit="cover"`,

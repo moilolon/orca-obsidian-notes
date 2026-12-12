@@ -31,8 +31,13 @@ export type CalloutSegment = {
 export type Segment =
   /** `images`: the vault images it shows, which the panel points at their copies in the plugin. */
   | { kind: 'markdown'; text: string; images?: InlineImage[]; align?: Align }
-  /** `icon`: a vault image before the text, as READMEs open (`# <img src="icon.png"> Name`). */
-  | { kind: 'heading'; level: HeadingLevel; text: string; markdown: string; icon?: string; align?: Align }
+  /**
+   * `text` is the heading without its marks (its section's name, what a link to it matches). `runs`: set on a
+   * `##` or deeper heading whose text has marks, a link or an image, which the panel draws as pieces of a Heading
+   * so the links can be pressed; a `#` one has none, and is `markdown`. `icon`: a vault image before the text,
+   * as READMEs open (`# <img src="icon.png"> Name`).
+   */
+  | { kind: 'heading'; level: HeadingLevel; text: string; markdown: string; runs?: Inline[]; icon?: string; align?: Align }
   | CalloutSegment
   /**
    * A `<details>` block: `title` is its summary as plain text (empty when it has none: the panel says
