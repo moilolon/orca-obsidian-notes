@@ -111,11 +111,6 @@ const MAX_SIZE = SIZE * 2
 const LARGEST = 1_000_000
 /** How many times larger the larger text of `grows` is: a linear read takes about as many times as long, one that grows with the square that many times squared. */
 const FACTOR = 16
-/**
- * How many times the smaller text is read in each turn: a read of a few milliseconds that the system stops for another
- * process takes several times as long, which on a loaded machine would hide a square, so it takes the best of many.
- */
-const SMALL_READS = 5
 /** A few milliseconds for the noise of a read still quick at `MAX_SIZE`, where a square would take seconds. */
 const NOISE_MS = 5
 
@@ -131,12 +126,24 @@ function timeOf(read: (text: string) => unknown, text: string, rounds: number = 
 }
 
 /**
+ * The time of one read of `text` when it is read `times` in a row, by the clock: as long a measure as one read of a text
+ * `times` as large, so a loaded machine, which stretches every read longer than the slice of time it gives a process,
+ * stretches the two alike, and one quick read that falls inside a slice does not make the smaller text look quicker.
+ */
+function inARow(read: (text: string) => unknown, text: string, times: number): number {
+  const started = performance.now()
+  for (let time = 0; time < times; time++) read(text)
+  return (performance.now() - started) / times
+}
+
+/**
  * `read` over `make(size)` at two sizes, the larger `factor` times the smaller: a linear read takes about `factor` times as
  * long, one that grows with the size to the power `power` that many times to that power. The smaller size is `SIZE`,
  * halved or doubled until the read takes from `SETTLE_MS` to `SETTLED_MS` (within `MIN_SIZE` and `MAX_SIZE`), so a quick
  * read is timed where a square would show and a slow one does not slow the test; the two are then read in turn, the best
- * of three each (the smaller `SMALL_READS` times a turn, the larger by the clock or the processor's time, the lesser), so
- * the time a loaded machine adds is left out of both. Fails past half way, by ratio, between linear and `power` (64 times for a square at `FACTOR`), measured `ATTEMPTS` times, each one failing; and at once on a read that
+ * of three each, the smaller `factor` times in a row (`inARow`), so a burst of load falls on both and a loaded machine
+ * stretches both alike. Fails past half way, by ratio, between linear and `power` (64 times for a square at `FACTOR`),
+ * measured `ATTEMPTS` times, each one failing; and at once on a read that
  * takes `LIMIT_MS` of the processor's time, which no load adds to (the larger size is then reached by doubling, so a square
  * stops early). Says how it failed, or nothing.
  */
@@ -168,16 +175,12 @@ function grows(name: string, make: (size: number) => string, read: (text: string
     let large = Infinity
     small = Infinity
     for (let round = 0; round < 3; round++) {
-      small = Math.min(small, timeOf(read, smallText, SMALL_READS))
+      small = Math.min(small, inARow(read, smallText, factor))
       const before = cpuUsage()
-      const clock = timeOf(read, largeText, 1)
+      large = Math.min(large, timeOf(read, largeText, 1))
       const spent = cpuUsage(before)
-      // The process's processor time, which waiting for the processor does not add to, says whether the read took the
-      // limit; and the larger read takes the lesser of the two, so a loaded machine does not stretch a quick read past
-      // its limit, while a square, hundreds of milliseconds, shows in both (the steps of 16 ms do not hide it).
-      const processor = (spent.user + spent.system) / 1000
-      if (processor >= LIMIT_MS) return said(processor)
-      large = Math.min(large, clock, processor)
+      // The process's processor time, which waiting for the processor does not add to, says whether the read took the limit.
+      if ((spent.user + spent.system) / 1000 >= LIMIT_MS) return said(large)
     }
     if (large < limit * small + NOISE_MS) return undefined
     failed = said(large)
