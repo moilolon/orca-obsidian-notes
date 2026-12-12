@@ -28,9 +28,14 @@ function inTime(name: string, text: string): void {
 }
 
 test('a long line of an opening mark that never closes is read in time that grows with its length', () => {
-  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "']) {
+  for (const mark of ['[a ', '![a ', '^[a ', '<a ', '`a ', '$a ', '==a ', '*a ', '_a ', '%%a ', '<!--a ', '[[a ', '![[a ', '[[a|', '[[a#', '[^a ', '[a][', '](<a ', 'a<b ', '<img ', '<mark>', '**a ', '~~a ', '[a ![b [[c ^[d <e ', '![a](', '[![a](', '![a](data:', '](data:aaaa', '[![a](b', '^[[x](a)', '[x](a)[', '](<a ', '[![a](b c', '[![a](b c "', '[[N]] ==a ', '[[N]] ==**a ', '[[N]] **a ', '[[N]] __a ', '[[N]] x__a ', '[[N]] ](a(', '[[N]] [x](a(b(', '[[N]] [x](a(b)(', '[[N]] [x](a(b(c)', '[[N]] [a [b [c [d ', '[[N]] [a [[b ](', '[[N]] \\![a ', '[[N]] <a:b ', '[[N]] <a@b ', '[[N]] www.a_b ', '## [[N]] a # ', '# [[N]] www.a_b ']) {
     inTime(`line of ${JSON.stringify(mark)}`, repeated(mark))
   }
+  inTime('a destination of parentheses that pair', `[[N]] [x](${'a(b)'.repeat(SIZE / 4)})`)
+  inTime('a destination of unpaired parentheses', `[[N]] [x](${'a('.repeat(SIZE / 2)}`)
+  inTime('a link text of brackets that pair', `[[N]] [${'[a]'.repeat(SIZE / 3)}](b)`)
+  inTime('a heading of spaces and hashes', `## [[N]] a${' #'.repeat(SIZE / 2)} b`)
+  inTime('a heading of spaces', `## [[N]] a${' '.repeat(SIZE)}b`)
   inTime('line of one-line definitions', repeated('[a]: b '))
   inTime('a label of spaces', `[${' '.repeat(SIZE)}`)
   inTime('a label of one long word', `[${'a'.repeat(SIZE)}`)

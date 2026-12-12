@@ -18,6 +18,8 @@ export const IMAGE_ALT_MAX = 1000
 /** A link's or an image's address (the web ones of Maps or SharePoint reach a thousand), and its title. */
 export const ADDRESS_MAX = 2000
 export const TITLE_MAX = 1000
+/** The text a pair of emphasis marks (`**`, `__`, `==`) holds. */
+export const EMPHASIS_MAX = 2000
 /** A wikilink's target (a file name is at most 255, with a few folders), its heading and its alias. */
 export const WIKI_TARGET_MAX = 300
 export const WIKI_HEADING_MAX = 300
@@ -43,6 +45,29 @@ export const ROW_MAX = 20000
 export const DATA_ADDRESS = String.raw`data:[^\s()[\]<>]*`
 /** The destination of an image inside a link's text, as it was always read: up to the first `)`, spaces and a title included (`[![x](my pic.png)](Note.md)`); a `data:` address is read whole first. */
 export const INNER_DESTINATION = String.raw`(?:${DATA_ADDRESS}(?=\))|[^)]{0,${ADDRESS_MAX}})`
+
+/**
+ * A link's or an image's bare destination, as CommonMark has it: no space and no control character, and parentheses
+ * only in pairs (two levels deep: `a_(b)`, `a(b(c))`), so `[x](https://e.com/a_(b))` is the whole address and not
+ * one cut at the first `)`. At least `min` characters, at most `ADDRESS_MAX`; `not` adds characters it leaves out (a
+ * `>`). The one place the construct is written: every pattern that reads a destination takes it from here.
+ */
+export function bareAddress(min: 0 | 1, not: string = ''): string {
+  return String.raw`(?:[^()\s${not}]|\((?:[^()\s${not}]|\([^()\s${not}]{0,${ADDRESS_MAX}}\)){0,${ADDRESS_MAX}}\)){${min},${ADDRESS_MAX}}`
+}
+
+/**
+ * A link's text: any characters but brackets, and brackets that pair (`[a [[X]] b](address)`, `[a [b] c](address)`),
+ * two levels deep, as CommonMark has it; at most `LINK_TEXT_MAX` pieces, a bracketed one at most as long.
+ */
+export const LINK_TEXT = String.raw`(?:[^\][]|\[(?:[^\][]|\[[^\][]{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}`
+
+/**
+ * An autolink, `<https://e.com>`, `<mailto:a@e.com>` or `<a@e.com>`: a scheme and what follows it up to the `>`, or an
+ * e-mail address, with no space inside. It is no HTML tag (`HTML_TAG` leaves it), and it reads as its address.
+ */
+export const AUTOLINK_TEXT = String.raw`[a-z][a-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+`
+export const AUTOLINK = new RegExp(`<(${AUTOLINK_TEXT})>`, 'gi')
 
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 
@@ -234,9 +259,9 @@ const WHOLE = new RegExp(
   [
     /(`+)[\s\S]*?\1/.source,
     /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
-    /<(?:https?:|mailto:)[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>/.source,
-    String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
-    String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    `<(?:${AUTOLINK_TEXT})>`,
+    String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
     String.raw`!?\[\[(?:[^\]\n]|\](?!\])){1,${WIKI_WHOLE_MAX}}\]\]`,
     // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
     /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source

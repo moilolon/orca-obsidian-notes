@@ -10,15 +10,30 @@ import { findLink } from '../rules/views'
 import { guarded, note, text } from '../state'
 import { TASK_BOX_WIDTH } from '../ui'
 
+/** What Orca's Markdown links in plain text: a `www.` address and an e-mail address, at the start of the text or after a space or an opening mark. */
+const AUTOLINKED = /(?<![^\s(*_~])(?:www\.[^\s<]+|[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
+
 /**
  * A run as Markdown, for a `#` heading's pieces, each of which goes to Orca's Markdown as `# ` and its text: the text is
  * escaped so it reads as the text it is (a `#` before the end of the piece is no closing sequence, a `!` before a link no
  * image; `&` is left, so entities read as the characters main shows), and an address holds no parenthesis, space or angle
  * bracket (written %28, %29, %20, %3C, %3E and %5C, which open the same address). Italics and strikethrough are not kept (the runs
- * have neither); a highlight is bold, as it always was.
+ * have neither); a highlight is bold, as it always was. Orca's Markdown links a bare `www.` address and an e-mail address in text (GFM's
+ * autolink literal), and a backslash inside one would show in it or end it, so what it links is written as it is, but for the
+ * punctuation that ends a sentence after it, which is escaped like the rest.
  */
 function runMarkdown(run: Inline): string {
-  const escape = (value: string): string => value.replace(/[\\`*_[\]<>~|#!]/g, '\\$&')
+  const mark = (value: string): string => value.replace(/[\\`*_[\]<>~|#!]/g, '\\$&')
+  const escape = (value: string): string => {
+    let out = ''
+    let last = 0
+    for (const match of value.matchAll(AUTOLINKED)) {
+      const address = match[0].replace(/[?!.,:*_~]+$/, '')
+      out += mark(value.slice(last, match.index)) + address
+      last = match.index + address.length
+    }
+    return out + mark(value.slice(last))
+  }
   const address = (href: string): string => href.replace(/[()\s<>\\]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
   if (run.kind === 'link') return `[${escape(run.text)}](${address(run.href)})`
   if (run.kind === 'ref') return `[${escape(run.label)}](${address(run.href)})`

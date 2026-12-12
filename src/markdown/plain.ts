@@ -6,12 +6,14 @@
  * @module
  */
 
-/** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets. */
-const INLINE_MARKS = /\*\*|__|~~|\*|`|\[|\]\([^)]*\)|\]/g
+import { ADDRESS_MAX, AUTOLINK, bareAddress, TITLE_MAX } from './code'
+
+/** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets, and a link's destination (parentheses that pair, a title, or else up to the first `)`). */
+const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(\s*(?:<[^>]{0,${ADDRESS_MAX}}>|${bareAddress(0)})(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)|\]\([^)]*\)|\]`, 'g')
 
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
-  return raw.replace(INLINE_MARKS, '').trim()
+  return raw.replace(AUTOLINK, '$1').replace(INLINE_MARKS, '').trim()
 }
 
 /**
