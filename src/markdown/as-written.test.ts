@@ -502,8 +502,8 @@ test('every reference CommonMark resolves to a hidden definition is written out,
 
 test('a very long line with many whole pieces is read in time that grows with its length', () => {
   const line = '`code` <b>tag</b> [link](https://e.com/a) [[Note]] ![i](p.png) $x$ ==y== '.repeat(4000)
-  // About 300,000 characters: well under a second when linear, many seconds when quadratic. The processor's time, which a
-  // loaded machine does not add to, and the best of three reads when one takes the limit.
+  // About 300,000 characters: well under a second when linear, many seconds when quadratic. The process's processor time,
+  // which waiting for the processor on a loaded machine does not add to, and the best of three reads when one takes the limit.
   let best = Infinity
   for (let round = 0; round < 3 && best >= 3000; round++) {
     const before = cpuUsage()

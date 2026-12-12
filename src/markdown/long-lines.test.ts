@@ -1,10 +1,10 @@
 import { assert, test } from 'orca/testing'
 import { cpuUsage } from 'node:process'
-import { AUTOLINK_LITERAL } from './code'
+import { AUTOLINK_LITERAL, mapOutsideCode, mathBlocksAsCode, stripComments } from './code'
 import { noteTags } from './front-matter'
 import { inlineRuns } from './inline'
 import { headingText, plainSnippet } from './plain'
-import { fileLinks, noteLinks, noteSegments } from './segments'
+import { codeLines, fileLinks, noteLinks, noteSegments } from './segments'
 
 /** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
 const SIZE = 20_000
@@ -14,9 +14,9 @@ const LIMIT_MS = 4000
 const ATTEMPTS = 3
 
 /**
- * The processor time `read` takes over `text`, in milliseconds: unlike the clock's, it leaves out the time the read waits
- * while other work has the processor, so a loaded machine does not add to it. It counts in steps of up to 16 ms (Windows),
- * which a limit of seconds does not feel.
+ * The processor time the test's process spends while `read` reads `text`, in milliseconds: every thread of it, garbage
+ * collection included, but not the time it waits while other work has the processor, which a loaded machine adds to the
+ * clock's. It counts in steps of up to 16 ms (Windows), which a limit of seconds does not feel.
  */
 function processorTimeOf(read: (text: string) => unknown, text: string): number {
   const before = cpuUsage()
@@ -167,7 +167,7 @@ function grows(name: string, make: (size: number) => string, read: (text: string
       const before = cpuUsage()
       large = Math.min(large, timeOf(read, largeText, 1))
       const spent = cpuUsage(before)
-      // The processor's time, which load does not add to, says whether the read itself took the limit.
+      // The process's processor time, which waiting for the processor does not add to, says whether the read took the limit.
       if ((spent.user + spent.system) / 1000 >= LIMIT_MS) return said(large)
     }
     if (large < limit * small + NOISE_MS) return undefined
@@ -236,7 +236,6 @@ test('each pattern of a link, an address, a mark and a heading reads its worst l
     ['a run of backticks', line('a ', '`'), readAll],
     ['a run of backticks in the runs', line('[[N]] ', '`'), runsAndLinks],
     ['a run of backticks in a plain heading', line('## ', '`'), headingText],
-    ['runs of backticks, each shorter', (size) => `a ${Array.from({ length: Math.round(Math.sqrt(size * 2)) }, (_unused, at) => '`'.repeat(at + 1)).reverse().join(' ')}`, readAll],
     // A search hit as plain text (`plainSnippet`): links and wikilinks that never close.
     ['brackets in a search hit', line('', '[a '), plainSnippet],
     ['wikilinks in a search hit', line('', '[[a '), plainSnippet],
@@ -245,20 +244,24 @@ test('each pattern of a link, an address, a mark and a heading reads its worst l
     ['a guard: data addresses a bracket ends', line('[[N]] ', '](data:a]'), runsAndLinks],
     ['a guard: strong marks and emphasis', line('[[N]] ', '**a *b '), runsAndLinks],
     // Display math (`mathBlocksAsCode`): each `$$` line closes the one before it.
-    ['lines of display math marks', (size) => '$$\n'.repeat(Math.ceil(size / 3)), readAll],
+    ['lines of display math marks', (size) => '$$\n'.repeat(Math.ceil(size / 3)), (text) => mathBlocksAsCode(text.split('\n'))],
     // An HTML comment's opening in a line of tags (`stripComments`, which asks whether it is inside one).
-    ['comment openings among tags', line('a ', '<b> <!--'), segments]
+    ['comment openings among tags', line('a ', '<b> <!--'), (text) => stripComments(text)]
   ]
   const failed = cases.map(([name, make, read]) => grows(name, make, read)).filter(Boolean)
   assert.deepEqual(failed, [])
 })
 
-test('a list as deep as its lines are long is read in time that grows with its size, not with its depth too', () => {
-  // The items a line is inside (`readLines`): a size that grows with the square of the depth, so a cost per line that grows
-  // with the depth makes the size to the power 1.5, which a larger factor tells from linear.
+test('a deep list and runs of backticks, each shorter, are read in time that grows with their size, not with their depth or count too', () => {
+  // A size that grows with the square of the depth or of the count, so a cost per line or per run that grows with it makes
+  // the size to the power 1.5, which a larger factor tells from linear. Each case times the one function that reads it, so
+  // the rest of the reading, linear, does not hide it: the items a line is inside (`codeLines`) and inline code (`mapOutsideCode`).
+  const lines = (text: string): unknown => codeLines(text.split('\n'))
+  const shorter = (size: number): string => `a ${Array.from({ length: Math.round(Math.sqrt(size * 2)) }, (_unused, at) => '`'.repeat(at + 1)).reverse().join(' ')}`
   const failed = [
-    grows('a deep list', nested('-'), readAll, 64, 1.5),
-    grows('a deep numbered list', nested('1.'), readAll, 64, 1.5)
+    grows('a deep list', nested('-'), lines, 64, 1.5),
+    grows('a deep numbered list', nested('1.'), lines, 64, 1.5),
+    grows('runs of backticks, each shorter', shorter, (text) => mapOutsideCode(text, (prose) => prose), 64, 1.5)
   ].filter(Boolean)
   assert.deepEqual(failed, [])
 })
