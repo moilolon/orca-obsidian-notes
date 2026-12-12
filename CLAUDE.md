@@ -130,7 +130,7 @@ code.
       the file of its kind: a new kind is a file and a line there, within the 64 files below.
       What they share (alignment, the bullet column) is in `ui.tsx`. A callout with `fold` and a `fold` segment are drawn with Orca's `Collapsible`
       (`open` and `onChange`, never `defaultOpen`): a callout keeps its tone in a `Callout` with no title around the `Collapsible`, since its title is only a line
-      of text, and the closed ones are as the note has them until a press (`setFold`, `folds` in `state.ts`, by the segment's place in the note, `at`), so a redraw of the note,
+      of text, and the closed ones are as the note has them until a press (`setFold`, `folds` in `state.ts`, by its key from `layoutOf`), so a redraw of the note,
       a tick in it, or the same note read again, leaves them as they were; another note set clears them. They are kept by kind, title and a count of equal ones (`layoutOf`), so a block added above leaves the others as they were; one renamed or reordered among equal ones takes another's state. A `<details>` with no summary reads "Details" (`i18n.ts`). `markdown.tsx` points a text's vault images at their copies; an image that cannot be drawn (a web one, a missing one, one not ready) leaves its alt text, in italics and parentheses, where it was.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. Beside it,

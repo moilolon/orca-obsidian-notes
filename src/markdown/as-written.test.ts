@@ -611,3 +611,29 @@ test('a details block that never closes, or whose summary does not lead it, is n
   assert.ok(late.every((segment) => segment.kind !== 'fold'), JSON.stringify(late))
   assert.ok(JSON.stringify(late).includes('**Late**') && !JSON.stringify(late).includes('<summary'))
 })
+
+test('a summary keeps a price, code and underscores as written, and decodes the common entities', () => {
+  const title = (summary: string) => (read(`<details><summary>${summary}</summary>x</details>`)[0] as Extract<Segment, { kind: 'fold' }>).title
+  assert.equal(title('Costs $5 to $10'), 'Costs $5 to $10')
+  assert.equal(title('Math $a+b$ here'), 'Math a+b here')
+  assert.equal(title('<code>__init__</code> and `__new__`'), '__init__ and __new__')
+  assert.equal(title('_it_ and snake_case_name and __bold__'), 'it and snake_case_name and bold')
+  assert.equal(title('A &mdash; B &ndash; C&hellip; &copy; &reg; &trade; &laquo;x&raquo; &quot;q&quot; &apos;a&apos; &unknown;'), 'A — B – C… © ® ™ «x» "q" \'a\' &unknown;')
+})
+
+test('a details block still open at the end of the note, even around a closed one, loses nothing after it', () => {
+  const segments = read('<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\nIn.\n\n</details>\n\nAfter the inner one.')
+  // The outer one is a bold line; the inner one closes, so it folds on its own, and what follows it stays.
+  assert.deepEqual(segments.map((segment) => segment.kind), ['markdown', 'fold', 'markdown'])
+  assert.ok(JSON.stringify(segments[0]).includes('**Outer**'))
+  assert.equal((segments[1] as Extract<Segment, { kind: 'fold' }>).title, 'Inner')
+  assert.ok(JSON.stringify(segments[2]).includes('After the inner one.'))
+})
+
+test('a details block with no summary can hold one with a summary: a fold inside a fold', () => {
+  const [outer] = read('<details>\nText.\n\n<details>\n<summary>Inner</summary>\n\nIn.\n\n</details>\n\n</details>') as Extract<Segment, { kind: 'fold' }>[]
+  assert.equal(outer.kind, 'fold')
+  assert.equal(outer.title, '')
+  const inner = outer.segments.find((segment) => segment.kind === 'fold') as Extract<Segment, { kind: 'fold' }>
+  assert.equal(inner.title, 'Inner')
+})

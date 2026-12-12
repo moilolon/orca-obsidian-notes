@@ -184,9 +184,9 @@ export async function openInObsidian(path: string): Promise<void> {
   await plugin.request('notes.openInObsidian', { vault: read(vault), path })
 }
 
-/** Opens or closes the fold at `at` in the open note (a callout or a details block); forgotten when another note is set. */
-export function setFold(at: string, open: boolean): void {
-  set(folds, { ...read(folds), [at]: open })
+/** Opens or closes the fold under `key` (from `layoutOf`) in the open note, a callout or a details block; forgotten when another note is set. */
+export function setFold(key: string, open: boolean): void {
+  set(folds, { ...read(folds), [key]: open })
 }
 
 /** Folds or unfolds the open note's properties; remembered from one note to the next. */

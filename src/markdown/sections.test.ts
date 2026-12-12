@@ -1,13 +1,13 @@
 import { assert, test } from 'orca/testing'
-import { folderCrumbs, layoutOf, sectionColor, sectionIndexes, splitTitle } from './sections'
+import { folderCrumbs, layoutOf, sectionColor, splitTitle } from './sections'
 import { allSegments, noteSegments } from './segments'
 
 test('numbers the sections, each subsection with its own', () => {
   const segments = noteSegments('# Title\nIntro\n## One\n### One.a\nText\n## Two\n## Three')
+  const { sections } = layoutOf(segments)
   const headings = segments
-    .map((segment, index) => ({ segment, section: sectionIndexes(segments)[index] }))
-    .filter(({ segment }) => segment.kind === 'heading')
-    .map(({ segment, section }) => `${segment.kind === 'heading' ? segment.text : ''}:${section}`)
+    .filter((segment) => segment.kind === 'heading')
+    .map((segment) => `${segment.kind === 'heading' ? segment.text : ''}:${sections.get(segment)}`)
   assert.deepEqual(headings, ['Title:0', 'One:0', 'One.a:0', 'Two:1', 'Three:2'])
 })
 

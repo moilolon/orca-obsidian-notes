@@ -26,18 +26,6 @@ export function splitTitle(segments: readonly Segment[], fileTitle: string): { t
 }
 
 /**
- * The section each segment belongs to, from 0: every `##` heading starts the next one, and
- * what comes before the first heading counts as section 0.
- */
-export function sectionIndexes(segments: readonly Segment[]): number[] {
-  let section = -1
-  return segments.map((segment) => {
-    if (segment.kind === 'heading' && segment.level === 2) section++
-    return Math.max(section, 0)
-  })
-}
-
-/**
  * What the panel needs of a note's body that its order says: `sections`, the section of each segment, a
  * `##` heading inside a details block starting one as it does outside; and `keys`, what each fold
  * (a `fold` segment, a callout with `fold`) is remembered by: its kind and title, with a count

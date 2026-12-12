@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { mapOutsideFences, replaceInProse } from './code'
+import { inlineMathAsCode, mapOutsideFences, replaceInProse } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
@@ -28,30 +28,53 @@ export function alignOf(tag: string): Align | undefined {
   return value === 'center' || value === 'right' ? value : undefined
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ',
+  mdash: '—', ndash: '–', hellip: '…', copy: '©', reg: '®', trade: '™', laquo: '«', raquo: '»',
+  lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', bull: '•', middot: '·',
+  times: '×', divide: '÷', plusmn: '±', deg: '°', micro: 'µ', para: '¶', sect: '§', dagger: '†',
+  euro: '€', pound: '£', yen: '¥', cent: '¢', larr: '←', rarr: '→', uarr: '↑', darr: '↓', harr: '↔',
+  hearts: '♥', infin: '∞', ne: '≠', le: '≤', ge: '≥', check: '✓'
+}
 
-/**
- * A summary as the plain text of a title: every tag and inline mark reads as its text (an image as
- * its alt, a wikilink as its alias or its name, a link as its words, a highlight, math, bold, italic,
- * strikethrough and code without their marks), entities as the characters they stand for, spaces folded.
- */
+/** A summary as the plain text of a title: every tag and inline mark reads as its text, code as it is written, entities as the characters they stand for, spaces folded. An image is its alt, a wikilink its alias or its name, a link its words, math (`inlineMathAsCode` says what is math: a price is not) and code without their marks. */
 export function summaryText(summary: string): string {
-  const plain = summary
+  // Code stays whole, whatever marks are in it: set aside, put back at the end.
+  const code: string[] = []
+  const keep = (text: string): string => `\uE000${code.push(text) - 1}\uE001`
+  const plain = inlineMathAsCode(summary)
+    .replace(/<code\b[^>]*>([\s\S]*?)<\/code\s*>/gi, (_whole, text: string) => keep(text.replace(HTML_TAG, '')))
+    .replace(/`([^`]+)`/g, (_whole, text: string) => keep(text))
     .replace(/<img\b[^>]*>/gi, (tag) => htmlAttribute(tag, 'alt') || '')
     .replace(HTML_TAG, '')
     .replace(/!\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, _target: string, alias?: string) => (alias && !/^\d+(?:x\d+)?$/.test(alias) ? alias : ''))
     .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_whole, target: string, alias?: string) => alias || target)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*|__|~~|==|`/g, '')
+    .replace(/\*\*|~~|==/g, '')
+    .replace(/(^|\W)__([^_]+)__(?!\w)/g, '$1$2')
     .replace(/(^|[^\w*])\*([^*]+)\*(?![\w*])/g, '$1$2')
-    .replace(/\$\$?([^$]+)\$\$?/g, '$1')
+    .replace(/(^|\W)_([^_]+)_(?!\w)/g, '$1$2')
     .replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (whole, dec?: string, hex?: string, name?: string) => {
-      const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : NaN
-      if (!Number.isNaN(code)) return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+      const point = dec ? Number(dec) : hex ? parseInt(hex, 16) : NaN
+      if (!Number.isNaN(point)) return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : whole
       return ENTITIES[name!.toLowerCase()] ?? whole
     })
-  return plain.replace(/\s+/g, ' ').trim()
+  return plain.replace(/\uE000(\d+)\uE001/g, (_whole, at: string) => code[Number(at)]).replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Whether a details block's body has a `<summary>` of its own that does not lead it: one outside the
+ * details blocks it holds, whose summaries are theirs.
+ */
+export function straySummary(inner: string): boolean {
+  let depth = 0
+  for (const [, closing, name] of inner.matchAll(/<(\/?)(details|summary)\b[^>]*>/gi)) {
+    if (name.toLowerCase() === 'summary') {
+      if (depth === 0) return true
+    } else depth = Math.max(0, depth + (closing ? -1 : 1))
+  }
+  return false
 }
 
 /**
