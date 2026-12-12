@@ -727,7 +727,7 @@ const viewMayImport = (target: string): boolean =>
 
 /** What a view may take from Orca: the components it draws with, `read` and `env` (the language and theme), and three types. Nothing that sets an atom, makes one or reaches the worker. */
 const DRAWS = new Set([
-  'Badge', 'Box', 'Button', 'Callout', 'Code', 'EmptyState', 'Heading', 'IconButton', 'Image', 'Input', 'KeyValue', 'Link', 'List', 'ListItem', 'Markdown', 'Row', 'Select', 'Separator', 'Skeleton', 'Spinner', 'Stack', 'Switch', 'Text', 'Toolbar', 'Tree',
+  'Badge', 'Box', 'Button', 'Callout', 'Code', 'Collapsible', 'EmptyState', 'Heading', 'IconButton', 'Image', 'Input', 'KeyValue', 'Link', 'List', 'ListItem', 'Markdown', 'Row', 'Select', 'Separator', 'Skeleton', 'Spinner', 'Stack', 'Switch', 'Text', 'Toolbar', 'Tree',
   'read', 'env', 'OrcaNode', 'PanelContext', 'TreeItem'
 ])
 

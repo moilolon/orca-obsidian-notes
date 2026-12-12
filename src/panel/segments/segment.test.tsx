@@ -1,5 +1,6 @@
 import '../components-host'
 import { assert, mount, test } from 'orca/testing'
+import { layoutOf } from '../../markdown/sections'
 import { noteSegments } from '../../markdown/segments'
 import { SegmentView } from './segment'
 
@@ -36,6 +37,77 @@ test('a callout inside a callout is drawn as a callout inside it', async () => {
   assert.ok(summary.indexOf('"title":"Inner"') < summary.indexOf('After it.'), summary)
 })
 
+/** A note's segments drawn the way the reading view draws them, each at its own place. */
+async function mounted(text: string) {
+  const segments = noteSegments(text, 'Note.md')
+  const layout = layoutOf(segments)
+  return mount(() => <>{segments.map((segment) => SegmentView(segment, 0, layout))}</>)
+}
+
+/** Whether Orca draws the words: what a closed Collapsible holds is in the plugin's tree but not on screen. */
+const shows = (view: Awaited<ReturnType<typeof mounted>>, words: string): boolean => view.findAll({ type: 'Markdown', text: new RegExp(words) }).length > 0
+
+/** The titles of every element of a type the panel draws, closed ones and those nested in others included. */
+function titles(view: Awaited<ReturnType<typeof mounted>>, type: string): string[] {
+  const found: string[] = []
+  const walk = (node: ReturnType<typeof view.tree>): void => {
+    if (typeof node !== 'object' || node === null) return
+    if (node.type === type) found.push(String(node.props?.title))
+    for (const child of node.children || []) walk(child)
+  }
+  walk(view.tree())
+  return found
+}
+
+test('a callout with a - starts closed and one with a + starts open, both under a Collapsible in the callout, and the press folds each', async () => {
+  const view = await mounted('> [!note]- Shut\n> Hidden body.\n\n> [!tip]+ Ajar\n> Shown body.\n\n> [!warning] Plain\n> Always there.')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(titles(view, 'Collapsible'), ['Shut', 'Ajar'])
+  // The callout that does not fold has its own title and no control; the folding ones keep the tone and carry the title in the Collapsible.
+  assert.deepEqual(titles(view, 'Callout'), ['undefined', 'undefined', 'Plain'])
+  assert.ok(!shows(view, 'Hidden body.'))
+  assert.ok(shows(view, 'Shown body.') && shows(view, 'Always there.'))
+  await view.toggle({ type: 'Collapsible', label: 'Shut' })
+  assert.ok(shows(view, 'Hidden body.'))
+  await view.toggle({ type: 'Collapsible', label: 'Ajar' })
+  assert.ok(!shows(view, 'Shown body.'))
+  await view.unmount()
+})
+
+test('a folded callout inside a callout is a fold inside it, and its body comes with it once opened', async () => {
+  const view = await mounted('> [!note] Outer\n> The outer body.\n>\n> > [!tip]- Inner\n> > The inner body.\n>\n> After it.')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(titles(view, 'Collapsible'), ['Inner'])
+  assert.ok(shows(view, 'After it.'))
+  assert.ok(!shows(view, 'The inner body.'))
+  await view.toggle({ type: 'Collapsible', label: 'Inner' })
+  assert.ok(shows(view, 'The inner body.'))
+  await view.unmount()
+})
+
+test('a details block starts closed unless it has open, its summary the title and its body what folds, with the word Details for none', async () => {
+  const view = await mounted('<details>\n<summary>Closed one</summary>\n\nClosed body.\n\n</details>\n\n<details open>\n<summary>Open one</summary>\n\nOpen body.\n\n</details>\n\n<details>\nNo summary body.\n</details>')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(titles(view, 'Collapsible'), ['Closed one', 'Open one', 'Details'])
+  assert.ok(!shows(view, 'Closed body.') && !shows(view, 'No summary body.') && shows(view, 'Open body.'))
+  await view.toggle({ type: 'Collapsible', label: 'Details' })
+  assert.ok(shows(view, 'No summary body.'))
+  await view.unmount()
+})
+
+test('a details block inside a details block folds on its own, and what is inside draws as it does outside a fold', async () => {
+  const view = await mounted('<details open>\n<summary>Outer</summary>\n\nOuter text.\n\n- [ ] A task\n\n<details>\n<summary>Inner</summary>\n\nInner text.\n\n</details>\n\n</details>')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(titles(view, 'Collapsible'), ['Outer', 'Inner'])
+  assert.ok(shows(view, 'Outer text'))
+  assert.ok(!shows(view, 'Inner text.'))
+  await view.toggle({ type: 'Collapsible', label: 'Inner' })
+  assert.ok(shows(view, 'Inner text.'))
+  await view.toggle({ type: 'Collapsible', label: 'Outer' })
+  assert.ok(!shows(view, 'Outer text'))
+  await view.unmount()
+})
+
 function find(node: unknown, match: (item: { type?: string; props?: Record<string, unknown>; children?: unknown[] }) => boolean, found: unknown[] = []): unknown[] {
   if (typeof node !== 'object' || node === null) return found
   const item = node as { type?: string; props?: Record<string, unknown>; children?: unknown[] }
@@ -64,4 +136,13 @@ test('an embed of a note in a heading is a button in the heading, not a picture'
   const tree = JSON.parse(await drawn('### Plan ![[Garden target]]')) as unknown
   assert.equal(find(tree, (item) => item.type === 'Button').length, 1)
   assert.equal(find(tree, (item) => item.type === 'Markdown' || item.type === 'Image').length, 0)
+})
+
+test('a heading inside a fold is drawn as one outside: pieces of Orca\'s Heading, its links pressable', async () => {
+  const view = await mounted('<details open>\n<summary>S</summary>\n\n### A **strong** [[Garden target]] heading\n\n</details>')
+  assert.deepEqual(view.errors, [])
+  assert.equal(view.findAll({ type: 'Heading' }).length, 2)
+  assert.equal(view.findAll({ type: 'Button' }).length, 1)
+  assert.equal(view.findAll({ type: 'Markdown' }).length, 0)
+  await view.unmount()
 })
