@@ -275,7 +275,7 @@ code.
   highlight, code, a link, an image, an escape) or a link to a note or a file or an issue reference, carries
   `runs` and is drawn by `Runs` as pieces of that same `Heading`, so its size, color and case are the plain
   one's: no `Text` nests in it, so emphasis, strong, strikethrough, highlight and code read as plain text; web
-  links and issue references are `Link`s, links to notes and files pressable buttons; an image is its alt text
+  links and issue references are `Link`s (their label in capitals in a `###`, as Orca's level 3 `Heading` draws its text, which a `Link` does not take), links to notes and files pressable buttons; an image is its alt text
   in parentheses, never a Markdown image. `text` is always the plain one: what a heading with no `runs` draws, and the note's title when it is
   the `#` one that opens it. A section's color comes from its place among the note's `##` headings
   (`sections.ts`); nothing matches the `#Heading` of a link against a heading's text. `headingText` drops `~~` too, and its only other reader, a callout's title,

@@ -13,10 +13,12 @@ import { TASK_BOX_WIDTH } from '../ui'
 /** Text and web links in a row, as one piece of text: what sits between two link boxes; `heading` draws it as a heading's. */
 function TextPiece(runs: readonly Inline[], heading?: 1 | 2 | 3 | 4) {
   // In a heading nothing nests a Text, which takes its own size: bold and code read as plain, links stay.
+  // Orca's level 3 Heading draws small capitals the Link does not take, so its label is written in them.
+  const label = (text: string): string => (heading === 3 ? text.toUpperCase() : text)
   const children = runs.map((run) => {
     if (heading) {
-      if (run.kind === 'link') return <Link href={run.href}>{run.text}</Link>
-      if (run.kind === 'ref') return <Link href={run.href}>{run.label}</Link>
+      if (run.kind === 'link') return <Link href={run.href}>{label(run.text)}</Link>
+      if (run.kind === 'ref') return <Link href={run.href}>{label(run.label)}</Link>
       return run.text
     }
     if (run.kind === 'link') return <Link href={run.href}>{run.text}</Link>
