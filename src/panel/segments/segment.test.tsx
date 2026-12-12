@@ -168,6 +168,23 @@ test('a plain heading is drawn as before; one with marks or links is pieces of t
   assert.deepEqual([kinds(top, 'Markdown'), kinds(top, 'Heading')], [1, 0])
 })
 
+test('a web link or an issue reference in a level 3 heading reads in capitals, in levels 2 and 4 as written', async () => {
+  const labels = async (text: string) => {
+    const tree = JSON.parse(await drawn(text)) as unknown
+    return find(tree, (item) => item.type === 'Link').map((item) => JSON.stringify((item as { children?: unknown }).children))
+  }
+  const [three] = await labels('### A [web link](https://e.com/x) here')
+  assert.ok(three.includes('WEB LINK') && !three.includes('web link'), three)
+  const [issue] = await labels('### See octo/garden#12 now')
+  assert.ok(issue.includes('OCTO/GARDEN#12'), issue)
+  for (const text of ['## A [web link](https://e.com/x) here', '#### A [web link](https://e.com/x) here']) {
+    const [other] = await labels(text)
+    assert.ok(other.includes('web link') && !other.includes('WEB LINK'), text)
+  }
+  const tree = JSON.parse(await drawn('### Open [[Garden target]] now')) as unknown
+  assert.ok(JSON.stringify(find(tree, (item) => item.type === 'Button')).includes('Garden target'))
+})
+
 test('an embed of a note in a heading is a button in the heading, not a picture', async () => {
   const tree = JSON.parse(await drawn('### Plan ![[Garden target]]')) as unknown
   assert.equal(find(tree, (item) => item.type === 'Button').length, 1)
