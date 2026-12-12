@@ -8,7 +8,7 @@
 import { chunkMarkdown, TABLE_LINE } from './chunks'
 import { ADDRESS_MAX, FOOTNOTE_MAX, LABEL_MAX, LINK_TEXT_MAX, TAG_MAX, eachProse, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags, wholeLinesOf } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { definitionTitleOnNextLine, fileLineLinks, fileLinksIn, imageEmbedsAsMarkdown, isReferenceDefinition, isTitleLine, markdownNoteAddress, MARKDOWN_LINK, noteKey, plainLabel, replaceNoteLinks, resolveReferenceLinks, WIKILINK } from './links'
@@ -428,10 +428,10 @@ function asText(piece: string): string {
  * ended by a blank line, so the underline is a rule, not one piece's heading. Each line
  * answers how many of the tags it counts it opens, less those it closes (`depths`): the block reader closes a
  * details block by them, so it pairs the tags the split pairs, line for line. A piece after a cut starts
- * with no indentation and is text (`asText`). Each piece keeps the origin of its line. `code`, `raw` and
- * `origins` are given and answered line for line.
+ * with no indentation and is text (`asText`). Each piece keeps the origin of its line, and says it is not the whole of it
+ * (`whole`). `code`, `raw` and `origins` are given and answered line for line.
  */
-function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[], inHtml: boolean): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[] } {
+function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[], inHtml: boolean): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[]; depths: number[]; whole: boolean[] } {
   type Found = ReturnType<typeof blockTags>[number] & { block: boolean; paired: boolean; counts: boolean }
   // Every tag of each reading (`READINGS`), paired over the whole note: a closing tag with the last one still open. Never in
   // a fence or an HTML table. The first two share the tags `blockTags` finds; each past the first is read only when asked.
@@ -499,9 +499,10 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     while (t < strict.length && (strict[t].at < last.at || (strict[t].at === last.at && strict[t].from <= last.from))) t++
   }
   // Then the cuts, only at the tags of a block that pairs: one that never closes is text of its line.
-  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[], depths: [] as number[] }
-  const push = (line: string, at: number, tags: readonly Found[]): void => {
+  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[], depths: [] as number[], whole: [] as boolean[] }
+  const push = (line: string, at: number, tags: readonly Found[], whole: boolean = false): void => {
     out.lines.push(line)
+    out.whole.push(whole)
     out.code.push(code[at])
     out.raw.push(raw[at])
     out.origins.push(origins[at])
@@ -515,7 +516,7 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
       if (!tag.closing && line.slice(cuts[cuts.length - 1] ?? 0, tag.from).trim()) cuts.push(tag.from)
       if (tag.closing && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) cuts.push(tag.to)
     })
-    if (!cuts.length) return push(line, at, tags)
+    if (!cuts.length) return push(line, at, tags, true)
     let from = 0
     // The tags of each piece, taken in order once.
     let next = 0
@@ -899,25 +900,47 @@ export function fileLinks(text: string, notePath: string): NoteLink[] {
 }
 
 /**
+ * Where the lines of a text read from inside an HTML block are in the file: the file's lines, and for each line of the text the
+ * one of the file it is whole, or undefined for one cut out of a longer line or made by the reader.
+ */
+type Place = { file: readonly string[]; at: readonly (number | undefined)[] }
+
+/**
  * The note body as Markdown pieces, headings and Obsidian callouts, in order. Headings are
  * their own segments so the panel can draw them with Orca's heading and space the sections.
  * Front matter and comments are dropped; code is shown as written. An image on a line of its own
- * is a segment too, its Markdown path read from `notePath`.
+ * is a segment too, its Markdown path read from `notePath`. `place` is given for what an HTML block holds (`Place`).
  */
-export function noteSegments(text: string, notePath: string = '', inHtml: boolean = false, nesting: number = 0): Segment[] {
+export function noteSegments(text: string, notePath: string = '', inHtml: boolean = false, nesting: number = 0, place?: Place): Segment[] {
   // The lines of the note left after the front matter and the comments, and each one's line in
   // the file: a task says where it is, so a press can find it again.
   const stripped = stripFrontMatter(text)
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
   const fileOrigins: number[] = []
-  const written = stripped.split('\n')
+  // The file's lines, and the lines of this text that are whole lines of it: read only for a task or a block.
+  let fileLines: readonly string[] | undefined
+  const file = (): readonly string[] => (fileLines ??= place?.file ?? text.split('\n'))
+  let ownLines: Set<number | undefined> | undefined
   // Which lines are code, or an HTML table that goes on as HTML, read by no Markdown: no pass rewrites them, comments,
   // block ids, display math and references included.
   const { uncommented, code: codeOf, raw: rawOf } = readNote(stripped, inHtml, fileOrigins)
   const body = stripBlockIds(uncommented, rawOf)
   // A details tag in the middle of a line, put on a line of its own (the lines after it carry on as before).
   // Display math is made code first, line for line, so no tag in it is moved.
-  const { lines: bodyLines, code, raw, origins, depths } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins, inHtml)
+  const { lines: bodyLines, code, raw, origins, depths, whole: wholeLine } = splitDetailsLines(mathBlocksAsCode(body.split(/\r?\n/), rawOf), codeOf, rawOf, fileOrigins, inHtml)
+  /** The line of the file that line `at` of the lines read is whole, or undefined. */
+  const fileLine = (at: number): number | undefined => (!wholeLine[at] ? undefined : place ? place.at[skipped + origins[at]] : skipped + origins[at])
+  /**
+   * Whether ticking the numbered task on line `at` of the file may renumber its list (`renumberRun`, which the worker reads
+   * in the file too): inside an HTML block, only when every line it renumbers is a whole line of the block.
+   */
+  const renumbers = (at: number): boolean => {
+    const run = renumberRun(file(), at)
+    if (run === null || !place) return run !== null
+    ownLines ??= new Set(place.at)
+    for (let line = at; line < at + run; line++) if (!ownLines.has(line)) return false
+    return true
+  }
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
@@ -1063,6 +1086,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       if (name === 'details' || name === 'table' || !(closeOf ??= blockCloser(lines, code))(i, name, lines[i])) block = null
     }
     if (block) {
+      // The first line the block holds: its line of the file says where what it holds is.
+      const first = i
       const held = [lines[i]]
       const name = block[1].toLowerCase()
       // A details block is closed where the split paired its tag: it counts the same tags on every line (`depths`).
@@ -1106,6 +1131,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         // On an indented line the rest is past the block, where the line is code (`codeLines`), so it stays code, as
         // written: `noteLinks` reads no link there either.
         const after = code[i] ? `    ${rest}` : asText(rest)
+        // What is left of the line is no whole line of the file.
+        wholeLine[i] = false
         lines[i--] = after
       }
       const align = alignOf(block[0])
@@ -1119,17 +1146,18 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         }
         continue
       }
-      // What is inside is read from a piece of the file: its line numbers are not the file's.
-      const readInner = (inner: string, inHtml: boolean = true): Segment[] =>
-        noteSegments(inner, notePath, inHtml, nesting + 1).map(function line(segment): Segment {
+      // What is inside is read from a piece of the file: each of its lines is at the line of the file it is whole
+      // (`wholeLinesOf`, of the lines held, from the first one's), or nowhere, so a task on it keeps its line or none.
+      const inner = text.slice(open, close >= open ? close : undefined)
+      const heldAt = wholeLinesOf(inner, [{ at: 0, from: open, length: inner.length }], whole)
+      const readInner = (inner: string, inHtml: boolean = true, lineOf: readonly (number | undefined)[] = heldAt): Segment[] =>
+        noteSegments(inner, notePath, inHtml, nesting + 1, { file: file(), at: lineOf.map((at) => (at === undefined ? undefined : fileLine(first + at))) }).map(function line(segment): Segment {
           // A fold takes the alignment to what it folds.
           if (segment.kind === 'fold') return { ...segment, segments: segment.segments.map(line) }
-          if (segment.kind === 'tasks') return { ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) }
           // A block inside keeps its own alignment; only what can be lined up takes this one.
           const alignable = segment.kind === 'markdown' || segment.kind === 'heading' || segment.kind === 'image' || segment.kind === 'badges'
           return align && alignable && !('align' in segment) ? { ...segment, align } : segment
         })
-      const inner = text.slice(open, close >= open ? close : undefined)
       if (block[1].toLowerCase() !== 'details') {
         segments.push(...readInner(inner))
         continue
@@ -1137,8 +1165,9 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       // A details block is read by one rule (`readDetails`): a fold, shut unless it has `open`, or its body
       // with its own summaries as bold lines; the blocks it holds are read the same way, each by its own.
       const details = readDetails(inner, close >= open)
-      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body, !details.afterBlank) })
-      else segments.push(...readInner(details.body))
+      const bodyAt = details.lines.map((at) => (at === undefined ? undefined : heldAt[at]))
+      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body, !details.afterBlank, bodyAt) })
+      else segments.push(...readInner(details.body, true, bodyAt))
       continue
     }
     if (i > listEnd && LIST_ITEM.test(lines[i])) {
@@ -1216,17 +1245,9 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
         continue
       }
       flushMarkdown()
-      const origin = origins[i]
+      const at = fileLine(i)
       // `raw` is the line of the file, with its comments: the line read above is not.
-      const placed =
-        origin === undefined
-          ? task
-          : {
-              ...task,
-              line: skipped + origin + 1,
-              raw: origin < written.length - 1 ? written[origin].replace(/\r$/, '') : written[origin],
-              ...(task.marker !== undefined ? { renumber: renumberable(written, origin) } : {})
-            }
+      const placed = at === undefined ? task : { ...task, line: at + 1, raw: at < file().length - 1 ? file()[at].replace(/\r$/, '') : file()[at], ...(task.marker !== undefined ? { renumber: renumbers(at) } : {}) }
       const last = segments[segments.length - 1]
       if (last && last.kind === 'tasks') last.items.push(placed)
       else segments.push({ kind: 'tasks', items: [placed] })

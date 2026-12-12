@@ -33,6 +33,7 @@ export default defineCheck({
   taskNote: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Water the beds.md' } } },
   taskNoteComplete: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Paint the door.md' } } },
   numberedTasks: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Numbered work.md' } } },
+  tasksInBlocks: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Tasks in blocks.md' } } },
   noSectionLines: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Garden shed.md', sectionLines: false } } },
   references: { storage: { vaults: [VAULT] }, persisted: { plugin: { vault: VAULT, lastNote: 'Projects/Open work.md' } } },
   everything: { storage: { vaults: [MARKDOWN] }, persisted: { plugin: { vault: MARKDOWN, lastNote: 'Everything.md' } } }
