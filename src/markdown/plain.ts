@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { AUTOLINK, INNER_DESTINATION, LINK_TEXT_MAX, mapOutsideCode, WIKI_WHOLE_MAX } from './code'
+import { ADDRESS_MAX, AUTOLINK, INNER_DESTINATION, LINK_TEXT_MAX, mapOutsideCode, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX, WIKI_WHOLE_MAX } from './code'
 
 /** Inline Markdown a plain-text heading cannot show: emphasis, code and link brackets, and a link's destination (`INNER_DESTINATION`: a title, spaces and parentheses that pair). */
 const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(${INNER_DESTINATION}\)|\]`, 'g')
@@ -13,10 +13,14 @@ const INLINE_MARKS = new RegExp(String.raw`\*\*|__|~~|\*|\x60|\[|\]\(${INNER_DES
 /** `\[[text]]`, an escaped wikilink, read as far as a wikilink is. */
 const ESCAPED_WIKILINK = new RegExp(String.raw`\\\[\[([^\]\n]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')
 
-/** A wikilink or an embed in a piece of a note, its alias as group 2 (or its target, when it has none): each part read as far as a wikilink is. */
-const SNIPPET_WIKILINK = new RegExp(String.raw`!?\[\[([^\]|]{0,${WIKI_WHOLE_MAX}}\|)?([^\]]{0,${WIKI_WHOLE_MAX}})\]\]`, 'g')
-/** A link or an image in a piece of a note, its text as group 1 (read as far as a link's is), its destination to the `)` or to the end. */
-const SNIPPET_LINK = new RegExp(String.raw`!?\[([^\]]{0,${LINK_TEXT_MAX}})\]\([^)]*\)?`, 'g')
+/** A wikilink's target and heading, `target#heading`, as far as a wikilink reads them. */
+const SNIPPET_TARGET = WIKI_TARGET_MAX + 1 + WIKI_HEADING_MAX
+/** A wikilink or an embed in a piece of a note, its alias as group 1 or, when it has none, its target as group 2: the whole at most `WIKI_WHOLE_MAX`. */
+const SNIPPET_WIKILINK = new RegExp(String.raw`!?\[\[(?:[^\]|]{0,${SNIPPET_TARGET}}\|([^\]]{0,${WIKI_ALIAS_MAX}})|([^\]|]{0,${SNIPPET_TARGET}}))\]\]`, 'g')
+/** What is left of a link's destination in a piece of a note, to its `)` or to the piece's end, as far as an address is read. */
+const SNIPPET_DESTINATION = String.raw`\]\([^)]{0,${ADDRESS_MAX}}\)?`
+/** A link or an image in a piece of a note, its text as group 1 (read as far as a link's is), then its destination. */
+const SNIPPET_LINK = new RegExp(String.raw`!?\[([^\]]{0,${LINK_TEXT_MAX}})${SNIPPET_DESTINATION}`, 'g')
 
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
@@ -39,9 +43,9 @@ export function headingText(raw: string): string {
  */
 export function plainSnippet(snippet: string): string {
   return snippet
-    .replace(SNIPPET_WIKILINK, '$2')
+    .replace(SNIPPET_WIKILINK, '$1$2')
     .replace(SNIPPET_LINK, '$1')
-    .replace(/\]\([^)]*\)?/g, '')
+    .replace(new RegExp(SNIPPET_DESTINATION, 'g'), '')
     .replace(/(^|\s)#{1,6}\s/g, '$1')
     .replace(/(^|\s)[-*+]\s\[.\]\s/g, '$1')
     .replace(/\*\*|__|~~|`|\[\[|\]\]|[[\]]/g, '')

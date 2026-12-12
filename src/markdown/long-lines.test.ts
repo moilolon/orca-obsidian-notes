@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { cpuUsage } from 'node:process'
 import { AUTOLINK_LITERAL } from './code'
 import { noteTags } from './front-matter'
 import { inlineRuns } from './inline'
@@ -9,6 +10,20 @@ import { fileLinks, noteLinks, noteSegments } from './segments'
 const SIZE = 20_000
 /** Loose: a few times what a machine needs for the linear passes, so a slow runner does not fail it. */
 const LIMIT_MS = 4000
+/** How many times a read or a case that fails is measured before the test fails: a burst of load slows one measure, a square every one. */
+const ATTEMPTS = 3
+
+/**
+ * The processor time `read` takes over `text`, in milliseconds: unlike the clock's, it leaves out the time the read waits
+ * while other work has the processor, so a loaded machine does not add to it. It counts in steps of up to 16 ms (Windows),
+ * which a limit of seconds does not feel.
+ */
+function processorTimeOf(read: (text: string) => unknown, text: string): number {
+  const before = cpuUsage()
+  read(text)
+  const spent = cpuUsage(before)
+  return (spent.user + spent.system) / 1000
+}
 
 /** What the reader and the worker run over a note: its segments, its links to notes and files, and its tags. */
 function readAll(text: string): void {
@@ -21,11 +36,10 @@ function readAll(text: string): void {
 /** `unit` repeated up to `SIZE` characters. */
 const repeated = (unit: string): string => unit.repeat(Math.ceil(SIZE / unit.length))
 
-/** The time `readAll` takes, failing the test past the limit. */
+/** The processor time `readAll` takes, failing the test when each of `ATTEMPTS` reads takes the limit. */
 function inTime(name: string, text: string): void {
-  const started = performance.now()
-  readAll(text)
-  const took = performance.now() - started
+  let took = Infinity
+  for (let attempt = 0; attempt < ATTEMPTS && took >= LIMIT_MS; attempt++) took = Math.min(took, processorTimeOf(readAll, text))
   assert.ok(took < LIMIT_MS, `${name}: ${Math.round(took)} ms for ${text.length} characters`)
 }
 
@@ -100,11 +114,15 @@ const FACTOR = 16
 /** A few milliseconds for the noise of a read still quick at `MAX_SIZE`, where a square would take seconds. */
 const NOISE_MS = 5
 
-/** The time `read` takes over `text`. */
-function timeOf(read: (text: string) => unknown, text: string): number {
-  const started = performance.now()
-  read(text)
-  return performance.now() - started
+/** The best time of `read` over `text` in `rounds` reads: load on the machine only ever adds to a read's time. */
+function timeOf(read: (text: string) => unknown, text: string, rounds: number = 3): number {
+  let best = Infinity
+  for (let round = 0; round < rounds; round++) {
+    const started = performance.now()
+    read(text)
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
 }
 
 /**
@@ -113,8 +131,9 @@ function timeOf(read: (text: string) => unknown, text: string): number {
  * halved or doubled until the read takes from `SETTLE_MS` to `SETTLED_MS` (within `MIN_SIZE` and `MAX_SIZE`), so a quick
  * read is timed where a square would show and a slow one does not slow the test; the two are then read in turn, the best
  * of three each, so a burst of load on the machine falls on both. Fails past half way, by ratio, between linear and
- * `power` (64 times for a square at `FACTOR`), and at once when the smaller read is too slow for the larger, at that limit,
- * to end within `LIMIT_MS`. Says how it failed, or nothing.
+ * `power` (64 times for a square at `FACTOR`), measured `ATTEMPTS` times, each one failing; and at once on a read that
+ * takes `LIMIT_MS` of the processor's time, which no load adds to (the larger size is then reached by doubling, so a square
+ * stops early). Says how it failed, or nothing.
  */
 function grows(name: string, make: (size: number) => string, read: (text: string) => unknown, factor: number = FACTOR, power: number = 2): string | undefined {
   const largest = Math.min(MAX_SIZE, LARGEST / factor)
@@ -122,25 +141,39 @@ function grows(name: string, make: (size: number) => string, read: (text: string
   let smallText = make(size)
   // The first read of a pattern compiles it: it is not timed.
   read(smallText)
-  let small = Math.min(timeOf(read, smallText), timeOf(read, smallText))
+  let small = timeOf(read, smallText)
   for (let step = small < SETTLE_MS ? 2 : small > SETTLED_MS ? 0.5 : 1; step !== 1; ) {
     const next = size * step
     if (next < MIN_SIZE || next > largest) break
     size = next
     smallText = make(size)
-    small = Math.min(timeOf(read, smallText), timeOf(read, smallText))
+    small = timeOf(read, smallText)
     if ((step > 1 && small >= SETTLE_MS) || (step < 1 && small <= SETTLED_MS)) break
   }
   const limit = factor ** ((1 + power) / 2)
-  const said = (large: number): string => `${name}: ${Math.round(small)} ms for ${smallText.length} characters, ${Math.round(large)} ms for ${factor} times as many`
-  if (small * limit >= LIMIT_MS) return said(NaN)
-  const largeText = make(size * factor)
-  let large = Infinity
-  for (let round = 0; round < 3; round++) {
-    small = Math.min(small, timeOf(read, smallText))
-    large = Math.min(large, timeOf(read, largeText))
+  const said = (large: number, of: number = factor): string => `${name}: ${Math.round(small)} ms for ${smallText.length} characters, ${Math.round(large)} ms for ${of} times as many`
+  // A read that could take seconds at the larger size gets there by doubling, and stops at the first that takes `LIMIT_MS`.
+  for (let of = 2; of < factor && small * limit >= LIMIT_MS; of *= 2) {
+    const took = processorTimeOf(read, make(size * of))
+    if (took >= LIMIT_MS) return said(took, of)
   }
-  return large < LIMIT_MS && large < limit * small + NOISE_MS ? undefined : said(large)
+  const largeText = make(size * factor)
+  let failed = ''
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    let large = Infinity
+    small = Infinity
+    for (let round = 0; round < 3; round++) {
+      small = Math.min(small, timeOf(read, smallText, 1))
+      const before = cpuUsage()
+      large = Math.min(large, timeOf(read, largeText, 1))
+      const spent = cpuUsage(before)
+      // The processor's time, which load does not add to, says whether the read itself took the limit.
+      if ((spent.user + spent.system) / 1000 >= LIMIT_MS) return said(large)
+    }
+    if (large < limit * small + NOISE_MS) return undefined
+    failed = said(large)
+  }
+  return failed
 }
 
 /** `before`, then `unit` repeated up to `size` characters, then `after`. */
@@ -208,9 +241,9 @@ test('each pattern of a link, an address, a mark and a heading reads its worst l
     ['brackets in a search hit', line('', '[a '), plainSnippet],
     ['wikilinks in a search hit', line('', '[[a '), plainSnippet],
     ['images in a search hit', line('', '![a '), plainSnippet],
-    // Alternatives that read the same characters: a `data:` address and a bare one, strong text and emphasis.
-    ['data addresses a bracket ends', line('[[N]] ', '](data:a]'), runsAndLinks],
-    ['strong marks and emphasis', line('[[N]] ', '**a *b '), runsAndLinks],
+    // Guards, linear on `main` too: alternatives that read the same characters, a `data:` address and a bare one, strong text and emphasis.
+    ['a guard: data addresses a bracket ends', line('[[N]] ', '](data:a]'), runsAndLinks],
+    ['a guard: strong marks and emphasis', line('[[N]] ', '**a *b '), runsAndLinks],
     // Display math (`mathBlocksAsCode`): each `$$` line closes the one before it.
     ['lines of display math marks', (size) => '$$\n'.repeat(Math.ceil(size / 3)), readAll],
     // An HTML comment's opening in a line of tags (`stripComments`, which asks whether it is inside one).
