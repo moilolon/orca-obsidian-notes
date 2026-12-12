@@ -6,7 +6,7 @@
  * @module
  */
 import { chunkMarkdown, TABLE_LINE } from './chunks'
-import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
+import { ADDRESS_MAX, FOOTNOTE_MAX, LINK_TEXT_MAX, TAG_MAX, fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
 import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown, tagRegion, throughTags } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
@@ -225,6 +225,62 @@ function tagDepth(line: string, tag: string): number {
   const opens = tagRegion(line).match(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))?.length || 0
   const closes = line.match(new RegExp(`</${tag}\\s*>`, 'gi'))?.length || 0
   return opens - closes
+}
+
+/** A details tag, open or closing, as `splitDetailsLines` finds it. */
+const DETAILS_TAG = new RegExp(String.raw`<(\/?)details\b[^>]{0,${TAG_MAX}}>`, 'gi')
+
+/**
+ * The lines with each `<details>` that opens after text on its line, and each text after a `</details>`,
+ * on a line of its own: a block starts and ends at a line, so a tag in the middle of one would be drawn as
+ * text and what follows a closing one lost. Only prose lines are split (never code, an HTML table, a
+ * quote, a list item, a table row or a heading, which keep their tags as written), a tag inside code or a
+ * link is left alone (`replaceInProse`), and each piece keeps the indentation and the origin of its line.
+ * `code`, `raw` and `origins` are given and answered line for line.
+ */
+function splitDetailsLines(lines: readonly string[], code: readonly boolean[], raw: readonly boolean[], origins: readonly number[]): { lines: string[]; code: boolean[]; raw: boolean[]; origins: number[] } {
+  const out = { lines: [] as string[], code: [] as boolean[], raw: [] as boolean[], origins: [] as number[] }
+  let fence: string | null = null
+  const push = (line: string, at: number): void => {
+    out.lines.push(line)
+    out.code.push(code[at])
+    out.raw.push(raw[at])
+    out.origins.push(origins[at])
+  }
+  lines.forEach((line, at) => {
+    const next = fenceAfter(line, fence)
+    const inCode = fence !== null || next !== null
+    fence = next
+    if (inCode || code[at] || raw[at] || !/<\/?details\b/i.test(line) || /^\s*(?:>|\||#)/.test(line) || LIST_ITEM.test(line)) return push(line, at)
+    const tags: { from: number; to: number; closing: boolean }[] = []
+    replaceInProse(line, DETAILS_TAG, (match) => {
+      tags.push({ from: match.index, to: match.index + match[0].length, closing: !!match[1] })
+      return match[0]
+    }, () => true)
+    // Where the line is cut: before an opening tag that follows text, after a closing one that text follows.
+    const cuts: number[] = []
+    let text = false
+    tags.forEach((tag, index) => {
+      if (line.slice(index ? tags[index - 1].to : 0, tag.from).trim()) text = true
+      if (!tag.closing && text) {
+        cuts.push(tag.from)
+        text = false
+      }
+      if (tag.closing && line.slice(tag.to, index + 1 < tags.length ? tags[index + 1].from : undefined).trim()) {
+        cuts.push(tag.to)
+        text = false
+      }
+    })
+    if (!cuts.length) return push(line, at)
+    const indent = /^\s*/.exec(line)![0]
+    let from = 0
+    for (const cut of [...cuts, line.length]) {
+      const piece = line.slice(from, cut)
+      if (piece.trim()) push(from ? indent + piece.trimStart() : piece.trimEnd(), at)
+      from = cut
+    }
+  })
+  return out
 }
 
 /** The code lines, and those of each HTML table block, from its opening tag to its closing one. */
@@ -454,7 +510,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   // the file: a task says where it is, so a press can find it again.
   const stripped = stripFrontMatter(text)
   const skipped = text.slice(0, text.length - stripped.length).split('\n').length - 1
-  const origins: number[] = []
+  const fileOrigins: number[] = []
   const written = stripped.split('\n')
   // Which lines are code, a fence or an indented code block: no pass rewrites them, comments,
   // block ids, display math and references included.
@@ -466,11 +522,13 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     for (let at = 0; inHtml && at < lines.length && (at === 0 || lines[at].trim()); at++) code[at] = false
     return code
   }
-  const uncommented = stripComments(stripped, origins, lineCode(stripped))
-  const code = lineCode(uncommented)
+  const uncommented = stripComments(stripped, fileOrigins, lineCode(stripped))
+  const codeOf = lineCode(uncommented)
   // An HTML table goes on as HTML, read by no Markdown: the line passes leave it as written too.
-  const raw = htmlTableLines(uncommented.split(/\r?\n/), code)
-  const body = stripBlockIds(uncommented, raw)
+  const rawOf = htmlTableLines(uncommented.split(/\r?\n/), codeOf)
+  const body = stripBlockIds(uncommented, rawOf)
+  // A details tag in the middle of a line, put on a line of its own (the lines after it carry on as before).
+  const { lines: bodyLines, code, raw, origins } = splitDetailsLines(body.split(/\r?\n/), codeOf, rawOf, fileOrigins)
   const segments: Segment[] = []
   // How many inline footnotes the note has had so far: each one's own name, so that no two share one.
   let inlineNotes = 0
@@ -555,7 +613,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
   }
   // Reference links written out, and display math as code, each line for line: a task finds its line again.
   const lines = resolveReferenceLinks(
-    mathBlocksAsCode(body.split(/\r?\n/), raw),
+    mathBlocksAsCode(bodyLines, raw),
     code,
     raw.map((isRaw, at) => isRaw && !code[at])
   )

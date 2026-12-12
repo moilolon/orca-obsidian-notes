@@ -817,3 +817,61 @@ test('an image inside a link may have spaces in its destination, as it always co
     assert.ok(list.kind === 'list' && list.items[0].runs.some((run) => run.kind === 'note' && run.target === 'Docs/Target.md'), text)
   }
 })
+
+/** Every text a note's segments draw, in order, folds included. */
+function drawnText(segments: Segment[]): string {
+  return JSON.stringify(allSegments(segments).map((segment) => ('text' in segment ? segment.text : '')))
+}
+
+test('a details block that opens or closes in the middle of a line leaves no tag as text and loses no text', () => {
+  const tag = /<\/?(?:details|summary)/i
+  const inFold = (inner: string): string => `<details>\n<summary>Out</summary>\n\n${inner}\n\n</details>`
+  const inputs = [
+    inFold('Before <details><summary>In</summary>\nbody\n</details>'),
+    inFold('Before <details>\n<summary>In</summary>\nbody\n</details>'),
+    inFold('Before <details>\nbody\n</details>'),
+    inFold('<details>\n<summary>In</summary>\nbody </details> After'),
+    inFold('Before <details><summary>In</summary>body</details> After'),
+    'Before <details><summary>In</summary>\nbody\n</details>\nAfter',
+    'Before <details><summary>In</summary>body</details> After <details><summary>Two</summary>more</details> End'
+  ]
+  for (const input of inputs) {
+    const segments = read(input)
+    assert.ok(!tag.test(drawnText(segments)), `${JSON.stringify(input)} -> ${JSON.stringify(segments)}`)
+    const words = input.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean)
+    const drawn = JSON.stringify(segments)
+    for (const word of words) assert.ok(drawn.includes(word), `${word} lost from ${JSON.stringify(input)}`)
+  }
+})
+
+test('a details block that opens in the middle of a line folds under its own summary, in its place', () => {
+  const [before, fold, after] = read('Before <details><summary>In</summary>\nbody\n</details> After') as Segment[]
+  assert.equal((before as Extract<Segment, { kind: 'markdown' }>).text, 'Before')
+  assert.equal((fold as Extract<Segment, { kind: 'fold' }>).kind, 'fold')
+  assert.equal((fold as Extract<Segment, { kind: 'fold' }>).title, 'In')
+  assert.equal((after as Extract<Segment, { kind: 'markdown' }>).text, 'After')
+  const [outer] = read('<details>\n<summary>Out</summary>\n\nText <details>\n<summary>In</summary>\nbody\n</details>\n\n</details>') as Extract<Segment, { kind: 'fold' }>[]
+  assert.deepEqual(outer.segments.map((segment) => segment.kind), ['markdown', 'fold'])
+  assert.equal((outer.segments[1] as Extract<Segment, { kind: 'fold' }>).title, 'In')
+})
+
+test('one that has no summary, or never closes, is read like the rest, as on its own lines', () => {
+  const plain = read('Before <details>\nbody\n</details> After')
+  assert.deepEqual(plain.map((segment) => segment.kind), ['markdown', 'fold', 'markdown'])
+  assert.ok(!/<\/?details/.test(drawnText(plain)))
+  const open = read('Before <details><summary>In</summary>\nbody\n\nMore.')
+  assert.ok(!/<\/?details/i.test(drawnText(open)), JSON.stringify(open))
+  assert.ok(drawnText(open).includes('More.'))
+})
+
+test('a details tag in code, a fence or a quote stays as written when it opens in the middle of a line', () => {
+  assert.equal(only('Use `<details>` here <b>x</b>'), 'Use `<details>` here <b>x</b>')
+  assert.equal(only('```\ntext <details>\n```'), '```\ntext <details>\n```')
+  assert.equal(only('    text <details>'), '    text <details>')
+})
+
+test('a task line keeps its own line number when text with a details tag comes before it', () => {
+  const last = read('A <details><summary>S</summary>b</details> C\n- [ ] Task').find((segment) => segment.kind === 'tasks') as Extract<Segment, { kind: 'tasks' }>
+  assert.equal(last.items[0].line, 2)
+  assert.equal(last.items[0].raw, '- [ ] Task')
+})
