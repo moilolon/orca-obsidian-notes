@@ -11,7 +11,14 @@ const INLINE_MARKS = /\*\*|__|~~|\*|`|\[|\]\([^)]*\)|\]/g
 
 /** A Markdown heading as plain text, its inline marks dropped. */
 export function headingText(raw: string): string {
-  return raw.replace(INLINE_MARKS, '').trim()
+  // An escaped bracket is text, as `inline.ts` reads it: set aside while the marks go, then put back without its backslash.
+  return raw
+    .replace(/\\\[\[([^\]\n]{0,1000})\]\]/g, '\uE002\uE002$1\uE003\uE003')
+    .replace(/\\([[\]])/g, (_whole, bracket: string) => (bracket === '[' ? '\uE002' : '\uE003'))
+    .replace(INLINE_MARKS, '')
+    .replace(/\uE002/g, '[')
+    .replace(/\uE003/g, ']')
+    .trim()
 }
 
 /**

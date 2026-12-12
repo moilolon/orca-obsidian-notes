@@ -1,7 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { noteTags } from './front-matter'
-import { fileLinks, noteLinks } from './links'
-import { noteSegments } from './segments'
+import { fileLinks, noteLinks, noteSegments } from './segments'
 
 /** About this many characters of a note: seconds when a pass is linear, minutes when one is quadratic or worse. */
 const SIZE = 20_000

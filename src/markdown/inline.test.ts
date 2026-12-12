@@ -1,7 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { inlineRuns } from './inline'
-import { noteLinks } from './links'
-import { noteSegments } from './segments'
+import { noteLinks, noteSegments } from './segments'
 
 test('an escaped bracket draws the text, no stray backslash and no button; an escaped bang leaves the bang and a link', () => {
   assert.deepEqual(inlineRuns('\\[[Note]]', 'N.md'), [{ kind: 'text', text: '[[Note]]' }])
@@ -17,4 +16,23 @@ test('the notes the panel draws as buttons are the ones noteLinks lists, for ref
   }
   assert.deepEqual(drawn.sort(), noteLinks(text, 'N.md').map((link) => link.target).sort())
   assert.equal(drawn.length, 4)
+})
+
+test('an escaped wikilink is text in a heading, a callout title and a details summary too, with no backslash', () => {
+  const [heading] = noteSegments('# \\[[Note]] head\n', 'N.md')
+  assert.equal(heading.kind === 'heading' ? heading.text : '', '[[Note]] head')
+  const [callout] = noteSegments('> [!note] \\[[Note]] title\n> body\n', 'N.md')
+  assert.equal(callout.kind === 'callout' ? callout.title : '', '[[Note]] title')
+  const [fold] = noteSegments('<details><summary>\\[[Note]]</summary>\n\nbody\n\n</details>\n', 'N.md')
+  assert.equal(fold.kind === 'fold' ? fold.title : '', '[[Note]]')
+  // An unescaped one reads as before.
+  const [plain] = noteSegments('# [[Note]] head\n', 'N.md')
+  assert.equal(plain.kind === 'heading' ? plain.text : '', 'Note head')
+})
+
+test('display math and an HTML table handed on whole hold no link, as the panel draws them as code and as written', () => {
+  assert.deepEqual(noteLinks('$$\n[x][r]\n$$\n\n[r]: Math.md', 'N.md'), [])
+  assert.deepEqual(noteLinks('$$\n[[InMath]]\n$$\n\n[[Real]]', 'N.md'), [{ label: 'Real', target: 'Real' }])
+  assert.deepEqual(noteLinks('<table>\n<tr><td><b>[x][r]</b></td><td colspan=2>y</td></tr>\n</table>\n\n[r]: Tbl.md', 'N.md'), [])
+  assert.deepEqual(noteLinks('$$ [[Inline]] $$\n', 'N.md'), [])
 })

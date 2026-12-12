@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { stripComments } from './code'
-import { fileLinks, isReferenceDefinition, noteLinks, replaceWikilinks } from './links'
-import { allSegments, joinWrappedLines, noteSegments } from './segments'
+import { isReferenceDefinition, replaceWikilinks } from './links'
+import { allSegments, fileLinks, joinWrappedLines, noteLinks, noteSegments } from './segments'
 import type { Segment } from './types'
 
 /** What a note reads as, and what its CRLF twin reads as: the same, which every test below asserts too. */

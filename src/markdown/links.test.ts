@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { fileLinks, noteLinks, replaceNoteLinks, replaceWikilinks } from './links'
+import { replaceNoteLinks, replaceWikilinks } from './links'
+import { fileLinks, noteLinks } from './segments'
 
 test('shows wikilinks and embeds of notes as bold text, embeds of files in italics', () => {
   assert.equal(replaceWikilinks('[[A]] [[B|bee]] [[C#Part]] ![[pic.png]]'), '**A** **bee** **C#Part** *(pic.png)*')
