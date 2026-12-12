@@ -141,6 +141,14 @@ test('an embed with a size is the note or the file, not its size', () => {
   })
 })
 
+test('an image in a paragraph with an embed of a note is its alt text, as beside a link; on a line of its own it is still an image', () => {
+  const alone = read('An image ![[pic.png]] beside [[Note]]', 'Doc.md')
+  const embed = read('An image ![[pic.png]] beside ![[Note]]', 'Doc.md')
+  assert.deepEqual(embed, [{ kind: 'rich', runs: [{ kind: 'text', text: 'An image (pic.png) beside ' }, { kind: 'note', text: 'Note', target: 'Note', embed: true }] }])
+  assert.deepEqual(alone, [{ kind: 'rich', runs: [{ kind: 'text', text: 'An image (pic.png) beside ' }, { kind: 'note', text: 'Note', target: 'Note' }] }])
+  assert.equal(read('![[pic.png]]', 'Doc.md')[0].kind, 'image')
+})
+
 test('a linked image in a line is one link, not a link to its picture', () => {
   const plain = read('A linked image: [![A swatch](Pictures/swatch.png)](https://example.com/x)', 'Doc.md')
   assert.equal(plain.length, 1)

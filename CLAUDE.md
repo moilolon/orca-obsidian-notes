@@ -267,7 +267,7 @@ code.
   `layers` icon where a link has `link` (the run's `embed`), its caption or name shown as a link's
   alias is; it counts as a link of the note and a backlink of the embedded one, and where the panel
   draws no button (a callout, a task, a heading) it is bold text, as a link is. Its content is not
-  drawn, and an embed of an image or another file is as before. Tasks are drawn with
+  drawn, and an embed of an image or another file is as before, but for an image in a paragraph with such an embed or a link: the line is runs, so the image shows as its alt text, as beside any link. Tasks are drawn with
   components too, because Orca's `Markdown` gives them a bullet.
 - Each module has its tests next to it (`*.test.ts`, `*.test.tsx`); `panel.test.tsx` mounts the
   whole panel, view by view.
