@@ -27,7 +27,21 @@ const QUOTE_LINE = /^>\s?/
 const FOOTNOTE = new RegExp(String.raw`\^\[((?:[^[\]\n]|\[[^[\]\n]{0,${LINK_TEXT_MAX}}\](?:\([^)\n]{0,${ADDRESS_MAX}}\)|(?!\([^)\n]{0,${ADDRESS_MAX}}\)))){1,${FOOTNOTE_MAX}})\]`, 'g')
 
 const MERMAID_FENCE = /^\s*(`{3,}|~{3,})\s*mermaid\s*$/i
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
+const HEADING_OPEN = /^(#{1,6})\s+/
+/**
+ * A heading line as its hashes and its text, or null. Its closing sequence of `#` needs a space before it (`## C#`
+ * ends in the hash of C#, `## Head ##` has a closing one), and the text has no space at its ends. Not a pattern
+ * over the whole line, which a long run of spaces would make cost its square.
+ */
+function headingOf(line: string): [string, string, string] | null {
+  const open = HEADING_OPEN.exec(line)
+  if (!open) return null
+  const rest = line.slice(open[0].length).trimEnd()
+  let at = rest.length
+  while (at > 0 && rest[at - 1] === '#') at--
+  const closed = at < rest.length && (at === 0 || /\s/.test(rest[at - 1]))
+  return [line, open[1], closed ? rest.slice(0, at).trimEnd() : rest]
+}
 /**
  * `- [ ] task` or `1. [ ] task`, any bullet or number (`1.` or `1)`) and indent: the line up to the mark,
  * the indent, the marker, the mark, what follows it up to the text, and the text.
@@ -382,7 +396,7 @@ const BLOCK_START = new RegExp(
 
 /** A line a paragraph or list item can go on after: not a table, heading, rule, underline, definition or hard break. */
 function isOpenProse(line: string): boolean {
-  if (!line.trim() || TABLE_LINE.test(line) || HEADING.test(line)) return false
+  if (!line.trim() || TABLE_LINE.test(line) || headingOf(line)) return false
   if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line) || /^\s*(?:=+|-+)\s*$/.test(line)) return false
   return !/( {2}|\\|<br\s*\/?>)$/i.test(line)
 }
@@ -929,7 +943,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       continue
     }
     const line = proseLine(lines[i])
-    const heading = HEADING.exec(line)
+    const heading = headingOf(line)
     if (heading) {
       flushMarkdown()
       const level = headingLevel(heading[1])
@@ -940,7 +954,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       // a Heading of its level; a `#` one stays Markdown unless it links to a note or a file, which Markdown cannot open.
       // A footnote reference (`[^1]`) in it reads as `^1`, as the plain heading always showed it: it is no reason for runs.
       const noted = (value: string): string => value.replace(/\[\^([^\][\s]+)\]/g, '^$1')
-      const written = noted(HEADING.exec(throughTags(lines[i], (head) => head.replace(HTML_TAG, '')))?.[2] ?? '')
+      const written = noted(headingOf(throughTags(lines[i], (head) => head.replace(HTML_TAG, '')))?.[2] ?? '')
       // A `#` one only when it links to a note or a file: its text then is Markdown pieces between buttons.
       const headRuns = level > 1 || written.includes('[[') || written.includes('](') ? inlineRuns(written, notePath) : []
       const form =

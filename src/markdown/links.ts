@@ -5,16 +5,18 @@
  *
  * @module
  */
-import { ADDRESS_MAX, DATA_ADDRESS, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
+import { ADDRESS_MAX, bareAddress, DATA_ADDRESS, fenceAfter, LABEL_MAX, LINK_TEXT, LINK_TEXT_MAX, mathParts, replaceInProse, TEXT_IMAGE_ALT, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
 /** A target may hold a lone `]`, as in `[[[V] Hours.json]]`: only `]]` ends it. */
 export const WIKILINK = new RegExp(UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
-/** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
-// The image the text may hold has the bounds of an image on its own: past them it is no image and the text stays as written.
+/**
+ * `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text (`LINK_TEXT`) may hold
+ * an image (`[![alt](pic.png)](note.md)`) and brackets that pair. Past the bounds the text stays as written.
+ */
 export const MARKDOWN_LINK = new RegExp(
-  String.raw`(!?)\[((?:!\[[^\][]{0,${IMAGE_ALT_MAX}}\]\(${INNER_DESTINATION}\)|[^\]]){0,${LINK_TEXT_MAX}})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
+  UNESCAPED + String.raw`(!?)\[(${LINK_TEXT})\]\((?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\)`,
   'g'
 )
 
@@ -27,9 +29,12 @@ export function shownAlias(embed: string, alias: string | undefined): string {
   return embed === '!' && EMBED_SIZE.test(name) ? '' : name
 }
 
-/** A link's text with the images in it as their alt text: `![alt](pic.png)` is `alt`. */
+/** An image in a link's text, its alt as group 1: read as `LINK_TEXT` reads it. */
+const LABEL_IMAGE = new RegExp(TEXT_IMAGE_ALT, 'g')
+
+/** A link's text with the images in it as their alt text: `![alt](pic.png)` is `alt`; one inside code or math stays. */
 export function plainLabel(label: string): string {
-  return label.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
+  return replaceInProse(label, LABEL_IMAGE, (match) => match[1], (part) => part.startsWith('!['), label.includes('$') ? mathParts(label) : []).trim()
 }
 
 /** The note path a Markdown link's address names, or null for a web address or another file. */

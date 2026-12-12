@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { ADDRESS_MAX, DATA_ADDRESS, fenceAfter, IMAGE_ALT_MAX, IMG_TAG_MAX, mapOutsideCode, TITLE_MAX } from './code'
+import { ADDRESS_MAX, bareAddress, DATA_ADDRESS, UNESCAPED, fenceAfter, IMAGE_ALT_MAX, IMG_TAG_MAX, mapOutsideCode, TITLE_MAX } from './code'
 import { HTML_IMAGE, INLINE_WRAPPER, alignOf, htmlAttribute, throughTags } from './html'
 import { isImageName, joinNotePath, safeDecode } from './paths'
 import type { Align, BadgeImage, InlineImage } from './types'
@@ -21,7 +21,7 @@ function withWidth<T extends object>(image: T, width: number | undefined): T & {
 }
 
 const IMAGE_EMBED_LINE = /^\s*!\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]\s*$/
-const IMAGE_MARKDOWN_LINE = /^\s*!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)\s*$/
+const IMAGE_MARKDOWN_LINE = new RegExp(String.raw`^\s*!\[([^\]]*)\]\((?:<([^>]+)>|(${bareAddress(1)}))(?:\s+"[^"]*")?\)\s*$`)
 
 /**
  * The image a line holds on its own: `![[pic.png]]` by its name (Obsidian looks it up in the whole
@@ -68,7 +68,7 @@ export function htmlImageOnLine(line: string, notePath: string): { target: strin
 }
 
 /** `![alt](address "title")`: the address in group 2 or 3. */
-const MARKDOWN_IMAGE = new RegExp(String.raw`!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(\s*(?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|[^)\s]{1,${ADDRESS_MAX}}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)`, 'g')
+const MARKDOWN_IMAGE = new RegExp(UNESCAPED + String.raw`!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(\s*(?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)`, 'g')
 
 /**
  * The text with each image's address changed by `change`, given the image as written: Markdown
@@ -121,7 +121,7 @@ function imageOf(src: string, alt: string, notePath: string): InlineImage | null
 
 /** A badge as Markdown (`![alt](url)`, maybe inside a link) or as an HTML `<img>`. */
 // The title starts after white space, so the address and the title never match the same characters.
-const BADGE_ADDRESS = String.raw`\s*<?(${DATA_ADDRESS}|[^)\s>]{1,${ADDRESS_MAX}})>?(?:\s[^)]{0,${TITLE_MAX}})?`
+const BADGE_ADDRESS = String.raw`\s*<?(${DATA_ADDRESS}|${bareAddress(1, '>')})>?(?:\s[^)]{0,${TITLE_MAX}})?`
 const BADGE_TOKEN = new RegExp(
   [
     String.raw`\[!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${BADGE_ADDRESS}\)\]\((?:${DATA_ADDRESS}|[^)]{0,${ADDRESS_MAX}})\)`,

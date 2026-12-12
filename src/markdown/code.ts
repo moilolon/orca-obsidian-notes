@@ -18,6 +18,10 @@ export const IMAGE_ALT_MAX = 1000
 /** A link's or an image's address (the web ones of Maps or SharePoint reach a thousand), and its title. */
 export const ADDRESS_MAX = 2000
 export const TITLE_MAX = 1000
+/** A domain name, and each of its labels, and the local part of an e-mail address before it, as Orca's Markdown links them in text (`www.e.com`, `a@e.com`). */
+export const DOMAIN_MAX = 253
+/** The text a pair of strong marks (`**`, `__`) holds. */
+export const EMPHASIS_MAX = 2000
 /** A wikilink's target (a file name is at most 255, with a few folders), its heading and its alias. */
 export const WIKI_TARGET_MAX = 300
 export const WIKI_HEADING_MAX = 300
@@ -41,8 +45,65 @@ export const ROW_MAX = 20000
  * since the scan stops at the next `]` or `[` and no two marks scan the same characters.
  */
 export const DATA_ADDRESS = String.raw`data:[^\s()[\]<>]*`
-/** The destination of an image inside a link's text, as it was always read: up to the first `)`, spaces and a title included (`[![x](my pic.png)](Note.md)`); a `data:` address is read whole first. */
-export const INNER_DESTINATION = String.raw`(?:${DATA_ADDRESS}(?=\))|[^)]{0,${ADDRESS_MAX}})`
+
+/**
+ * Characters of `chars` (a class with no parenthesis) and parentheses that pair, two levels deep (`a_(b)`, `a(b(c))`):
+ * how every destination is read, so `[x](https://e.com/a_(b))` is the whole address and not one cut at the first `)`.
+ * At least `min` pieces, at most `ADDRESS_MAX`. Each character is read one way: a class or a parenthesis.
+ */
+function paired(chars: string, min: 0 | 1): string {
+  return String.raw`(?:${chars}|\((?:${chars}|\(${chars}{0,${ADDRESS_MAX}}\)){0,${ADDRESS_MAX}}\)){${min},${ADDRESS_MAX}}`
+}
+
+/**
+ * The destination of an image inside a link's text: spaces and a title included (`[![x](my pic.png)](Note.md)`), its
+ * parentheses paired as every destination's; a `data:` address is read whole first, and only it (no second reading of
+ * the same characters, which inside a link's text would cost twice per image).
+ */
+export const INNER_DESTINATION = String.raw`(?:${DATA_ADDRESS}(?=\))|(?!${DATA_ADDRESS}\))${paired('[^()]', 0)})`
+
+/**
+ * A link's or an image's bare destination, as CommonMark has it: no space and no control character, and parentheses
+ * only in pairs (`paired`). At least `min` characters, at most `ADDRESS_MAX`; `not` adds characters it leaves out (a
+ * `>`). The one place the construct is written: every pattern that reads a destination takes it from here.
+ */
+export function bareAddress(min: 0 | 1, not: string = ''): string {
+  return paired(String.raw`[^()\s${not}]`, min)
+}
+
+/** An image inside a link's text, `![alt](address)`, its alt with no bracket; `TEXT_IMAGE_ALT` has the alt as group 1. */
+const TEXT_IMAGE_ALT_TEXT = String.raw`[^\][]{0,${IMAGE_ALT_MAX}}`
+export const TEXT_IMAGE = String.raw`!\[${TEXT_IMAGE_ALT_TEXT}\]\(${INNER_DESTINATION}\)`
+export const TEXT_IMAGE_ALT = String.raw`!\[(${TEXT_IMAGE_ALT_TEXT})\]\(${INNER_DESTINATION}\)`
+
+/** A character of a link's text that is no bracket, or an escaped one (`\]` is text). */
+const TEXT_CHAR = String.raw`(?:[^\][\\]|\\[\s\S])`
+
+/**
+ * A link's text, as CommonMark has it: characters, escapes, images (`TEXT_IMAGE`) and brackets that pair, two levels
+ * deep (`[a [[X]] b](address)`, `[a [b] c](address)`), but none followed by `(`: a link holds no link (`[a [b](c) d]`
+ * is no link, `[b](c)` is). At most `LINK_TEXT_MAX` pieces, a bracketed one at most as long. Each character is read one
+ * way: a `!` before a `[` only with it, as an image or as brackets, and an image never as brackets, which refuse a `(`.
+ */
+export const LINK_TEXT = String.raw`(?:${TEXT_IMAGE}|[^\][\\!]|\\[\s\S]|!(?!\[)|!?\[(?:${TEXT_CHAR}|\[${TEXT_CHAR}{0,${LINK_TEXT_MAX}}\]){0,${LINK_TEXT_MAX}}\](?!\()){0,${LINK_TEXT_MAX}}`
+
+/**
+ * An autolink, `<https://e.com>`, `<mailto:a@e.com>` or `<a@e.com>`: a scheme and what follows it up to the `>`, or an
+ * e-mail address, with no space inside and no `:` before its `@` (which a scheme reads: one reading of each). It is no HTML
+ * tag (`HTML_TAG` leaves it), and it reads as its address.
+ */
+export const AUTOLINK_TEXT = String.raw`[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@:]+@[^\s<>]+`
+
+/**
+ * What Orca's Markdown links in plain text (GFM's autolink literal, which `runs.tsx` writes unescaped): a `www.` address and
+ * an e-mail address, at the start of the text or after a space or an opening mark. The domain ends where GFM's does: its last
+ * two labels hold no `_` (`www.a.b._x_.y` is none), but a `_` that ends it is no label (`_www.e.com_`). Its parts are bounded
+ * (`DOMAIN_MAX`), so each start reads at most that far and a line of `_a` costs its length, not its square.
+ */
+export const AUTOLINK_LITERAL = new RegExp(
+  String.raw`(?<![^\s(*_~])(?:www\.(?:[\w-]{1,${DOMAIN_MAX}}\.){0,${DOMAIN_MAX}}[A-Za-z0-9-]{1,${DOMAIN_MAX}}\.[A-Za-z0-9-]{1,${DOMAIN_MAX}}(?!\.?[\w-]{0,${DOMAIN_MAX}}[A-Za-z0-9])[^\s<]*|[A-Za-z0-9._+-]{1,${DOMAIN_MAX}}@[A-Za-z0-9-]{1,${DOMAIN_MAX}}(?:\.[A-Za-z0-9-]{1,${DOMAIN_MAX}}){1,${DOMAIN_MAX}})`,
+  'g'
+)
 
 const INLINE_CODE = /(`+)[\s\S]*?\1/g
 
@@ -234,9 +295,9 @@ const WHOLE = new RegExp(
   [
     /(`+)[\s\S]*?\1/.source,
     /<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>/.source,
-    /<(?:https?:|mailto:)[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>/.source,
-    String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
-    String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|[^)\s]{0,${ADDRESS_MAX}})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    `<(?:${AUTOLINK_TEXT})>`,
+    String.raw`!\[(?:[^[\]\n]|\[[^[\]\n]{0,${IMAGE_ALT_MAX}}\]){0,${IMAGE_ALT_MAX}}\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
+    String.raw`\]\((?:<[^>\n]{0,${ADDRESS_MAX}}>|${DATA_ADDRESS}|${bareAddress(0)})(?:\s+"[^"\n]{0,${TITLE_MAX}}")?\)`,
     String.raw`!?\[\[(?:[^\]\n]|\](?!\])){1,${WIKI_WHOLE_MAX}}\]\]`,
     // An address holds brackets and parentheses that pair, as a GFM autolink does; one that closes what came before ends it.
     /(?:https?:\/\/|www\.)(?:[^\s<>()[\]]|\([^\s<>()[\]]*\)|\[[^\s<>()[\]]*\])+/.source
@@ -297,6 +358,17 @@ function coverage(extras: readonly WholePart[]): (part: WholePart) => boolean {
 }
 
 /**
+ * The whole pieces of a line (`parts`, in order) with `more` (in order, none overlapping) added, those of `parts` that one
+ * of `more` holds left out: in order again. One pass to find what each holds, then one sort, so its cost grows with the
+ * pieces, never with their product.
+ */
+export function withParts(parts: readonly WholePart[], more: readonly WholePart[]): readonly WholePart[] {
+  if (!more.length) return parts
+  const covered = coverage(more)
+  return [...parts.filter((part) => !covered(part)), ...more].sort((a, b) => a.from - b.from)
+}
+
+/**
  * The line with each match of `pattern` (global) replaced by `replace`, but where the match would
  * reach inside a whole piece (`WHOLE`, and the pieces `more` adds, which hold whatever they cover) or
  * hold one `holds` does not allow, or `replace` answers undefined: there the line stays as written,
@@ -309,8 +381,7 @@ export function replaceInProse(
   holds?: (part: string) => boolean,
   more: readonly WholePart[] = []
 ): string {
-  const covered = coverage(more)
-  const parts = more.length ? [...wholeParts(line).filter((part) => !covered(part)), ...more].sort((a, b) => a.from - b.from) : wholeParts(line)
+  const parts = withParts(wholeParts(line), more)
   // A copy of its own: `replace` may search with the same pattern (a link's text inside a link).
   const search = new RegExp(pattern.source, pattern.flags)
   let out = ''
@@ -397,6 +468,15 @@ export function mathBlocksAsCode(lines: readonly string[], code?: readonly boole
 
 /** A position not right after an odd run of backslashes: what a `\[[` is not (an escaped bracket is text, as in Obsidian). */
 export const UNESCAPED = String.raw`(?<!(?<!\\)(?:\\\\)*\\)`
+
+/** An autolink that is not escaped (`\<https://e.com>` is a `<` and an address), with `AUTOLINK_TEXT` as group 1. */
+export const AUTOLINK = new RegExp(UNESCAPED + `<(${AUTOLINK_TEXT})>`, 'gi')
+
+/**
+ * A highlight, `==text==`: the text has no space beside the marks, no `=` and no line end (`==a=b==` is none). The one
+ * rule: `readInlineMarks`, `plainInline` and the runs of `inline.ts` read it, none of them across what `WHOLE` keeps whole.
+ */
+export const HIGHLIGHT = String.raw`==(?=\S)([^=\n]+?)(?<=\S)==`
 
 /**
  * The prose of the lines, inline code left out: where links and marks count. `code` says which lines

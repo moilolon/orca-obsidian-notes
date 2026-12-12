@@ -209,8 +209,19 @@ test('the pieces of a # heading are Markdown that reads as the text: # and ! esc
   assert.deepEqual(await pieces('# Use `` a`b `` with [[Garden target]]'), ['# Use ``a`b`` with'])
   assert.deepEqual(await pieces('# Tom &amp; Jerry [[Garden target]] &copy;'), ['# Tom &amp; Jerry', '# &copy;'])
   assert.deepEqual(await pieces('# [[Garden target]] [x](https://e.com/a_(b)) **bold ** *it* a*b_c<d\\\\'), [
-    '# [x](https://e.com/a_%28b)) **bold**  it a\\*b\\_c\\<d\\\\'
+    '# [x](https://e.com/a_%28b%29) \\*\\*bold \\*\\* it a\\*b\\_c\\<d\\\\'
   ])
+})
+
+test('a bare www. address or an e-mail address in a # heading piece keeps its underscores unescaped, so Orca\'s Markdown links it whole', async () => {
+  const pieces = async (text: string) => find(JSON.parse(await drawn(text)) as unknown, (item) => item.type === 'Markdown').map((item) => (item as { props: { content: string } }).props.content)
+  assert.deepEqual(await pieces('# [[Garden target]] see www.e.com/a_b_c and x_y@e.com, a_b'), ['# see www.e.com/a_b_c and x_y@e.com, a\\_b'])
+  assert.deepEqual(await pieces('# [[Garden target]] www.e.com/a_. **b**'), ['# www.e.com/a\\_. **b**'])
+  // Not an address GFM links (an underscore in its last two labels): escaped as any text.
+  assert.deepEqual(await pieces('# [[Garden target]] www._a_.b'), ['# www.\\_a\\_.b'])
+  assert.deepEqual(await pieces('# [[Garden target]] www.a.b._x_.y'), ['# www.a.b.\\_x\\_.y'])
+  // A `_` that ends the address is no label of it: the address is linked, the mark after it escaped.
+  assert.deepEqual(await pieces('# [[Garden target]] _www.e.com_'), ['# \\_www.e.com\\_'])
 })
 
 test('an embed of a note in a heading is a button in the heading, not a picture', async () => {

@@ -5,11 +5,12 @@
  *
  * @module
  */
-import { CELL_MAX, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, UNESCAPED } from './code'
+import { AUTOLINK, AUTOLINK_TEXT, CELL_MAX, HIGHLIGHT, IMG_TAG_MAX, inlineMathAsCode, mapOutsideFences, replaceInProse, ROW_MAX, SUMMARY_MAX, TAG_MAX, UNESCAPED } from './code'
 import type { Align } from './types'
 
 export const HTML_IMAGE = /<img\b[^>]*>/gi
-export const HTML_TAG = /<\/?[a-z][^>]*>/gi
+/** An HTML tag: not an autolink (`<https://e.com>`), which is a link and is shown as its address. */
+export const HTML_TAG = new RegExp(String.raw`<(?!(?:${AUTOLINK_TEXT})>)\/?[a-z][^>]*>`, 'gi')
 
 /**
  * The text with `change` run over what a tag can be found in: up to its last `>`. A tag that opens
@@ -61,6 +62,7 @@ export function summaryText(summary: string): string {
     .replace(new RegExp(String.raw`<code\b[^>]{0,${TAG_MAX}}>([\s\S]{0,${SUMMARY_MAX}}?)<\/code\s*>`, 'gi'), (_whole, text: string) => keep(text.replace(HTML_TAG, '')))
     .replace(/`([^`]+)`/g, (_whole, text: string) => keep(text))
     .replace(new RegExp(String.raw`<img\b[^>]{0,${IMG_TAG_MAX}}>`, 'gi'), (tag) => htmlAttribute(tag, 'alt') || '')
+    .replace(AUTOLINK, '$1')
     .replace(HTML_TAG, '')
     .replace(new RegExp(UNESCAPED + String.raw`!\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`, 'g'), (_whole, _target: string, alias?: string) => (alias && !/^\d+(?:x\d+)?$/.test(alias) ? alias : ''))
     .replace(new RegExp(UNESCAPED + String.raw`\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`, 'g'), (_whole, target: string, alias?: string) => alias || target)
@@ -204,5 +206,5 @@ function tagsAllowed(content: string): boolean {
  */
 export function readInlineMarks(line: string): string {
   const marked = replaceInProse(line, new RegExp(String.raw`<mark\b[^>]{0,${TAG_MAX}}>((?:(?!<\/?mark\b)[\s\S])*)<\/mark\s*>`, 'gi'), (match) => `**${match[1]}**`, () => true)
-  return replaceInProse(marked, /==(?=\S)([^=\n]+?)(?<=\S)==/g, (match) => `**${match[1]}**`)
+  return replaceInProse(marked, new RegExp(HIGHLIGHT, 'g'), (match) => `**${match[1]}**`)
 }
