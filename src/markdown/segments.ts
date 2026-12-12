@@ -8,7 +8,7 @@
 import { chunkMarkdown, TABLE_LINE } from './chunks'
 import { fenceAfter, inlineMathAsCode, mapOutsideCode, mathBlocksAsCode, replaceInProse, stripBlockIds, stripComments } from './code'
 import { stripFrontMatter } from './front-matter'
-import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, detailsParts, htmlAttribute, htmlFlag, readInlineMarks, straySummary, summaryAsBold, tableMarkdown } from './html'
+import { alignOf, HTML_BLOCK_OPEN, HTML_IMAGE, HTML_TAG, htmlAttribute, htmlFlag, readDetails, readInlineMarks, tableMarkdown } from './html'
 import { badgesOnLine, htmlImageOnLine, imageOnLine, inlineImages, vaultImage } from './images'
 import { inlineRuns, LIST_ITEM, listLine, needsRuns } from './inline'
 import { fileLineLinks, imageEmbedsAsMarkdown, isReferenceDefinition, replaceNoteLinks, resolveReferenceLinks } from './links'
@@ -597,22 +597,15 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
           return align && alignable && !('align' in segment) ? { ...segment, align } : segment
         })
       const inner = text.slice(open, close >= open ? close : undefined)
-      const { title, body } = detailsParts(inner)
-      // A details block folds when it closes and its summary leads it (or it has none): the summary is the line
-      // that is pressed, shut unless it has `open`. One that never closes, or whose summary comes later, is read
-      // as it was before folds, the summary a bold line and nothing folded.
-      if (block[1].toLowerCase() === 'details' && close >= open && (title !== null || !straySummary(inner))) {
-        segments.push({ kind: 'fold', title: title ?? '', open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(body) })
-      } else segments.push(
-          ...readInner(
-            block[1].toLowerCase() !== 'details'
-              ? inner
-              : close < open && title !== null
-                ? // Open at the end: its own summary leads it as a bold line, and the blocks it holds are their own.
-                  `${title ? `**${title}**\n\n` : ''}${body}`
-                : summaryAsBold(inner)
-          )
-        )
+      if (block[1].toLowerCase() !== 'details') {
+        segments.push(...readInner(inner))
+        continue
+      }
+      // A details block is read by one rule (`readDetails`): a fold, shut unless it has `open`, or its body
+      // with its own summaries as bold lines; the blocks it holds are read the same way, each by its own.
+      const details = readDetails(inner, close >= open)
+      if (details.fold) segments.push({ kind: 'fold', title: details.title, open: htmlFlag(block[0].slice(0, block[0].indexOf('>') + 1), 'open'), segments: readInner(details.body) })
+      else segments.push(...readInner(details.body))
       continue
     }
     if (i > listEnd && LIST_ITEM.test(lines[i])) {

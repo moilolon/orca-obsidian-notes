@@ -64,35 +64,6 @@ export function summaryText(summary: string): string {
 }
 
 /**
- * Whether a details block's body has a `<summary>` of its own that does not lead it: one outside the
- * details blocks it holds, whose summaries are theirs.
- */
-export function straySummary(inner: string): boolean {
-  let depth = 0
-  for (const [, closing, name] of inner.matchAll(/<(\/?)(details|summary)\b[^>]*>/gi)) {
-    if (name.toLowerCase() === 'summary') {
-      if (depth === 0) return true
-    } else depth = Math.max(0, depth + (closing ? -1 : 1))
-  }
-  return false
-}
-
-/**
- * A `<summary>` line of a details block as a bold line of its own, for a block that is not folded: its
- * tags go, but an `<img>`, which stays whole. The blank lines after it go and the line after them keeps
- * its indentation (the block ended: it may be code); a line right after it, still the block's, loses it,
- * since the bold line's blank line would make it code.
- */
-export function summaryAsBold(text: string): string {
-  return mapOutsideFences(text, (outside) =>
-    outside.replace(/<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/gi, (_whole, title: string) => {
-      const shown = title.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
-      return shown ? `**${shown}**\n\n` : ''
-    })
-  )
-}
-
-/**
  * Whether an opening tag has a boolean attribute (`<details open>`), a quoted value never counting
  * as one.
  */
@@ -101,17 +72,55 @@ export function htmlFlag(tag: string, name: string): boolean {
   return new RegExp(`\\s${name}(?=[\\s=/>]|$)`, 'i').test(bare)
 }
 
+/** A `<summary>` element and the blank lines after it, which go with it. */
+const SUMMARY = String.raw`<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?`
+/** A summary that leads what a details block holds: nothing but white space before it. */
+const LEADING_SUMMARY = new RegExp(String.raw`^\s*` + SUMMARY, 'i')
+/** A details tag, which opens or closes a block inside, or a summary. */
+const DETAILS_OR_SUMMARY = new RegExp(String.raw`<(\/?)details\b[^>]*>|` + SUMMARY, 'gi')
+
+/** How a details block is drawn: a fold titled by its summary as plain text, or its body read like the rest. */
+export type DetailsReading = { fold: true; title: string; body: string } | { fold: false; body: string }
+
 /**
- * What a details block holds, split at its summary: the `<summary>` that opens it as plain text (its
- * tags and Markdown marks dropped, an image with them; null when the block has none), and the rest.
- * The blank lines after the summary go and the line after them keeps its indentation (the summary
- * ended: it may be code); a line right after it, still the block's, loses it, since a blank line
- * between would make it code.
+ * A details block, read by one rule. Its own summaries are the `<summary>` elements it holds outside the
+ * details blocks inside it (whose summaries are theirs, read when they are) and outside fenced code. It
+ * folds when it closes and its first own summary leads it, or it has none: that summary is the title, as
+ * plain text (`summaryText`), and leaves the body. Every other own summary, and every one of a block that
+ * does not fold, is a bold line of its own where it stands: its Markdown kept, its tags dropped but an
+ * `<img>`, which stays whole. The blank lines after a summary go and the line after them keeps its
+ * indentation (the summary ended: it may be code); a line right after it, still the block's, loses it,
+ * since a blank line between would make it code.
  */
-export function detailsParts(inner: string): { title: string | null; body: string } {
-  const match = /^\s*<summary\b[^>]*>([\s\S]*?)<\/summary\s*>[ \t]*(?:(?:\r?\n[ \t]*(?=\r?\n))+\r?\n|\r?\n[ \t]*)?/i.exec(inner)
-  if (!match) return { title: null, body: inner }
-  return { title: summaryText(match[1]), body: inner.slice(match[0].length) }
+export function readDetails(inner: string, closes: boolean): DetailsReading {
+  const leading = LEADING_SUMMARY.exec(inner)
+  if (closes && leading) return { fold: true, title: summaryText(leading[1]), body: ownSummariesAsBold(inner.slice(leading[0].length)).text }
+  const { text, found } = ownSummariesAsBold(inner)
+  return closes && !found ? { fold: true, title: '', body: text } : { fold: false, body: text }
+}
+
+/** A text's own summaries (outside the details blocks it holds and outside fences) as bold lines, and whether it had one. */
+function ownSummariesAsBold(text: string): { text: string; found: boolean } {
+  let depth = 0
+  let found = false
+  const bolded = mapOutsideFences(text, (outside) => {
+    let out = ''
+    let at = 0
+    for (const match of outside.matchAll(DETAILS_OR_SUMMARY)) {
+      const [whole, closing, summary] = match
+      if (summary === undefined) depth = Math.max(0, depth + (closing ? -1 : 1))
+      if (summary === undefined || depth > 0) continue
+      found = true
+      out += outside.slice(at, match.index)
+      at = match.index + whole.length
+      const shown = summary.replace(HTML_TAG, (tag) => (/^<img\b/i.test(tag) ? tag : '')).replace(/\s+/g, ' ').trim()
+      // A line of its own: text before it, on its line or on the line above, is set apart by a blank line.
+      const apart = !out.trim() || /\n[ \t]*\n[ \t]*$/.test(out) ? '' : /\n[ \t]*$/.test(out) ? '\n' : '\n\n'
+      if (shown) out += `${apart}**${shown}**\n\n`
+    }
+    return out + outside.slice(at)
+  })
+  return { text: bolded, found }
 }
 
 /** The tags a table's cell may hold and keep: inline HTML that Orca's Markdown draws within a line. */

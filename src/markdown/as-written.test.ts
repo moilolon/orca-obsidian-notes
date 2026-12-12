@@ -637,3 +637,93 @@ test('a details block with no summary can hold one with a summary: a fold inside
   const inner = outer.segments.find((segment) => segment.kind === 'fold') as Extract<Segment, { kind: 'fold' }>
   assert.equal(inner.title, 'Inner')
 })
+
+test('a summary-less details block that never closes leaves the closed one it holds a fold titled by its own summary', () => {
+  const segments = read('<details>\n\nL1\n\n<details>\n<summary>S2</summary>\n\nL2\n\n</details>\n')
+  assert.deepEqual(segments, [
+    { kind: 'markdown', text: '\n\nL1\n' },
+    { kind: 'fold', title: 'S2', open: false, segments: [{ kind: 'markdown', text: 'L2\n\n' }] }
+  ])
+})
+
+test('a details block whose summary comes late bolds only its own summary: the closed one it holds keeps its title', () => {
+  const segments = read('<details>\nText.\n<summary>Late</summary>\n\n<details>\n<summary>Inner</summary>\n\nx\n\n</details>\n\n</details>')
+  assert.deepEqual(segments, [
+    { kind: 'markdown', text: '\nText.\n\n**Late**\n' },
+    { kind: 'fold', title: 'Inner', open: false, segments: [{ kind: 'markdown', text: 'x\n\n' }] }
+  ])
+})
+
+test('the summary of a details block that never closes is a bold line with its markup kept', () => {
+  const [line, body] = read('<details>\n<summary>&lt;b&gt; [[W|al]] `a*b*c`</summary>\n\nbody')
+  // The link stays a link, the code code, and the entity is not read again as a tag.
+  assert.deepEqual(line, {
+    kind: 'rich',
+    runs: [
+      { kind: 'text', text: '&lt;b&gt; ', bold: true },
+      { kind: 'note', text: 'al', target: 'W' },
+      { kind: 'text', text: ' ', bold: true },
+      { kind: 'text', text: 'a*b*c', bold: true, code: true }
+    ]
+  })
+  assert.deepEqual(body, { kind: 'markdown', text: '\nbody' })
+  assert.equal(only('<details>\n<summary>A *b* `c` &amp; <i>d</i></summary>\n\nbody'), '\n**A *b* `c` &amp; d**\n\nbody')
+})
+
+test('a second summary of a details block that folds is a bold line inside it, not a tag', () => {
+  assert.equal(folded('<details>\n<summary>A</summary>\n\nx\n\n<summary>B</summary>\n\ny\n\n</details>'), 'x\n\n**B**\n\ny\n\n')
+})
+
+test('details nested to three depths, each closed or not, its summary leading, late or none, are read by one rule', () => {
+  type Summary = 'lead' | 'late' | 'none'
+  const shapes: { closed: boolean; summary: Summary }[] = []
+  for (const closed of [true, false]) for (const summary of ['lead', 'late', 'none'] as const) shapes.push({ closed, summary })
+  const summary = (at: number) => `<summary>S${at} &amp; *e${at}* \`c${at}\`</summary>`
+  const bold = (at: number) => `**S${at} &amp; *e${at}* \`c${at}\`**`
+  const title = (at: number) => `S${at} & e${at} c${at}`
+  const prose = (at: number) => [`P${at} before.`, `In${at} first.`, `In${at} last.`, `P${at} after.`]
+  let inputs = 0
+  for (const a of shapes) for (const b of shapes) for (const c of shapes) {
+    const levels = [a, b, c]
+    const block = (at: number): string => {
+      if (at === levels.length) return ''
+      const { closed, summary: where } = levels[at]
+      return (
+        `P${at} before.\n\n<details>\n` +
+        (where === 'lead' ? `${summary(at)}\n\n` : '') +
+        `In${at} first.\n` +
+        (where === 'late' ? `${summary(at)}\n\n` : '\n') +
+        block(at + 1) +
+        `In${at} last.\n\n` +
+        (closed ? '</details>\n\n' : '') +
+        `P${at} after.\n\n`
+      )
+    }
+    const note = `${block(0)}Tail.\n\n## After\n\nEnd.`
+    const segments = read(note)
+    const all = allSegments(segments)
+    const shown = JSON.stringify(segments)
+    const where = `${JSON.stringify(note)}\n${JSON.stringify(segments, null, 1)}`
+    // The tags pair by depth: the closing ones close the innermost blocks, whichever level wrote them.
+    const closing = levels.filter((level) => level.closed).length
+    const closes = (at: number) => at >= levels.length - closing
+    const folds = levels.flatMap((level, at) => (closes(at) && level.summary !== 'late' ? [level.summary === 'lead' ? title(at) : ''] : []))
+    // Every fold, in the order drawn, is a block that closes with its summary leading or none, titled by its own.
+    assert.deepEqual(all.flatMap((segment) => (segment.kind === 'fold' ? [segment.title] : [])), folds, where)
+    // No tag leaks, no line is lost, and the tail and the heading after it stay outside every fold.
+    assert.ok(!/<\/?(?:details|summary)\b/i.test(shown), where)
+    for (const at of levels.keys()) for (const line of prose(at)) assert.ok(shown.includes(line), `${line} lost: ${where}`)
+    assert.ok(segments.some((segment) => segment.kind === 'heading' && segment.text === 'After'), where)
+    assert.ok(JSON.stringify(segments[segments.length - 1]).includes('End.') && shown.includes('Tail.'), where)
+    // A summary that titles its fold is nowhere a bold line; any other is a bold line of its own, once, its marks kept.
+    const texts = all.flatMap((segment) => (segment.kind === 'markdown' ? [segment.text] : [])).join('\n\n')
+    for (const at of levels.keys()) {
+      const titled = folds.includes(title(at))
+      const lines = texts.split('\n').filter((line) => line.includes(`S${at} `))
+      if (titled || levels[at].summary === 'none') assert.deepEqual(lines, [], where)
+      else assert.deepEqual(lines, [bold(at)], where)
+    }
+    inputs++
+  }
+  assert.equal(inputs, 216)
+})
