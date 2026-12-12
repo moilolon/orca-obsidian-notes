@@ -1,0 +1,108 @@
+import { assert, test } from 'orca/testing'
+import { allSegments, noteSegments } from './segments'
+import type { Inline, Segment } from './types'
+
+/** A small seeded generator (mulberry32): the same notes on every run. */
+function random(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** What a note's segments draw, a line each: Markdown with its escapes taken out, runs as they are, a fold's title then what it holds. */
+function drawn(segments: readonly Segment[]): string {
+  const runs = (list: readonly Inline[]): string => list.map((run) => (run.kind === 'ref' ? run.label : run.text)).join('')
+  const markdown = (text: string): string => text.replace(/```latex/g, '```').replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  return segments
+    .map((segment): string => {
+      if (segment.kind === 'fold') return `${segment.title}\n${drawn(segment.segments)}`
+      if (segment.kind === 'markdown') return markdown(segment.text)
+      if (segment.kind === 'heading') return segment.runs ? runs(segment.runs) : segment.text
+      if (segment.kind === 'rich') return runs(segment.runs)
+      if (segment.kind === 'list') return segment.items.map((item) => runs(item.runs)).join('\n')
+      if (segment.kind === 'tasks') return segment.items.map((item) => item.text).join('\n')
+      if (segment.kind === 'callout') return `${segment.title}\n${markdown(segment.text)}`
+      return ''
+    })
+    .join('\n')
+}
+
+/** A text's letters and digits but those of its tags: what must be drawn, in order. */
+function letters(text: string): string {
+  return text.replace(/<[^>]*>/g, '').replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+/**
+ * Lines with details tags the pairing does not count, or counts and pairs on their own line: in an indented code
+ * block (eight columns: code after a list item too), a fence, display math, an HTML table, a code span, escaped,
+ * in a link's text, or opened and closed on a heading, a list item, a quote, a table row or a setext heading's line.
+ */
+const UNCOUNTED = [
+  (n: number) => `        code ${n} <details> and </details> here`,
+  (n: number) => `\`\`\`\nfence ${n} <details> </details>\n\`\`\``,
+  (n: number) => `$$\nmath ${n} <details> b\n$$`,
+  (n: number) => `<table><tr><td>cell ${n} <details> </details> b</td></tr></table>`,
+  (n: number) => `Use \`<details>\` and \`</details>\` here ${n}`,
+  (n: number) => `Use \\<details> and \\</details> here ${n}`,
+  (n: number) => `See [the </details> tag ${n}](https://x.y) and [<details>](https://x.y)`,
+  (n: number) => `- item ${n} <details><summary>I</summary>x</details> on`,
+  (n: number) => `> quoted ${n} <details>x</details> on`,
+  (n: number) => `## Head ${n} <details>x</details> on`,
+  (n: number) => `| a ${n} | <details>x</details> |\n|---|---|`,
+  (n: number) => `Title ${n} <details>x</details> on\n---`,
+  (n: number) => `Plain text ${n}.`
+]
+/** How a block's closing tag may end it: on its own line, or in the middle of a line of each kind. */
+const CLOSERS = [
+  () => '</details>',
+  (n: number) => `end ${n} </details> after ${n}`,
+  (n: number) => `- two ${n} </details> after ${n}`,
+  (n: number) => `> q ${n} </details> after ${n}`,
+  (n: number) => `## H ${n} </details> after ${n}`,
+  (n: number) => `| c ${n} </details> after ${n}`,
+  (n: number) => `s ${n} </details> after ${n}\n---`
+]
+
+/** A note of units apart by blank lines: tags that count nowhere or pair on their line, tasks, blocks that close, and (outside the blocks) tags that never close. */
+function note(next: () => number): { text: string; blocks: number } {
+  let count = 0
+  let blocks = 0
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]
+  const units = (depth: number, top: boolean): string[] => {
+    const out: string[] = []
+    const length = 1 + Math.floor(next() * 4)
+    for (let at = 0; at < length; at++) {
+      const n = ++count
+      const roll = next()
+      if (roll < 0.25 && depth < 3) {
+        blocks++
+        const opener = next() < 0.5 ? `<details><summary>S ${n}</summary>` : `Para ${n} <details><summary>S ${n}</summary>`
+        out.push([opener, ...units(depth + 1, false), pick(CLOSERS)(n)].join('\n\n'))
+      } else if (roll < 0.4) out.push(top ? `- [ ] Top ${n}` : `- [ ] In ${n}`)
+      else if (roll < 0.5 && top) out.push(`Use a <details> tag ${n}.`)
+      else out.push(pick(UNCOUNTED)(n))
+    }
+    return out
+  }
+  return { text: units(0, true).join('\n\n'), blocks }
+}
+
+test('details tags anywhere: the split and the block reader pair the same tags, no text is lost, and no task loses its line', () => {
+  const next = random(20261212)
+  for (let round = 0; round < 400; round++) {
+    const { text, blocks } = note(next)
+    const segments = noteSegments(text, 'Note.md')
+    const all = allSegments(segments)
+    assert.equal(letters(drawn(segments)), letters(text), text)
+    // Every block closes, so each is a fold: a block closed early or never would not be.
+    assert.equal(all.filter((segment) => segment.kind === 'fold').length, blocks, text)
+    const written = text.split('\n')
+    for (const task of all.flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))) {
+      if (task.text.startsWith('Top')) assert.ok(task.line !== undefined, `${task.text}: ${text}`)
+      if (task.line !== undefined) assert.equal(task.raw, written[task.line - 1], text)
+    }
+  }
+})

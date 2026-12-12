@@ -927,7 +927,13 @@ const MID_LINE: [string, string][] = [
   ['closes on a definition list', '<details><summary>S</summary>\n\nTerm\n: def </details> tail'],
   ['one that never closes', 'Use a <details> block to fold text.\n\n- [ ] Task'],
   ['one with a summary that never closes', 'Text <details><summary>S</summary>\n\n- [ ] Task'],
-  ['one that never closes, then one that does', `Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`]
+  ['one that never closes, then one that does', `Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`],
+  ['an opening tag in indented code inside', 'Text <details><summary>S</summary>\n\n    <details> example\n\n</details>\n\n- [ ] t'],
+  ['an opening tag in an HTML table inside', 'Text <details><summary>S</summary>\n\n<table><tr><td><details>b</td></tr></table>\n\n</details> after\n\n- [ ] t'],
+  ['a closing tag in indented code inside', 'Text <details><summary>S</summary>\n\n    code </details> here\n\n</details> after'],
+  ['a closing tag in an HTML table inside', 'Text <details><summary>S</summary>\n\n<table><tr><td>a </details> b</td></tr></table>\n\n</details> after'],
+  ['a closing tag on a setext heading\'s line', 'A <details><summary>S</summary>\nbody\n</details> B\n---'],
+  ['a closing tag on a setext heading\'s line, the block on its own line', '<details><summary>S</summary>\nbody\n</details> B\n---\n\n- [ ] t']
 ]
 
 test('a details tag in the middle of a line: no text lost, in order, and no backslash drawn, whatever the line', () => {
@@ -1062,4 +1068,38 @@ test('a details tag in the middle of a line that never closes is text of its lin
   const later = read(`Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`)
   assert.deepEqual(later.map((segment) => segment.kind), ['markdown', 'fold', 'markdown', 'tasks'])
   assert.deepEqual(tasks(`Use a <details> tag.\n\nA ${DETAILS} after\n\n- [ ] Task`).map(({ line, raw }) => ({ line, raw })), [{ line: 5, raw: '- [ ] Task' }])
+})
+
+test('a details tag in indented code or an HTML table counts nowhere: the block closes where the split paired it', () => {
+  const tasks = (text: string) => allSegments(read(text)).flatMap((segment) => (segment.kind === 'tasks' ? segment.items : []))
+  const fold = (body: Segment[]): Segment => ({ kind: 'fold', title: 'S', open: false, segments: body })
+  const code = 'Text <details><summary>S</summary>\n\n    <details> example\n\n</details>\n\n- [ ] t'
+  assert.deepEqual(read(code).slice(0, 2), [{ kind: 'markdown', text: 'Text' }, fold([{ kind: 'markdown', text: '    <details> example\n\n' }])])
+  assert.deepEqual(tasks(code).map(({ line, raw }) => ({ line, raw })), [{ line: 7, raw: '- [ ] t' }])
+  const table = 'Text <details><summary>S</summary>\n\n<table><tr><td><details>b</td></tr></table>\n\n</details> after\n\n- [ ] t'
+  assert.deepEqual(read(table).slice(1, 3), [fold([{ kind: 'markdown', text: '<table><tr><td><details>b</td></tr></table>' }]), { kind: 'markdown', text: 'after\n' }])
+  assert.deepEqual(tasks(table).map(({ line, raw }) => ({ line, raw })), [{ line: 7, raw: '- [ ] t' }])
+  assert.deepEqual(read('Text <details><summary>S</summary>\n\n    code </details> here\n\n</details> after').slice(1), [fold([{ kind: 'markdown', text: '    code </details> here\n\n' }]), { kind: 'markdown', text: 'after' }])
+  assert.deepEqual(read('Text <details><summary>S</summary>\n\n<table><tr><td>a </details> b</td></tr></table>\n\n</details> after').slice(1), [
+    fold([{ kind: 'markdown', text: '<table><tr><td>a </details> b</td></tr></table>' }]),
+    { kind: 'markdown', text: 'after' }
+  ])
+})
+
+test("a setext heading's line cut after a closing tag ends with a blank line: the underline is a rule, not the piece's heading", () => {
+  assert.deepEqual(read('A <details><summary>S</summary>\nbody\n</details> B\n---'), [
+    { kind: 'markdown', text: 'A' },
+    { kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'body\n' }] },
+    { kind: 'markdown', text: 'B\n\n---' }
+  ])
+  const own = read('<details><summary>S</summary>\nbody\n</details> B\n---\n\n- [ ] t')
+  assert.deepEqual(own.slice(0, 2), [{ kind: 'fold', title: 'S', open: false, segments: [{ kind: 'markdown', text: 'body\n' }] }, { kind: 'markdown', text: 'B\n\n---\n' }])
+  const [task] = (own[2] as Extract<Segment, { kind: 'tasks' }>).items
+  assert.deepEqual({ line: task.line, raw: task.raw }, { line: 6, raw: '- [ ] t' })
+})
+
+test('a tag in the middle of a line inside a block pairs with the closing tag after it, which the outer block then lacks', () => {
+  // The innermost tag still open takes a closing tag, as the reader pairs them: here the outer block never closes.
+  const segments = read('<details>\n<summary>Out</summary>\n\nUse a <details> tag.\n\n</details>\n\n- [ ] Task')
+  assert.deepEqual(segments.slice(0, 2), [{ kind: 'markdown', text: '\n**Out**\n\nUse a' }, { kind: 'fold', title: '', open: false, segments: [{ kind: 'markdown', text: ' tag.\n\n' }] }])
 })

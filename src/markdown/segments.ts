@@ -336,9 +336,13 @@ function splitDetailsLines(lines: readonly string[], code: readonly boolean[], r
     })
     if (!cuts.length) return push(line, at, tags)
     let from = 0
+    // The tags of each piece, taken in order once.
+    let next = 0
     for (const cut of [...cuts, line.length]) {
       const piece = line.slice(from, cut)
-      const within = tags.filter((tag) => tag.from >= from && tag.from < cut)
+      const first = next
+      while (next < tags.length && tags[next].from < cut) next++
+      const within = tags.slice(first, next)
       if (piece.trim()) push(!from ? piece.trimEnd() : /^\s*<\/?details\b/i.test(piece) ? piece.trim() : asText(piece.trim()), at, within)
       from = cut
     }

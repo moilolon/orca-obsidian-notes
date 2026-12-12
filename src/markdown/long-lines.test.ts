@@ -57,6 +57,9 @@ test('the same marks on the lines of a paragraph, a list, a task list, a table, 
   inTime('details tags the block reader leaves uncounted', `<details>\n${repeated('a `</details>` [b </details>](c) \\</details> <details>\n')}`)
   inTime('details tags that never close, a line each, a task after each', repeated('Use a <details> tag.\n- [ ] Task\n'))
   inTime('details tags that never close, then one pair at the end', `${repeated('a <details> ')}\n\nA <details>x</details> b`)
+  inTime('setext headings cut after a closing tag', repeated('a <details>x</details> b\n---\n'))
+  inTime('details tags in indented code inside a block', `x <details>\n\n${repeated('    a </details> <details>\n')}\n</details> b`)
+  inTime('details tags in an HTML table inside a block', `x <details>\n\n<table>\n${repeated('<tr><td></details><details></td></tr>\n')}</table>\n\n</details> b`)
   inTime('one long line of uncounted tags in a block', `<details>\n${repeated('`</details>` [</details>] ')}`)
 })
 
