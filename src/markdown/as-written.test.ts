@@ -127,13 +127,15 @@ test('reads a table inside a div, and the text after a table, as before', () => 
 })
 
 test('an embed with a size is the note or the file, not its size', () => {
-  assert.equal(replaceWikilinks('![[Garden target|200]] ![[pic.png|120x80]] ![[Note|the alias]] ![[Note]] [[Note|200]]'), '*(Garden target)* *(pic.png)* *(the alias)* *(Note)* **200**')
-  assert.equal(only('A sized embed: ![[Garden target|200]] and an image ![[Pictures/swatch.png|120]]'), 'A sized embed: *(Garden target)* and an image ![Pictures/swatch.png](<Pictures/swatch.png>)')
+  // Where the panel draws no button, an embed of a note is bold as a link is; an embed of a file stays in italics.
+  assert.equal(replaceWikilinks('![[Garden target|200]] ![[pic.png|120x80]] ![[Note|the alias]] ![[Note]] [[Note|200]]'), '**Garden target** *(pic.png)* **the alias** **Note** **200**')
+  assert.equal(only('A sized embed of an image: ![[Pictures/swatch.png|120]]'), 'A sized embed of an image: ![Pictures/swatch.png](<Pictures/swatch.png>)')
   const [rich] = read('![[Garden target#Tools|200]] and [[Other]]')
   assert.deepEqual(rich, {
     kind: 'rich',
     runs: [
-      { kind: 'text', text: '(Garden target#Tools) and ' },
+      { kind: 'note', text: 'Garden target#Tools', target: 'Garden target', embed: true },
+      { kind: 'text', text: ' and ' },
       { kind: 'note', text: 'Other', target: 'Other' }
     ]
   })
@@ -182,10 +184,10 @@ test('hides the id of a block, which Obsidian shows nowhere, and nothing else th
 })
 
 test('an embedded image in a line of text is drawn as an image, by its name or its path', () => {
-  const [segment] = read('An embed: ![[Pictures/swatch.png|120]] and ![[My pic.png|A caption]] and ![[A note]].')
+  const [segment] = read('An embed: ![[Pictures/swatch.png|120]] and ![[My pic.png|A caption]] and ![[plan.pdf]].')
   assert.deepEqual(segment, {
     kind: 'markdown',
-    text: 'An embed: ![Pictures/swatch.png](<Pictures/swatch.png>) and ![A caption](<My pic.png>) and *(A note)*.',
+    text: 'An embed: ![Pictures/swatch.png](<Pictures/swatch.png>) and ![A caption](<My pic.png>) and *(plan.pdf)*.',
     images: [
       { src: 'Pictures/swatch.png', alt: 'Pictures/swatch.png', target: 'Pictures/swatch.png' },
       { src: 'My pic.png', alt: 'A caption', target: 'My pic.png' }

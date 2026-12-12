@@ -262,7 +262,12 @@ code.
 - Orca's `Markdown` opens only `http`, `https` and `mailto` links: a link to a note or a file in
   it is text that does nothing. So `inline.ts` turns the paragraphs and lists that have such
   links into runs, which the panel draws itself (`segments/runs.tsx`): the text as `Text`, each
-  link as a small outline `Button` that opens the note or the file. Tasks are drawn with
+  link as a small outline `Button` that opens the note or the file. An embed of a note, a heading
+  or a block (`![[Note#Tools]]`, `![[Note|caption]]`, `![x](note.md)`) is such a link too, with the
+  `layers` icon where a link has `link` (the run's `embed`), its caption or name shown as a link's
+  alias is; it counts as a link of the note and a backlink of the embedded one, and where the panel
+  draws no button (a callout, a task, a heading) it is bold text, as a link is. Its content is not
+  drawn, and an embed of an image or another file is as before. Tasks are drawn with
   components too, because Orca's `Markdown` gives them a bullet.
 - Each module has its tests next to it (`*.test.ts`, `*.test.tsx`); `panel.test.tsx` mounts the
   whole panel, view by view.
