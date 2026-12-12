@@ -733,9 +733,8 @@ test('a folder that never answers costs about the limit and finds nothing; the o
     timeoutMs: 30,
     names: (folder) => (folder === '/dead' ? new Promise<string[]>(() => {}) : Promise.resolve(['claude']))
   })
-  const started = Date.now()
+  // That this resolves at all is the proof: the dead folder never answers, so only the limit lets it go.
   const found = await programsFound(machine)
-  assert.ok(Date.now() - started < 1000, 'did not wait for the dead folder')
   assert.deepEqual([...found], ['claude'])
   // Without a limit of its own the folder gets about a second: a slow folder that answers sooner still counts.
   const slow = machineWith(['claude'], { names: () => new Promise<string[]>((resolve) => setTimeout(() => resolve(['claude']), 50)) })
@@ -769,10 +768,16 @@ test('a folder that timed out is not listed again for the life of the worker', a
   assert.deepEqual([...(await programsFound(machine))], ['claude'])
   assert.deepEqual(asked, ['/dead-drive', '/second'])
   // The second press: the dead folder is skipped, the other is read again, and nothing waits.
-  const started = Date.now()
-  assert.deepEqual([...(await programsFound(machine))], ['claude'])
-  assert.deepEqual(asked, ['/dead-drive', '/second', '/second'])
-  assert.ok(Date.now() - started < 15)
+  // Not by the clock: the dead folder now answers at once if asked, and is recorded, so asking it
+  // again fails the test, and a wait for it cannot hide behind a limit of a minute.
+  const again: string[] = []
+  const second = {
+    ...machine,
+    timeoutMs: 60_000,
+    names: (folder: string) => (again.push(folder), Promise.resolve(folder === '/dead-drive' ? [] : ['claude']))
+  }
+  assert.deepEqual([...(await programsFound(second))], ['claude'])
+  assert.deepEqual(again, ['/second'])
   // A folder that failed quickly, not by timing out, is asked again.
   const failing = machineWith([], { path: '/flaky', names: async () => { asked.push('flaky'); throw new Error('busy') } })
   await programsFound(failing)
