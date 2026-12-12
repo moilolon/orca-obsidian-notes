@@ -5,13 +5,14 @@
  *
  * @module
  */
-import { ADDRESS_MAX, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
+import { ADDRESS_MAX, DATA_ADDRESS, eachProse, fenceAfter, IMAGE_ALT_MAX, INNER_DESTINATION, LABEL_MAX, LINK_TEXT_MAX, mathParts, replaceInProse, stripComments, TITLE_MAX, UNESCAPED, WIKI_ALIAS_MAX, WIKI_HEADING_MAX, WIKI_TARGET_MAX } from './code'
 import { stripFrontMatter } from './front-matter'
+import { codeLines } from './segments'
 import { isAttachmentName, isImageName, joinNotePath, noteTitleOf, safeDecode } from './paths'
 import type { NoteLink } from './types'
 
 /** A target may hold a lone `]`, as in `[[[V] Hours.json]]`: only `]]` ends it. */
-const WIKILINK = new RegExp(String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
+const WIKILINK = new RegExp(UNESCAPED + String.raw`(!?)\[\[((?:[^\]|#]|\](?!\])){1,${WIKI_TARGET_MAX}})(#[^\]|]{0,${WIKI_HEADING_MAX}})?(?:\|([^\]]{1,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 /** `[text](note.md)` and `[text](<a note.md>)`, with an optional title after the address; the text may be an image (`[![alt](pic.png)](note.md)`). */
 // The image the text may hold has the bounds of an image on its own: past them it is no image and the text stays as written.
 const MARKDOWN_LINK = new RegExp(
@@ -68,6 +69,25 @@ export function noteKey(target: string): string {
 }
 
 /**
+ * A note's prose as its links count it, the one reading `noteLinks` and `fileLinks` share: front matter
+ * and comments gone, reference links written out (`resolveReferenceLinks`, as the panel reads them),
+ * and no line of code, fenced or indented, a quote's or a list item's included (`codeLines`), nor inline code.
+ */
+function eachNoteProse(text: string, visit: (prose: string) => void): void {
+  if (read?.text !== text) {
+    const stripped = stripFrontMatter(text)
+    const split = (value: string): string[] => value.split('\n').map((line) => line.replace(/\r$/, ''))
+    const lines = split(stripComments(stripped, undefined, codeLines(split(stripped))))
+    const code = codeLines(lines)
+    read = { text, lines: resolveReferenceLinks(lines, code), code }
+  }
+  eachProse(read.lines, read.code, visit)
+}
+
+/** The last note read for its links: the panel asks for its notes and its files in turn, and the worker for one note at a time. */
+let read: { text: string; lines: string[]; code: boolean[] } | undefined
+
+/**
  * The distinct notes a note links to, in order: `[[wikilinks]]` by their target, Markdown links
  * as the vault path they lead to from `notePath`. Embeds of notes count, each note once; embeds of files, code and comments are left out.
  */
@@ -80,7 +100,7 @@ export function noteLinks(text: string, notePath: string): NoteLink[] {
     seen.add(key)
     links.push({ label, target })
   }
-  eachProse(stripComments(stripFrontMatter(text)), (prose) => {
+  eachNoteProse(text, (prose) => {
     for (const match of prose.matchAll(WIKILINK)) {
       if (!isAttachmentName(match[2].trim())) add(match[2].trim(), match[2].trim())
     }
@@ -108,7 +128,7 @@ export function markdownFileAddress(address: string): string | null {
 export function fileLinks(text: string, notePath: string): NoteLink[] {
   const links: NoteLink[] = []
   const seen = new Set<string>()
-  eachProse(stripComments(stripFrontMatter(text)), (prose) => {
+  eachNoteProse(text, (prose) => {
     // A line of file links alone is drawn where it is, as rows that open them.
     if (fileLineLinks(prose, notePath)) return
     for (const link of fileLinksIn(prose, notePath).links) {
@@ -150,7 +170,7 @@ export function fileLineLinks(line: string, notePath: string): NoteLink[] | null
 }
 
 /** `![[pic.png|120]]`: the target, and what follows the bar. */
-const EMBED = new RegExp(String.raw`!\[\[([^\]|#]{1,${WIKI_TARGET_MAX}})(?:\|([^\]]{0,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
+const EMBED = new RegExp(UNESCAPED + String.raw`!\[\[([^\]|#]{1,${WIKI_TARGET_MAX}})(?:\|([^\]]{0,${WIKI_ALIAS_MAX}}))?\]\]`, 'g')
 
 /**
  * Embedded images in a line of text as Markdown images, which the panel draws (Obsidian finds the

@@ -42,3 +42,66 @@ test('lists the files the text mentions, but not its drawn images, its notes or 
     { label: 'sheet', target: 'files/a b.xlsx' }
   ])
 })
+
+test('reads reference links and embeds of notes as the panel does: each is listed once, a web or missing definition is none', () => {
+  const text = [
+    '[x][r] [Note][] [Other] ![i][r2] ![Pic][] ![Third]',
+    '[web][w] [lost][none] [Nothing]',
+    '',
+    '[r]: Docs/Target.md',
+    '[note]: <Docs/With space.md> "A title"',
+    '[other]: Docs/Other.md#Part',
+    '[r2]: Embedded.md',
+    '[pic]: Embedded.md',
+    '[third]: Docs/Third.md',
+    '[w]: https://example.com/page.md'
+  ].join('\n')
+  assert.deepEqual(noteLinks(text, 'Note.md'), [
+    { label: 'x', target: 'Docs/Target.md' },
+    { label: 'Note', target: 'Docs/With space.md' },
+    { label: 'Other', target: 'Docs/Other.md' },
+    { label: 'i', target: 'Embedded.md' },
+    { label: 'Third', target: 'Docs/Third.md' }
+  ])
+  // A reference to a file is a file link, as a Markdown link is.
+  assert.deepEqual(fileLinks('Read [the plan][p] now.\n\n[p]: files/plan.pdf', 'Docs/N.md'), [{ label: 'the plan', target: 'Docs/files/plan.pdf' }])
+  // A task's box is no reference.
+  assert.deepEqual(noteLinks('- [x] done\n\n[x]: X.md', 'N.md'), [])
+})
+
+test('counts no link in code: a fenced or an indented block, a quote\'s or a list item\'s included', () => {
+  const text = [
+    'Before',
+    '',
+    '    [[Indented]] and [a](Indented.md)',
+    '',
+    '> ```',
+    '> [[Quoted fence]]',
+    '> ```',
+    '',
+    '- item',
+    '',
+    '      [[In an item]]',
+    '',
+    '```',
+    '[[Fenced]] ![[plan.pdf]]',
+    '```',
+    '',
+    '[c][ref]',
+    '',
+    '    [ref]: Indented.md',
+    '',
+    '[[Real]]'
+  ].join('\n')
+  assert.deepEqual(noteLinks(text, 'N.md'), [{ label: 'Real', target: 'Real' }])
+  assert.deepEqual(fileLinks(text, 'N.md'), [])
+  // Prose after a wrapped paragraph line is no code, however it is indented.
+  assert.deepEqual(noteLinks('A paragraph\n    [[Goes on]]', 'N.md'), [{ label: 'Goes on', target: 'Goes on' }])
+})
+
+test('an escaped bracket is text, no link, as in Obsidian; an escaped backslash is not an escape', () => {
+  assert.deepEqual(noteLinks('\\[[Note]] and \\![[Other]] and \\\\[[Third]]', 'N.md'), [
+    { label: 'Other', target: 'Other' },
+    { label: 'Third', target: 'Third' }
+  ])
+})
