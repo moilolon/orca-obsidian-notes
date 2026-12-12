@@ -3,25 +3,24 @@
  *
  * @module
  */
-import { Box, Button, Code, Link, read, Row, Stack, Text } from 'orca'
+import { Box, Button, Code, Heading, Link, read, Row, Stack, Text } from 'orca'
 import type { Inline, Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'
 import { findLink } from '../rules/views'
 import { guarded, note, text } from '../state'
 import { TASK_BOX_WIDTH } from '../ui'
 
-/** Text and web links in a row, as one piece of text: what sits between two link boxes. */
-function TextPiece(runs: readonly Inline[]) {
-  return (
-    <Text>
-      {runs.map((run) => {
-        if (run.kind === 'link') return <Link href={run.href}>{run.text}</Link>
-        if (run.kind === 'ref') return run.bold ? <Text weight="semibold"><Link href={run.href}>{run.label}</Link></Text> : <Link href={run.href}>{run.label}</Link>
-        if (run.kind !== 'text') return run.text
-        return run.code ? <Code>{run.text}</Code> : run.bold ? <Text weight="semibold">{run.text}</Text> : run.text
-      })}
-    </Text>
-  )
+/** Text and web links in a row, as one piece of text: what sits between two link boxes; `heading` draws it as a heading's. */
+function TextPiece(runs: readonly Inline[], heading?: 1 | 2 | 3 | 4) {
+  const children = runs.map((run) => {
+    if (run.kind === 'link') return <Link href={run.href}>{run.text}</Link>
+    if (run.kind === 'ref') return run.bold ? <Text weight="semibold"><Link href={run.href}>{run.label}</Link></Text> : <Link href={run.href}>{run.label}</Link>
+    if (run.kind !== 'text') return run.text
+    return run.code ? <Code>{run.text}</Code> : run.bold ? <Text weight="semibold">{run.text}</Text> : run.text
+  })
+  // A `####` is the small semibold text the panel draws it with; Orca's Heading has three levels.
+  if (heading === 4) return <Text size="sm" weight="semibold">{children}</Text>
+  return heading ? <Heading level={heading}>{children}</Heading> : <Text>{children}</Text>
 }
 
 /**
@@ -30,8 +29,9 @@ function TextPiece(runs: readonly Inline[]) {
  * plain text. Each link to a note or a file is a small box with its icon, as the note's links are
  * drawn elsewhere, which opens it; a reference is a web link in the text; the text around them
  * flows in the same row. A link to nothing in the vault is drawn, but cannot be pressed.
+ * With `heading` (a level) the text is a heading's, so a heading that links to a note keeps its size.
  */
-export function Runs(runs: readonly Inline[]) {
+export function Runs(runs: readonly Inline[], heading?: 1 | 2 | 3 | 4) {
   const open = read(note)
   const pieces: ReturnType<typeof Text>[] = []
   let between: Inline[] = []
@@ -43,7 +43,7 @@ export function Runs(runs: readonly Inline[]) {
       return { ...run, text: index === between.length - 1 ? text.trimEnd() : text }
     })
     const shown = trimmed.filter((run) => run.kind === 'ref' || run.text)
-    if (shown.length) pieces.push(TextPiece(shown))
+    if (shown.length) pieces.push(TextPiece(shown, heading))
     between = []
   }
   for (const run of runs) {

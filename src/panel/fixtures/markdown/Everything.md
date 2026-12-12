@@ -172,6 +172,10 @@ Below the rules.
 
 ### A heading with *emphasis*, a [link](https://example.com) and a #sample tag
 
+### A heading with a link to a note [[Garden target]] and `code`
+
+#### A ==highlighted==, ~~struck~~ and **strong** deep heading
+
 ## Setext headings
 
 A setext heading of level one

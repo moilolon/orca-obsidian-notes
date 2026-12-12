@@ -8,13 +8,30 @@ import { sectionColor } from '../../markdown/sections'
 import type { Segment } from '../../markdown/types'
 import { ruleSources, sectionLines, swatchSources } from '../state'
 import { alignedMarkdown } from '../rules/views'
+import { Runs } from './runs'
+
+/**
+ * A heading's text at its level. Plain, it is Orca's Heading (a `####` the small semibold text), so it
+ * can be copied and follows Orca's font. With marks it keeps them: as runs when it links to a note or a
+ * file (those can be pressed; Orca's Text has no italics, so those read as plain, as in a paragraph), else
+ * as Orca's Markdown, which shows emphasis, strikethrough, code and web links. Either way it is as wide as
+ * its text and nothing more, so the line under it still is.
+ */
+function HeadingText(segment: Extract<Segment, { kind: 'heading' }>) {
+  if (segment.runs) return Runs(segment.runs, segment.level)
+  if (segment.styled) return <Markdown content={segment.markdown} />
+  return segment.level === 4 ? <Text size="sm" weight="semibold">{segment.text}</Text> : <Heading level={segment.level}>{segment.text}</Heading>
+}
 
 /**
  * A heading, drawn by the Markdown viewer (its sizes read best), with room around it; a `##`
  * section also opens with a rule, so each section stands apart from the one before.
  */
 export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, section: number) {
-  if (segment.level === 1) return <Markdown content={alignedMarkdown(segment.markdown, segment.align)} />
+  if (segment.level === 1) {
+    if (!segment.runs) return <Markdown content={alignedMarkdown(segment.markdown, segment.align)} />
+    return <Row justify={segment.align === 'center' ? 'center' : segment.align === 'right' ? 'end' : 'start'}>{HeadingText(segment)}</Row>
+  }
   const color = sectionColor(section, env.theme.colorScheme === 'light' ? 'light' : 'dark')
   // With the lines turned off, the headings keep their room and the band, in no color.
   const lines = read(sectionLines)
@@ -29,7 +46,7 @@ export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, sect
       <Box paddingY={segment.level === 3 ? 'sm' : 'xs'}>
         <Row justify={segment.align === 'center' ? 'center' : segment.align === 'right' ? 'end' : 'start'}>
           <Box gap="xs">
-            {segment.level === 3 ? <Heading level={3}>{segment.text}</Heading> : <Text size="sm" weight="semibold">{segment.text}</Text>}
+            {HeadingText(segment)}
             {swatch ? (
               <Box height={segment.level === 3 ? 3 : 2}>
                 <Image src={swatch} alt="" size="full" fit="cover" rounded />
@@ -52,7 +69,7 @@ export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, sect
         <Box paddingX="sm">
           <Box height={6} />
           <Row align="center" justify={segment.align === 'center' ? 'center' : segment.align === 'right' ? 'end' : 'start'}>
-            <Heading level={2}>{segment.text}</Heading>
+            {HeadingText(segment)}
           </Row>
           <Box height={rule ? 4 : 6} />
         </Box>

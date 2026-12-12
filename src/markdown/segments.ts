@@ -642,7 +642,12 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       const level = headingLevel(heading[1])
       const icon = headingIcon(lines[i], notePath)
       const raw = heading[2].replace(HTML_TAG, '').trim()
-      segments.push({ kind: 'heading', level, text: headingText(raw), markdown: `${'#'.repeat(level)} ${raw}`, ...(icon ? { icon } : {}) })
+      const text = headingText(raw)
+      // What the plain text drops is formatting the panel shows: as runs when the heading links to a note or
+      // a file or refers to an issue (Orca's Markdown cannot open those), else as the Markdown it is.
+      const written = HEADING.exec(lines[i].replace(HTML_TAG, ''))?.[2] ?? ''
+      const form = needsRuns(written, notePath) ? { runs: inlineRuns(written, notePath) } : text !== raw ? { styled: true as const } : {}
+      segments.push({ kind: 'heading', level, text, markdown: `${'#'.repeat(level)} ${raw}`, ...form, ...(icon ? { icon } : {}) })
       continue
     }
     const start = CALLOUT_START.exec(line)

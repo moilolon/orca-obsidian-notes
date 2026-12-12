@@ -35,3 +35,25 @@ test('a callout inside a callout is drawn as a callout inside it', async () => {
   // The inner callout is inside the outer one, before the text that follows it.
   assert.ok(summary.indexOf('"title":"Inner"') < summary.indexOf('After it.'), summary)
 })
+
+function find(node: unknown, match: (item: { type?: string; props?: Record<string, unknown>; children?: unknown[] }) => boolean, found: unknown[] = []): unknown[] {
+  if (typeof node !== 'object' || node === null) return found
+  const item = node as { type?: string; props?: Record<string, unknown>; children?: unknown[] }
+  if (match(item)) found.push(item)
+  item.children?.forEach((child) => find(child, match, found))
+  return found
+}
+
+test('a plain heading is drawn as before, one with marks keeps them, one with a link to a note has it pressable', async () => {
+  const plain = JSON.parse(await drawn('### Plain heading')) as unknown
+  assert.equal(find(plain, (item) => item.type === 'Heading').length, 1)
+  assert.equal(find(plain, (item) => item.type === 'Markdown').length, 0)
+  const styled = await drawn('### A *slanted* [link](https://e.com)')
+  assert.ok(styled.includes('A *slanted* [link](https://e.com)'), styled)
+  assert.ok(!styled.includes('"type":"Heading"'), styled)
+  const linked = JSON.parse(await drawn('### See [[Garden target]] now')) as unknown
+  assert.equal(find(linked, (item) => item.type === 'Heading').length, 2)
+  assert.equal(find(linked, (item) => item.type === 'Button').length, 1)
+  const deep = JSON.parse(await drawn('#### Deep [[Garden target]]')) as unknown
+  assert.equal(find(deep, (item) => item.type === 'Button').length, 1)
+})

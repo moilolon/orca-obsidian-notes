@@ -247,6 +247,14 @@ code.
   count together, each once, those reached only by `import type` included; a test, or a file no
   entry loads, does not count. The worker and the panel come to exactly 64: a new module needs
   another merged or removed.
+- A heading keeps its marks (`segments/heading.tsx`, `HeadingText`). `text` stays the plain one (the
+  section's name, a link to the heading, the title); the segment also says what the plain text drops:
+  `runs` when the heading links to a note or a file or refers to an issue (drawn as `Runs` with
+  Orca's `Heading` for its pieces, a `####` as the small semibold text, so the links are pressable;
+  Orca's `Text` has no italics or strikethrough, so those read as plain there, as in a paragraph), `styled`
+  when it has emphasis, strikethrough, code or a web link only (its `markdown` goes to Orca's
+  `Markdown`). A heading with neither is Orca's `Heading` as ever. A setext heading is not a heading
+  segment: it stays in the Markdown around it.
 - The line under a `###` or `####` heading is as long as its text by layout, not by measuring:
   the worker cannot know the font Orca is set to. A `Box` in a `Row` is as wide as the heading
   it holds, and under it a `Box` 3 pixels tall holds an `Image` (`size="full"`, `fit="cover"`,
