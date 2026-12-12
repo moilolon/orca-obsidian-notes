@@ -88,6 +88,27 @@ test('a callout with a - starts closed and one with a + starts open, each the pl
   await view.unmount()
 })
 
+/** A tree as its types and the text of its Markdown, with the props that say how it is laid out. */
+function shape(node: ReturnType<Awaited<ReturnType<typeof mounted>>['tree']>): unknown {
+  if (typeof node !== 'object' || node === null) return node
+  const { type, props = {}, children = [] } = node
+  const kept = Object.fromEntries(['direction', 'gap', 'align', 'grow', 'shrink', 'title', 'tone', 'icon', 'label', 'variant', 'size'].filter((k) => k in props).map((k) => [k, props[k]]))
+  const inner = children.map(shape)
+  return type === 'Markdown' ? [type, props.content] : [type, kept, ...inner]
+}
+
+test('a folding callout is one row: the plain callout, its body only when open, and the button beside it', async () => {
+  const view = await mounted('> [!note]- Shut\n> Hidden body.\n\n> [!tip]+ Ajar\n> Shown body.')
+  const row = (callout: unknown[], icon: string, label: string) => ['Box', { direction: 'row', gap: 'xs', align: 'start' }, ['Box', { grow: true, shrink: true }, callout], ['IconButton', { icon, label, variant: 'ghost', size: 'xs' }]]
+  const tree = view.tree() as { children?: ReturnType<typeof view.tree>[] }
+  const found = (tree.children || []).map(shape)
+  assert.deepEqual(found, [
+    row(['Callout', { tone: 'accent', title: 'Shut' }], 'expand', 'Show'),
+    row(['Callout', { tone: 'success', title: 'Ajar' }, ['Markdown', 'Shown body.']], 'collapse', 'Hide')
+  ])
+  await view.unmount()
+})
+
 test('a folded callout inside a callout folds on its own, and its body comes with it once opened', async () => {
   const view = await mounted('> [!note] Outer\n> The outer body.\n>\n> > [!tip]- Inner\n> > The inner body.\n>\n> After it.')
   assert.deepEqual(view.errors, [])
