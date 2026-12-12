@@ -201,6 +201,18 @@ test('a link to a note or a file in a # heading is a button between pieces of # 
   assert.deepEqual([kinds(plain, 'Markdown'), kinds(plain, 'Button')], [1, 0])
 })
 
+test('the pieces of a # heading are Markdown that reads as the text: # and ! escaped, code fenced, entities and addresses kept', async () => {
+  const pieces = async (text: string) => find(JSON.parse(await drawn(text)) as unknown, (item) => item.type === 'Markdown').map((item) => (item as { props: { content: string } }).props.content)
+  assert.deepEqual(await pieces('# Foo [[Garden target]] # [[Garden target]]'), ['# Foo', '# \\#'])
+  assert.deepEqual(await pieces('# A # [[Garden target]] b'), ['# A \\#', '# b'])
+  assert.deepEqual(await pieces('# [[Garden target]] Hi!https://e.com/a'), ['# Hi\\![https://e.com/a](https://e.com/a)'])
+  assert.deepEqual(await pieces('# Use `` a`b `` with [[Garden target]]'), ['# Use ``a`b`` with'])
+  assert.deepEqual(await pieces('# Tom &amp; Jerry [[Garden target]] &copy;'), ['# Tom &amp; Jerry', '# &copy;'])
+  assert.deepEqual(await pieces('# [[Garden target]] [x](https://e.com/a_(b)) **bold ** *it* a*b_c<d\\\\'), [
+    '# [x](https://e.com/a_%28b)) **bold**  it a\\*b\\_c\\<d\\\\'
+  ])
+})
+
 test('an embed of a note in a heading is a button in the heading, not a picture', async () => {
   const tree = JSON.parse(await drawn('### Plan ![[Garden target]]')) as unknown
   assert.equal(find(tree, (item) => item.type === 'Button').length, 1)

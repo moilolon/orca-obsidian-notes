@@ -10,14 +10,29 @@ import { findLink } from '../rules/views'
 import { guarded, note, text } from '../state'
 import { TASK_BOX_WIDTH } from '../ui'
 
-/** A run as Markdown, for a `#` heading's pieces: its text escaped, so it reads as the text it is. Italics are not kept (the runs have none). */
+/**
+ * A run as Markdown, for a `#` heading's pieces, each of which goes to Orca's Markdown as `# ` and its text: the text is
+ * escaped so it reads as the text it is (a `#` before the end of the piece is no closing sequence, a `!` before a link no
+ * image; `&` is left, so entities read as the characters main shows), and an address holds no parenthesis, space or angle
+ * bracket (written %28, %29, %20, %3C, %3E and %5C, which open the same address). Italics and strikethrough are not kept (the runs
+ * have neither); a highlight is bold, as it always was.
+ */
 function runMarkdown(run: Inline): string {
-  const escape = (value: string): string => value.replace(/[\\`*_[\]<>~|&]/g, '\\$&')
-  const address = (href: string): string => href.replace(/[()\s]/g, (char) => encodeURIComponent(char))
+  const escape = (value: string): string => value.replace(/[\\`*_[\]<>~|#!]/g, '\\$&')
+  const address = (href: string): string => href.replace(/[()\s<>\\]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
   if (run.kind === 'link') return `[${escape(run.text)}](${address(run.href)})`
   if (run.kind === 'ref') return `[${escape(run.label)}](${address(run.href)})`
   if (run.kind !== 'text') return escape(run.text)
-  return run.code ? `\`${run.text.replace(/`/g, "'")}\`` : run.bold ? `**${escape(run.text)}**` : escape(run.text)
+  if (run.code) {
+    // A fence longer than any run of backticks in the text; a space inside it when the text starts or ends with a backtick.
+    const fence = '`'.repeat(Math.max(0, ...(run.text.match(/`+/g) ?? []).map((ticks) => ticks.length)) + 1)
+    const pad = /^`|`$/.test(run.text) || /^ .* $/.test(run.text) ? ' ' : ''
+    return `${fence}${pad}${run.text}${pad}${fence}`
+  }
+  if (!run.bold) return escape(run.text)
+  // The spaces at its ends stay outside the marks, or they would not open or close the bold.
+  const [, before, body, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(run.text) ?? ['', '', run.text, '']
+  return body ? `${before}**${escape(body)}**${after}` : run.text
 }
 
 /**

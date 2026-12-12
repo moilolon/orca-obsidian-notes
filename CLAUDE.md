@@ -268,7 +268,10 @@ code.
   entry loads, does not count. The worker and the panel come to exactly 64: a new module needs
   another merged or removed.
 - What draws a heading (`segments/heading.tsx`, `HeadingText`) is set by the segment: `#` is always
-  Orca's `Markdown` of `markdown` (its size is not Orca's `Heading`'s, and nothing else matches it; one with a link to a note or a file carries `runs` and is a row of pieces, each stretch of text its own `Markdown` of `# text` (italics lost) and each link a button; a web link in it opens). A
+  Orca's `Markdown` of `markdown` (its size is not Orca's `Heading`'s, and nothing else matches it; one
+  with a link to a note or a file carries `runs` and is a row of pieces, each stretch of text its own
+  `Markdown` of `# text`, escaped by `runMarkdown` so it reads as the text it is (italics, strikethrough
+  and highlight lost: the runs carry none), and each link a button; a web link in it opens). A
   `##` to `####` heading with nothing in it is Orca's `Heading` of `text` (a `####` the small semibold
   `Text`). One with anything in it, which `headingText` would drop (emphasis, strong, strikethrough,
   highlight, code, a link, an image, an escape) or a link to a note or a file or an issue reference, carries
