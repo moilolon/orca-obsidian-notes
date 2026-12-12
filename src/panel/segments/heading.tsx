@@ -23,7 +23,8 @@ function HeadingText(segment: Extract<Segment, { kind: 'heading' }>) {
 }
 
 /**
- * A heading, drawn by the Markdown viewer (its sizes read best), with room around it; a `##`
+ * A heading with room around it: a `#` one is drawn by Orca's `Markdown` (its sizes read best), the others by
+ * `Heading` (a `####` by a small semibold `Text`), as pieces of it when they carry `runs`; a `##`
  * section also opens with a rule, so each section stands apart from the one before.
  */
 export function HeadingView(segment: Extract<Segment, { kind: 'heading' }>, section: number) {

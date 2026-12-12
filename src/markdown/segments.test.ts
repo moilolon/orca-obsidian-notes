@@ -455,3 +455,10 @@ test('an embed of a note in a heading is a pressable link there, as a link to th
   assert.deepEqual(runs?.map((run) => run.kind), ['text', 'note'])
   assert.equal(runs?.[1].kind === 'note' && runs[1].target, 'Garden target')
 })
+
+test('a footnote reference in a heading reads as it did before runs: its brackets go, the text stays plain', () => {
+  const [plain, marked] = noteSegments('## Title[^1]\n\n### Title[^note] with **bold**\n\n[^1]: The note.\n[^note]: Another.', 'Note.md').filter((segment) => segment.kind === 'heading')
+  assert.deepEqual(plain, { kind: 'heading', level: 2, text: 'Title^1', markdown: '## Title[^1]' })
+  assert.equal(marked.kind === 'heading' && marked.text, 'Title^note with bold')
+  assert.deepEqual(marked.kind === 'heading' && marked.runs?.map((run) => (run.kind === 'text' ? run.text : '')), ['Title^note with ', 'bold'])
+})

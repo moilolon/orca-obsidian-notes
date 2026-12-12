@@ -16,6 +16,9 @@ import { headingText } from './plain'
 import { fieldsTickable, readTaskFields, repeatUnread, ruleNotRead } from './task-fields'
 import type { CalloutSegment, CalloutTone, HeadingLevel, Segment, Task, TaskStatus } from './types'
 
+/** How many HTML blocks are read one inside another: a README's are two or three deep. */
+const MAX_NESTING = 8
+
 const CALLOUT_START = /^>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/
 const QUOTE_LINE = /^>\s?/
 
@@ -337,7 +340,7 @@ function readLines(lines: readonly string[]): { joined: string[]; joinedCode: bo
   let lastClose = lines.length - 1
   while (lastClose >= 0 && !lines[lastClose].trimEnd().endsWith('$$')) lastClose--
   for (const [at, line] of lines.entries()) {
-    const wasDefinition = afterDefinition
+    const wasDefinition: boolean = afterDefinition
     afterDefinition = false
     // A fence in a quote ends with the quote.
     if (fence !== null && unquoted(line, fenceDepth).depth < fenceDepth) fence = null
@@ -435,7 +438,7 @@ function isParagraphLine(line: string): boolean {
  * Front matter and comments are dropped; code is shown as written. An image on a line of its own
  * is a segment too, its Markdown path read from `notePath`.
  */
-export function noteSegments(text: string, notePath: string = '', inHtml: boolean = false): Segment[] {
+export function noteSegments(text: string, notePath: string = '', inHtml: boolean = false, nesting: number = 0): Segment[] {
   // The lines of the note left after the front matter and the comments, and each one's line in
   // the file: a task says where it is, so a press can find it again.
   const stripped = stripFrontMatter(text)
@@ -574,7 +577,8 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
     // An HTML block (a README's `<div align="center">`): what it holds is read like the rest of
     // the note, its tags dropped, and lined up as the block says. Orca's Markdown cannot do it
     // with the tags kept: it draws every image the whole width of the panel.
-    const block = HTML_BLOCK_OPEN.exec(lines[i])
+    // Past `MAX_NESTING` blocks inside one another a block is no more than its lines: tags never closed (a `<p>` or a `<div>` on each line) would nest to the end of the note from each.
+    const block = nesting < MAX_NESTING ? HTML_BLOCK_OPEN.exec(lines[i]) : null
     if (block) {
       const held = [lines[i]]
       let depth = tagDepth(lines[i], block[1])
@@ -603,7 +607,7 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       }
       // A details block's summary is its title, as bold text above what it folds.
       const inner = summaryAsBold(text.slice(open, close >= open ? close : undefined))
-      for (const segment of noteSegments(inner, notePath, true)) {
+      for (const segment of noteSegments(inner, notePath, true, nesting + 1)) {
         // What is inside is read from a piece of the file: its line numbers are not the file's.
         if (segment.kind === 'tasks') {
           segments.push({ ...segment, items: segment.items.map(({ line: _line, raw: _raw, renumber: _renumber, ...task }) => task) })
@@ -669,8 +673,10 @@ export function noteSegments(text: string, notePath: string = '', inHtml: boolea
       const text = headingText(raw)
       // A `##` or deeper heading with anything in it (marks, a link, an image) is drawn as runs, so every piece is
       // a Heading of its level; a `#` one stays Markdown, which draws a link in it but not a link to a note.
-      const written = HEADING.exec(throughTags(lines[i], (head) => head.replace(HTML_TAG, '')))?.[2] ?? ''
-      const form = level > 1 && (text !== raw || needsRuns(written, notePath)) ? { runs: inlineRuns(written, notePath) } : {}
+      // A footnote reference (`[^1]`) in it reads as `^1`, as the plain heading always showed it: it is no reason for runs.
+      const noted = (value: string): string => value.replace(/\[\^([^\][\s]+)\]/g, '^$1')
+      const written = noted(HEADING.exec(throughTags(lines[i], (head) => head.replace(HTML_TAG, '')))?.[2] ?? '')
+      const form = level > 1 && (text !== noted(raw) || needsRuns(written, notePath)) ? { runs: inlineRuns(written, notePath) } : {}
       segments.push({ kind: 'heading', level, text, markdown: `${'#'.repeat(level)} ${raw}`, ...form, ...(icon ? { icon } : {}) })
       continue
     }
