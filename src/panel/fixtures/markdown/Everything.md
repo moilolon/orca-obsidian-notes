@@ -174,6 +174,8 @@ Below the rules.
 
 ### A heading with a link to a note [[Garden target]] and `code`
 
+# A level one heading with a link to a note [[Garden target]]
+
 #### A ==highlighted==, ~~struck~~ and **strong** deep heading
 
 ## Setext headings
