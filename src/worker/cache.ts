@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, realpath, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises'
-import { extname, join, resolve } from 'node:path'
+import { basename, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { systemFonts } from './font'
 import { renderPng, type Scene } from './raster'
@@ -80,14 +80,43 @@ export async function cachedImage(root: string, key: string): Promise<string | n
     const used = (await stat(target)).mtimeMs
     if (Date.now() - used > CACHE_TOUCH_AFTER_MS) await utimes(target, new Date(), new Date())
   } catch {
-    await mkdir(CACHE_DIR, { recursive: true })
-    // Copied under a temporary name first: the panel never sees half a file.
-    const partial = `${target}.${process.pid}.part`
-    await copyFile(real, partial)
-    await rename(partial, target)
-    void pruneCache()
+    await writeOnce(target, (partial) => cacheIo.copyFile(real, partial))
   }
   return `${CACHE_FOLDER}/${name}`
+}
+
+/** The file calls that write the cache, in one place so a test can count them or make one fail. */
+export const cacheIo = { copyFile, writeFile, rename }
+
+/** The writes under way, by target: a request for a file already being written awaits that write. */
+const writing = new Map<string, Promise<void>>()
+let partials = 0
+
+/**
+ * Writes `target` once however many requests ask for it at the same time (the panel asks for the
+ * same badge row or section line twice in one note): the first starts the write under a partial
+ * name no other write shares, the rest await it, and all see its failure too. The panel never
+ * sees half a file, a failed write leaves no partial, and the next request tries again.
+ */
+function writeOnce(target: string, write: (partial: string) => Promise<void>): Promise<void> {
+  const pending = writing.get(target)
+  if (pending) return pending
+  const job = (async () => {
+    // A write that finished after this request looked: the file is there, write nothing.
+    if (await stat(target).then(() => true, () => false)) return
+    await mkdir(CACHE_DIR, { recursive: true })
+    const partial = `${target}.${process.pid}.${++partials}.part`
+    try {
+      await write(partial)
+      await cacheIo.rename(partial, target)
+    } catch (error) {
+      await unlink(partial).catch(() => undefined)
+      throw error
+    }
+    void pruneCache(basename(target))
+  })().finally(() => writing.delete(target))
+  writing.set(target, job)
+  return job
 }
 
 /** The formats Orca's Image shows: a GIF, SVG or other image of the vault is named instead. */
@@ -111,20 +140,20 @@ export async function cachedScene(scene: Scene): Promise<{ src: string | null; w
     const used = (await stat(target)).mtimeMs
     if (Date.now() - used > CACHE_TOUCH_AFTER_MS) await utimes(target, new Date(), new Date())
   } catch {
-    await mkdir(CACHE_DIR, { recursive: true })
-    const partial = `${target}.${process.pid}.part`
-    await writeFile(partial, renderPng(scene, fonts))
-    await rename(partial, target)
-    void pruneCache()
+    await writeOnce(target, (partial) => cacheIo.writeFile(partial, renderPng(scene, fonts)))
   }
   return { src: `${CACHE_FOLDER}/${name}`, width: scene.width }
 }
 
-/** Drops the images used longest ago until the cache is under MAX_CACHE_BYTES. */
-async function pruneCache(): Promise<void> {
+/**
+ * Drops the images used longest ago until the cache is under MAX_CACHE_BYTES. `keep`, the file
+ * just written, stays whatever its age (the request that wrote it is about to answer its name),
+ * and so does a partial file, which is another write's.
+ */
+async function pruneCache(keep: string): Promise<void> {
   try {
     const files = await Promise.all(
-      (await readdir(CACHE_DIR)).map(async (name) => {
+      (await readdir(CACHE_DIR)).filter((name) => name !== keep && !name.endsWith('.part')).map(async (name) => {
         const { size, mtimeMs } = await stat(join(CACHE_DIR, name))
         return { name, size, mtimeMs }
       })

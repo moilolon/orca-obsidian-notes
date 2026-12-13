@@ -4,6 +4,7 @@ import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
+import { cacheIo } from './cache'
 import { VAULTS_KEY as vaultsKey } from './vault-list'
 
 function makeVault(): string {
@@ -266,4 +267,90 @@ test("the worker's storage keys are the one vault list, and none starts with pan
   assert.deepEqual([...keys], ['VAULTS_KEY'])
   assert.equal(vaultsKey, 'vaults')
   assert.ok(!vaultsKey.startsWith('panel.'))
+})
+
+/** Counts the renames that finish a cache write, and fails the first `failures` of them. */
+function watchCacheWrites(failures = 0): { renames: number; restore: () => void } {
+  const real = cacheIo.rename
+  const watch = {
+    renames: 0,
+    restore: () => void (cacheIo.rename = real)
+  }
+  let left = failures
+  cacheIo.rename = async (from, to) => {
+    watch.renames++
+    if (left-- > 0) throw new Error('planted failure')
+    return real(from, to)
+  }
+  return watch
+}
+
+const partialsLeft = () => readdirSync(main.CACHE_DIR).filter((name) => name.endsWith('.part'))
+
+test('requests that come at once for one new drawing all answer the same file, written once', async () => {
+  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
+  const copied: string[] = []
+  const watch = watchCacheWrites()
+  try {
+    const code = `flowchart TD\nA${process.pid}x${Date.now()} --> B`
+    const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.diagram', { code, scheme: 'dark' })))
+    // With no system font there is nothing to draw with: every answer is the code.
+    if (answers[0].src === null) return
+    copied.push(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length)))
+    for (const answer of answers) assert.deepEqual(answer, answers[0])
+    assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
+    assert.equal(watch.renames, 1)
+    assert.deepEqual(partialsLeft(), [])
+    await worker.deactivate()
+  } finally {
+    watch.restore()
+    for (const file of copied) rmSync(file, { force: true })
+  }
+})
+
+test('requests that come at once for one new vault image all answer the same file, copied once', async () => {
+  const root = makeVault()
+  const copied: string[] = []
+  const watch = watchCacheWrites()
+  try {
+    writeFileSync(join(root, 'once.png'), `png bytes of ${root}`)
+    const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
+    const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.image', { vault: root, target: 'once.png' })))
+    assert.ok(answers[0].src, String(answers[0].src))
+    copied.push(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length)))
+    for (const answer of answers) assert.deepEqual(answer, answers[0])
+    assert.equal(readFileSync(copied[0], 'utf8'), `png bytes of ${root}`)
+    assert.equal(watch.renames, 1)
+    assert.deepEqual(partialsLeft(), [])
+    await worker.deactivate()
+  } finally {
+    watch.restore()
+    for (const file of copied) rmSync(file, { force: true })
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a cache write that fails is answered as an error to every request waiting on it, leaves no partial file, and the next request tries again', async () => {
+  const root = makeVault()
+  const copied: string[] = []
+  const watch = watchCacheWrites(1)
+  try {
+    writeFileSync(join(root, 'retry.png'), `png bytes of ${root}`)
+    const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
+    const failed = await Promise.allSettled(Array.from({ length: 4 }, () => worker.request('notes.image', { vault: root, target: 'retry.png' })))
+    for (const result of failed) assert.equal(result.status, 'rejected')
+    assert.equal(watch.renames, 1)
+    assert.deepEqual(partialsLeft(), [])
+    const again = await Promise.all(Array.from({ length: 4 }, () => worker.request('notes.image', { vault: root, target: 'retry.png' })))
+    assert.ok(again[0].src, String(again[0].src))
+    copied.push(join(main.CACHE_DIR, again[0].src.slice('cache/'.length)))
+    for (const answer of again) assert.deepEqual(answer, again[0])
+    assert.equal(readFileSync(copied[0], 'utf8'), `png bytes of ${root}`)
+    assert.equal(watch.renames, 2)
+    await worker.deactivate()
+  } finally {
+    watch.restore()
+    for (const file of copied) rmSync(file, { force: true })
+    rmSync(root, { recursive: true, force: true })
+  }
 })
