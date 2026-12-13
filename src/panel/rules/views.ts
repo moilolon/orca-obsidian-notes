@@ -123,9 +123,9 @@ function toneOf(tones: Record<string, Tone>, name: string): Tone {
   return Object.hasOwn(tones, key) ? tones[key] : 'neutral'
 }
 
-/** Words as a list: `a`, `a and b`, `a, b and c`, with the "and" of the person's language. */
+/** Words as a list: `a`, `a and b`, `a, b and c`, with the separator and the "and" of the person's language. */
 function listOf(items: readonly string[]): string {
-  return items.length < 2 ? items.join('') : text('listAnd', { list: items.slice(0, -1).join(', '), last: items[items.length - 1] })
+  return items.length < 2 ? items.join('') : text('listAnd', { list: items.slice(0, -1).join(text('listSeparator')), last: items[items.length - 1] })
 }
 
 /** A recurrence in words, in the person's language; a rule the reader does not know, as written. */
@@ -135,7 +135,7 @@ function recurrenceText(recurrence: Recurrence): string {
   const parts = [recurrence.interval === 1 ? text(one) : text(many, { count: recurrence.interval })]
   if (recurrence.weekdays.length) parts.push(text('onWeekdays', { days: listOf(recurrence.weekdays.map((day) => text(`day${day}` as MessageKey))) }))
   if (recurrence.monthDays.length) parts.push(text(recurrence.monthDays.length === 1 ? 'onMonthDay' : 'onMonthDays', { days: listOf(recurrence.monthDays.map(String)) }))
-  return text('repeatsWords', { parts: parts.join(', ') })
+  return text('repeatsWords', { parts: parts.join(text('partsSeparator')) })
 }
 
 /** One chip of a task note's head; a chip with no tone is the plain one. */

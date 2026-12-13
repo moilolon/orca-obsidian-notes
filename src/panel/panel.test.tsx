@@ -788,6 +788,46 @@ test('says several days of the week and of the month as a list, and the singular
   assert.equal(await shown('Docs/C.md', 'es'), 'Se repite cada mes, el día 15')
 })
 
+test('says the repeat chip in Japanese with its own separators, and no ASCII comma', async () => {
+  const notes: Record<string, string> = {
+    'Docs/A.md': '---\ntags: [task]\nrecurrence: FREQ=WEEKLY;BYDAY=MO\n---\n# A\n',
+    'Docs/B.md': '---\ntags: [task]\nrecurrence: FREQ=WEEKLY;BYDAY=MO,WE,FR\n---\n# B\n',
+    'Docs/C.md': '---\ntags: [task]\nrecurrence: FREQ=MONTHLY;BYMONTHDAY=15\n---\n# C\n',
+    'Docs/D.md': '---\ntags: [task]\nrecurrence: FREQ=MONTHLY;BYMONTHDAY=1,15\n---\n# D\n',
+    'Docs/E.md': '---\ntags: [task]\nrecurrence: FREQ=WEEKLY;INTERVAL=2;BYDAY=MO\n---\n# E\n'
+  }
+  const shown = async (note: string): Promise<string> => {
+    const view = await mount(panel, { host: host([VAULT], notes), locale: 'ja', persisted: { plugin: { vault: VAULT, lastNote: note } } })
+    await view.settled()
+    const found = view.find({ type: 'Badge', text: /^繰り返し/ })
+    const summary = view.summary().join(' | ')
+    await view.unmount()
+    assert.ok(found, summary)
+    return String(found.text)
+  }
+  assert.equal(await shown('Docs/A.md'), '繰り返し：毎週 月曜日')
+  assert.equal(await shown('Docs/B.md'), '繰り返し：毎週 月曜日・水曜日・金曜日')
+  assert.equal(await shown('Docs/C.md'), '繰り返し：毎月 15日')
+  assert.equal(await shown('Docs/D.md'), '繰り返し：毎月 1・15日')
+  assert.equal(await shown('Docs/E.md'), '繰り返し：2 週間ごと 月曜日')
+})
+
+test('English, Spanish and Korean still join the repeat chip with a comma', async () => {
+  const notes: Record<string, string> = { 'Docs/B.md': '---\ntags: [task]\nrecurrence: FREQ=WEEKLY;BYDAY=MO,WE,FR\n---\n# B\n' }
+  const shown = async (locale: string): Promise<string> => {
+    const view = await mount(panel, { host: host([VAULT], notes), locale, persisted: { plugin: { vault: VAULT, lastNote: 'Docs/B.md' } } })
+    await view.settled()
+    const found = view.find({ type: 'Badge', text: /^(Repeats|Se repite|반복)/ })
+    const summary = view.summary().join(' | ')
+    await view.unmount()
+    assert.ok(found, summary)
+    return String(found.text)
+  }
+  assert.equal(await shown('en'), 'Repeats every week, on Monday, Wednesday and Friday')
+  assert.equal(await shown('es'), 'Se repite cada semana, los lunes, miércoles y viernes')
+  assert.equal(await shown('ko'), '반복: 매주, 월요일, 수요일, 금요일')
+})
+
 test('a day with a time due today says both, from one text of the language', async () => {
   const now = new Date()
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
