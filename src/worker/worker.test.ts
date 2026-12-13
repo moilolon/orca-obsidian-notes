@@ -3,6 +3,7 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import * as main from './worker'
 import { cacheIo, inFlightPartials, pruneCache } from './cache'
 import { VAULTS_KEY as vaultsKey } from './vault-list'
@@ -131,10 +132,13 @@ test('copies a vault image into the plugin cache, once, and names it for the pan
     writeFileSync(join(root, 'Adjuntos', 'pic.png'), 'png bytes')
     const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
     const first = await worker.request('notes.image', { vault: root, target: 'pic.png' })
+    if (first.src) copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
     assert.ok(first.src && /^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
     assert.equal(readFileSync(copied[0], 'utf8'), 'png bytes')
     // Asking again writes nothing: in a development folder any write reloads the plugin.
+    // A copy keeps its source's time, so a second write would pass for the first: date the file an hour back and see it stay.
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
+    utimesSync(copied[0], hourAgo, hourAgo)
     const before = statSync(copied[0]).mtimeMs
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'Adjuntos/pic.png' }), first)
     assert.equal(statSync(copied[0]).mtimeMs, before)
@@ -165,22 +169,41 @@ test('finds the files a note links to, and opens none that is missing or could r
 test('draws a flowchart and a row of badges as PNG files in the plugin cache, once, and nothing for another diagram', async () => {
   const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
   const copied: string[] = []
+  // A drawing is named by what it draws, so one every run draws shares its file with the runs beside
+  // it (one removing it while another renames onto it: EPERM on Windows, or a write that is no longer
+  // "once"): the flowchart's node and the badge's message (an address's text, never its alt) hold a
+  // token of this run's own, and another token must name another file.
+  const token = () => randomUUID().replaceAll('-', '')
+  const mine = token()
+  const flowchart = (id: string) => `flowchart TD\nA${id} --> B`
+  const badgeOf = (id: string) => ({ items: [{ alt: 'MIT', url: `https://img.shields.io/badge/license-${id.slice(0, 12)}-blue` }], centre: true })
   try {
-    const code = 'flowchart TD\nA --> B'
+    const code = flowchart(mine)
     const first = await worker.request('notes.diagram', { code, scheme: 'dark' })
     // With no system font there is nothing to draw with: the panel shows the code.
     if (first.src === null) return
+    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
     assert.ok(/^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
     assert.ok(first.width > 0)
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
     assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
+    // A copy keeps its source's time, so a second write would pass for the first: date the file an hour back and see it stay.
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
+    utimesSync(copied[0], hourAgo, hourAgo)
     const before = statSync(copied[0]).mtimeMs
     assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
     assert.equal(statSync(copied[0]).mtimeMs, before)
     assert.deepEqual(await worker.request('notes.diagram', { code: 'pie\n"a": 1', scheme: 'dark' }), { src: null, width: 0 })
-    const badges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
+    const badges = await worker.request('notes.badges', badgeOf(mine))
+    if (badges.src) copied.push(join(main.CACHE_DIR, badges.src.slice('cache/'.length)))
     assert.ok(badges.src && /^cache\/[0-9a-f]{24}\.png$/.test(badges.src), String(badges.src))
-    copied.push(join(main.CACHE_DIR, badges.src.slice('cache/'.length)))
+    assert.notEqual(badges.src, first.src)
+    // Another run's token is another file, so no other run makes or removes this one.
+    const other = token()
+    const otherFlowchart = await worker.request('notes.diagram', { code: flowchart(other), scheme: 'dark' })
+    const otherBadges = await worker.request('notes.badges', badgeOf(other))
+    for (const drawn of [otherFlowchart, otherBadges]) if (drawn.src) copied.push(join(main.CACHE_DIR, drawn.src.slice('cache/'.length)))
+    assert.ok(otherFlowchart.src && otherFlowchart.src !== first.src, String(otherFlowchart.src))
+    assert.ok(otherBadges.src && otherBadges.src !== badges.src, String(otherBadges.src))
     await worker.deactivate()
   } finally {
     for (const file of copied) rmSync(file, { force: true })
