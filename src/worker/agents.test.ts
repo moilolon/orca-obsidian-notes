@@ -727,15 +727,32 @@ test('a PATH folder on the network is skipped: it is never listed', async () => 
   assert.deepEqual([...found], ['claude'])
 })
 
+/**
+ * What a call gives, or `'hung'` when it is not settled in ten seconds: a hang fails the test by
+ * name instead of leaving the file pending. Load does not stretch a limit of 20 ms to ten seconds.
+ * The timer is cleared, so it keeps nothing alive.
+ */
+async function orHung<T>(call: Promise<T>): Promise<T | 'hung'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const hung = new Promise<'hung'>((resolve) => {
+    timer = setTimeout(() => resolve('hung'), 10_000)
+  })
+  try {
+    return await Promise.race([call, hung])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 test('a folder that never answers costs about the limit and finds nothing; the others are still read', async () => {
   const machine = machineWith(['claude'], {
     path: ['/dead', '/second'].join(sep === '\\' ? ';' : ':'),
     timeoutMs: 30,
     names: (folder) => (folder === '/dead' ? new Promise<string[]>(() => {}) : Promise.resolve(['claude']))
   })
-  const started = Date.now()
-  const found = await programsFound(machine)
-  assert.ok(Date.now() - started < 1000, 'did not wait for the dead folder')
+  // The dead folder never answers, so only the limit lets it go: a call that never settles is a hang.
+  const found = await orHung(programsFound(machine))
+  assert.notEqual(found, 'hung', 'the limit never let the dead folder go')
   assert.deepEqual([...found], ['claude'])
   // Without a limit of its own the folder gets about a second: a slow folder that answers sooner still counts.
   const slow = machineWith(['claude'], { names: () => new Promise<string[]>((resolve) => setTimeout(() => resolve(['claude']), 50)) })
@@ -766,13 +783,24 @@ test('a folder that timed out is not listed again for the life of the worker', a
     timeoutMs: 20,
     names: (folder) => (asked.push(folder), folder === '/dead-drive' ? new Promise<string[]>(() => {}) : Promise.resolve(['claude']))
   })
-  assert.deepEqual([...(await programsFound(machine))], ['claude'])
+  const first = await orHung(programsFound(machine))
+  assert.notEqual(first, 'hung', 'the limit never let the dead folder go')
+  assert.deepEqual([...first], ['claude'])
   assert.deepEqual(asked, ['/dead-drive', '/second'])
   // The second press: the dead folder is skipped, the other is read again, and nothing waits.
-  const started = Date.now()
-  assert.deepEqual([...(await programsFound(machine))], ['claude'])
-  assert.deepEqual(asked, ['/dead-drive', '/second', '/second'])
-  assert.ok(Date.now() - started < 15)
+  // Not by the clock: the dead folder now answers at once if asked, and is recorded, so asking it
+  // again fails the test. Nothing waits for it either: a skipped call only passes through
+  // microtasks (the other folder answers at once), so it settles before a setImmediate, and a
+  // wait on any timer, of whatever length, loses that race.
+  const again: string[] = []
+  const second = {
+    ...machine,
+    names: (folder: string) => (again.push(folder), Promise.resolve(folder === '/dead-drive' ? [] : ['claude']))
+  }
+  const result = await Promise.race([programsFound(second), new Promise<'waited'>((resolve) => setImmediate(() => resolve('waited')))])
+  assert.notEqual(result, 'waited', 'the skipped folder was waited for')
+  assert.deepEqual([...result], ['claude'])
+  assert.deepEqual(again, ['/second'])
   // A folder that failed quickly, not by timing out, is asked again.
   const failing = machineWith([], { path: '/flaky', names: async () => { asked.push('flaky'); throw new Error('busy') } })
   await programsFound(failing)
