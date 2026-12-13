@@ -1,10 +1,10 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
-import { cacheIo } from './cache'
+import { cacheIo, inFlightPartials, pruneCache } from './cache'
 import { VAULTS_KEY as vaultsKey } from './vault-list'
 
 function makeVault(): string {
@@ -286,71 +286,125 @@ function watchCacheWrites(failures = 0): { renames: number; restore: () => void 
 }
 
 const partialsLeft = () => readdirSync(main.CACHE_DIR).filter((name) => name.endsWith('.part'))
+const cacheNames = () => new Set(readdirSync(main.CACHE_DIR))
+/** Removes what a test added to the cache folder, also when it failed before naming it. */
+const removeNewCacheFiles = (before: Set<string>) => {
+  for (const name of readdirSync(main.CACHE_DIR)) if (!before.has(name)) rmSync(join(main.CACHE_DIR, name), { force: true })
+}
 
 test('requests that come at once for one new drawing all answer the same file, written once', async () => {
   const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
-  const copied: string[] = []
+  const before = cacheNames()
   const watch = watchCacheWrites()
   try {
     const code = `flowchart TD\nA${process.pid}x${Date.now()} --> B`
     const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.diagram', { code, scheme: 'dark' })))
     // With no system font there is nothing to draw with: every answer is the code.
     if (answers[0].src === null) return
-    copied.push(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length)))
     for (const answer of answers) assert.deepEqual(answer, answers[0])
-    assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
+    assert.equal(readFileSync(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length))).toString('latin1', 1, 4), 'PNG')
     assert.equal(watch.renames, 1)
     assert.deepEqual(partialsLeft(), [])
-    await worker.deactivate()
   } finally {
     watch.restore()
-    for (const file of copied) rmSync(file, { force: true })
+    await worker.deactivate()
+    removeNewCacheFiles(before)
   }
 })
 
 test('requests that come at once for one new vault image all answer the same file, copied once', async () => {
   const root = makeVault()
-  const copied: string[] = []
+  const before = cacheNames()
   const watch = watchCacheWrites()
+  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
   try {
     writeFileSync(join(root, 'once.png'), `png bytes of ${root}`)
-    const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
     const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.image', { vault: root, target: 'once.png' })))
     assert.ok(answers[0].src, String(answers[0].src))
-    copied.push(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length)))
     for (const answer of answers) assert.deepEqual(answer, answers[0])
-    assert.equal(readFileSync(copied[0], 'utf8'), `png bytes of ${root}`)
+    assert.equal(readFileSync(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length)), 'utf8'), `png bytes of ${root}`)
     assert.equal(watch.renames, 1)
     assert.deepEqual(partialsLeft(), [])
-    await worker.deactivate()
   } finally {
     watch.restore()
-    for (const file of copied) rmSync(file, { force: true })
+    await worker.deactivate()
+    removeNewCacheFiles(before)
     rmSync(root, { recursive: true, force: true })
   }
 })
 
 test('a cache write that fails is answered as an error to every request waiting on it, leaves no partial file, and the next request tries again', async () => {
   const root = makeVault()
-  const copied: string[] = []
+  const before = cacheNames()
   const watch = watchCacheWrites(1)
+  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
   try {
     writeFileSync(join(root, 'retry.png'), `png bytes of ${root}`)
-    const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
     const failed = await Promise.allSettled(Array.from({ length: 4 }, () => worker.request('notes.image', { vault: root, target: 'retry.png' })))
     for (const result of failed) assert.equal(result.status, 'rejected')
     assert.equal(watch.renames, 1)
     assert.deepEqual(partialsLeft(), [])
     const again = await Promise.all(Array.from({ length: 4 }, () => worker.request('notes.image', { vault: root, target: 'retry.png' })))
     assert.ok(again[0].src, String(again[0].src))
-    copied.push(join(main.CACHE_DIR, again[0].src.slice('cache/'.length)))
     for (const answer of again) assert.deepEqual(answer, again[0])
-    assert.equal(readFileSync(copied[0], 'utf8'), `png bytes of ${root}`)
+    assert.equal(readFileSync(join(main.CACHE_DIR, again[0].src.slice('cache/'.length)), 'utf8'), `png bytes of ${root}`)
     assert.equal(watch.renames, 2)
-    await worker.deactivate()
   } finally {
     watch.restore()
-    for (const file of copied) rmSync(file, { force: true })
+    await worker.deactivate()
+    removeNewCacheFiles(before)
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a vault image copied now is dated now, whatever the age of the original, so a prune does not take it first', async () => {
+  const root = makeVault()
+  const before = cacheNames()
+  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
+  try {
+    writeFileSync(join(root, 'old.png'), `old png of ${root}`)
+    const longAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
+    utimesSync(join(root, 'old.png'), longAgo, longAgo)
+    const { src } = await worker.request('notes.image', { vault: root, target: 'old.png' })
+    assert.ok(src, String(src))
+    const copy = join(main.CACHE_DIR, src.slice('cache/'.length))
+    assert.ok(Date.now() - statSync(copy).mtimeMs < 60 * 1000, 'the copy keeps the original time')
+    // Asking again still writes nothing and does not touch it (it is a day before it would).
+    const dated = statSync(copy).mtimeMs
+    await worker.request('notes.image', { vault: root, target: 'old.png' })
+    assert.equal(statSync(copy).mtimeMs, dated)
+  } finally {
+    await worker.deactivate()
+    removeNewCacheFiles(before)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the prune counts and drops a stale partial file, spares the one of a write under way and the file just written', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'obsidian-prune-'))
+  try {
+    const put = (name: string, daysAgo: number) => {
+      writeFileSync(join(dir, name), '0123456789')
+      const when = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000)
+      utimesSync(join(dir, name), when, when)
+    }
+    put('crashed.png.1.2.part', 9)
+    put('live.png.3.4.part', 8)
+    put('old.png', 7)
+    put('fresh.png', 6)
+    put('newest.png', 0)
+    inFlightPartials.add('live.png.3.4.part')
+    try {
+      // counted 40 (the live partial is not counted), 20 allowed: the crashed partial and `old.png` go.
+      await pruneCache('fresh.png', 20, dir)
+    } finally {
+      inFlightPartials.delete('live.png.3.4.part')
+    }
+    assert.deepEqual(readdirSync(dir).sort(), ['fresh.png', 'live.png.3.4.part', 'newest.png'])
+    // The file just written is kept even when it alone is over the limit.
+    await pruneCache('newest.png', 1, dir)
+    assert.ok(readdirSync(dir).includes('newest.png'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

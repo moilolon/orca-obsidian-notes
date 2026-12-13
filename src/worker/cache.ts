@@ -86,10 +86,12 @@ export async function cachedImage(root: string, key: string): Promise<string | n
 }
 
 /** The file calls that write the cache, in one place so a test can count them or make one fail. */
-export const cacheIo = { copyFile, writeFile, rename }
+export const cacheIo = { copyFile, writeFile, rename, utimes }
 
 /** The writes under way, by target: a request for a file already being written awaits that write. */
 const writing = new Map<string, Promise<void>>()
+/** The partial files of the writes under way in this worker: the only ones the prune spares. */
+export const inFlightPartials = new Set<string>()
 let partials = 0
 
 /**
@@ -106,12 +108,19 @@ function writeOnce(target: string, write: (partial: string) => Promise<void>): P
     if (await stat(target).then(() => true, () => false)) return
     await mkdir(CACHE_DIR, { recursive: true })
     const partial = `${target}.${process.pid}.${++partials}.part`
+    inFlightPartials.add(basename(partial))
     try {
       await write(partial)
+      // The cache reads a file's time as when it was last used, and a copy keeps the source's
+      // (on Windows): an image copied now would look the oldest to another write's prune.
+      const now = new Date()
+      await cacheIo.utimes(partial, now, now)
       await cacheIo.rename(partial, target)
     } catch (error) {
       await unlink(partial).catch(() => undefined)
       throw error
+    } finally {
+      inFlightPartials.delete(basename(partial))
     }
     void pruneCache(basename(target))
   })().finally(() => writing.delete(target))
@@ -146,22 +155,24 @@ export async function cachedScene(scene: Scene): Promise<{ src: string | null; w
 }
 
 /**
- * Drops the images used longest ago until the cache is under MAX_CACHE_BYTES. `keep`, the file
- * just written, stays whatever its age (the request that wrote it is about to answer its name),
- * and so does a partial file, which is another write's.
+ * Drops the files used longest ago until the cache is under `limit`. `keep`, the file just
+ * written, is counted but never dropped (the request that wrote it is about to answer its name),
+ * and neither is the partial file of a write under way in this worker. Any other partial file is
+ * a crashed worker's: it is counted and dropped by its age like any other file.
  */
-async function pruneCache(keep: string): Promise<void> {
+export async function pruneCache(keep: string, limit = MAX_CACHE_BYTES, dir = CACHE_DIR): Promise<void> {
   try {
     const files = await Promise.all(
-      (await readdir(CACHE_DIR)).filter((name) => name !== keep && !name.endsWith('.part')).map(async (name) => {
-        const { size, mtimeMs } = await stat(join(CACHE_DIR, name))
+      (await readdir(dir)).filter((name) => !inFlightPartials.has(name)).map(async (name) => {
+        const { size, mtimeMs } = await stat(join(dir, name))
         return { name, size, mtimeMs }
       })
     )
     let total = files.reduce((sum, file) => sum + file.size, 0)
     for (const file of files.sort((a, b) => a.mtimeMs - b.mtimeMs)) {
-      if (total <= MAX_CACHE_BYTES) break
-      await unlink(join(CACHE_DIR, file.name)).catch(() => undefined)
+      if (total <= limit) break
+      if (file.name === keep) continue
+      await unlink(join(dir, file.name)).catch(() => undefined)
       total -= file.size
     }
   } catch {

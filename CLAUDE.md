@@ -253,7 +253,7 @@ code.
     - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
       `Image` only shows the plugin's own files; it writes there only when it must, since every
       write reloads the plugin and a write per view loops, and requests that come at once for one
-      file share one write (`writeOnce`, a partial name of its own). An installed copy (its folder named
+      file share one write (`writeOnce`, a partial name of its own, dated now). An installed copy (its folder named
       by a 64-digit hash) writes nothing: Orca checks it against its hash, and a file added to it
       turns the whole plugin `errored` (`declarative content changed since it was reviewed`), not
       only its panel (seen once, `docs/plan.md` section 2). There the section lines come from
