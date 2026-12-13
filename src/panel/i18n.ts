@@ -659,7 +659,7 @@ const ja: Record<MessageKey, string> = {
   listAnd: '{list}・{last}',
   listSeparator: '・',
   partsSeparator: ' ',
-  dueTodayAt: '今日 {time} まで',
+  dueTodayAt: '期限 今日 {time}',
   dayMO: '月曜日',
   dayTU: '火曜日',
   dayWE: '水曜日',
