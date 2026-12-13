@@ -1,8 +1,9 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import * as main from './worker'
 import { VAULTS_KEY as vaultsKey } from './vault-list'
 
@@ -134,6 +135,9 @@ test('copies a vault image into the plugin cache, once, and names it for the pan
     copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
     assert.equal(readFileSync(copied[0], 'utf8'), 'png bytes')
     // Asking again writes nothing: in a development folder any write reloads the plugin.
+    // A copy keeps its source's time, so a second write would pass for the first: date the file an hour back and see it stay.
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
+    utimesSync(copied[0], hourAgo, hourAgo)
     const before = statSync(copied[0]).mtimeMs
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'Adjuntos/pic.png' }), first)
     assert.equal(statSync(copied[0]).mtimeMs, before)
@@ -164,8 +168,12 @@ test('finds the files a note links to, and opens none that is missing or could r
 test('draws a flowchart and a row of badges as PNG files in the plugin cache, once, and nothing for another diagram', async () => {
   const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
   const copied: string[] = []
+  // A drawing is named by what it draws, so one every run draws shares its file with the runs beside
+  // it (one removing it while another renames onto it: EPERM on Windows, or a write that is no longer
+  // "once"): the labels hold a token of this run's own.
+  const mine = randomUUID().replaceAll('-', '')
   try {
-    const code = 'flowchart TD\nA --> B'
+    const code = `flowchart TD\nA${mine} --> B`
     const first = await worker.request('notes.diagram', { code, scheme: 'dark' })
     // With no system font there is nothing to draw with: the panel shows the code.
     if (first.src === null) return
@@ -173,11 +181,14 @@ test('draws a flowchart and a row of badges as PNG files in the plugin cache, on
     assert.ok(first.width > 0)
     copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
     assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
+    // A copy keeps its source's time, so a second write would pass for the first: date the file an hour back and see it stay.
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
+    utimesSync(copied[0], hourAgo, hourAgo)
     const before = statSync(copied[0]).mtimeMs
     assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
     assert.equal(statSync(copied[0]).mtimeMs, before)
     assert.deepEqual(await worker.request('notes.diagram', { code: 'pie\n"a": 1', scheme: 'dark' }), { src: null, width: 0 })
-    const badges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
+    const badges = await worker.request('notes.badges', { items: [{ alt: `MIT ${mine}`, url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
     assert.ok(badges.src && /^cache\/[0-9a-f]{24}\.png$/.test(badges.src), String(badges.src))
     copied.push(join(main.CACHE_DIR, badges.src.slice('cache/'.length)))
     await worker.deactivate()
