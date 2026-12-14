@@ -1,12 +1,44 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { renderPng } from './raster'
+import { swatchScene } from './scenes'
 import * as main from './worker'
-import { cacheIo, inFlightPartials, pruneCache } from './cache'
 import { VAULTS_KEY as vaultsKey } from './vault-list'
+
+/** The plugin's own folder, which the worker must never write to. */
+const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+
+/**
+ * Every file under the plugin's folder, with its size and time, so a file added, changed or
+ * removed anywhere in it shows. `node_modules` (the development types, shared by every
+ * worktree), `.git` and the agents' worktrees under `.claude/worktrees/` are not the plugin's.
+ */
+function pluginFiles(dir = PLUGIN_ROOT, prefix = ''): string[] {
+  const skipped = new Set(['node_modules', '.git', '.claude/worktrees'])
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => !skipped.has(`${prefix}${entry.name}`))
+    .flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return pluginFiles(path, `${prefix}${entry.name}/`)
+      const { size, mtimeMs } = statSync(path)
+      return [`${prefix}${entry.name} ${size} ${mtimeMs}`]
+    })
+    .sort()
+}
+
+/** A PNG of one pixel: Orca reads an image's header before it registers it. */
+const PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+
+/** The name Orca gives the bytes it registers. */
+const nameOf = (bytes: Uint8Array): string => `orca-image:${createHash('sha256').update(bytes).digest('hex')}`
+
+/** The bytes of each image the worker registered with the host, in order. */
+const registeredIn = (host: ReturnType<typeof mockHost>): Buffer[] => host.callsOf('images.register').map((params) => Buffer.from((params as { data: ArrayBuffer }).data))
 
 function makeVault(): string {
   const root = mkdtempSync(join(tmpdir(), 'obsidian-notes-'))
@@ -124,29 +156,50 @@ test('tells the panels when a note changes on disk, and lists the new one', asyn
   }
 })
 
-test('copies a vault image into the plugin cache, once, and names it for the panel', async () => {
+test('registers a vault image with Orca each time it is asked for, and sends nothing for a missing, unshown, too large or refused one', async () => {
   const root = makeVault()
-  const copied: string[] = []
   try {
     mkdirSync(join(root, 'Adjuntos'))
-    writeFileSync(join(root, 'Adjuntos', 'pic.png'), 'png bytes')
-    const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
+    writeFileSync(join(root, 'Adjuntos', 'pic.png'), PIXEL_PNG)
+    writeFileSync(join(root, 'Adjuntos', 'anim.gif'), 'gif bytes')
+    writeFileSync(join(root, 'Adjuntos', 'huge.jpg'), Buffer.alloc(8 * 1024 * 1024 + 1))
+    writeFileSync(join(root, 'Adjuntos', 'broken.png'), 'not the bytes of a PNG')
+    const before = pluginFiles()
+    const host = mockHost({ storage: { vaults: [root] } })
+    const worker = await mountWorker(main, { host })
     const first = await worker.request('notes.image', { vault: root, target: 'pic.png' })
-    if (first.src) copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
-    assert.ok(first.src && /^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    assert.equal(readFileSync(copied[0], 'utf8'), 'png bytes')
-    // Asking again writes nothing: in a development folder any write reloads the plugin.
-    // A copy keeps its source's time, so a second write would pass for the first: date the file an hour back and see it stay.
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
-    utimesSync(copied[0], hourAgo, hourAgo)
-    const before = statSync(copied[0]).mtimeMs
+    assert.equal(first.src, nameOf(PIXEL_PNG))
+    // Asked again, registered again: Orca may have dropped it since, and the name is the same.
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'Adjuntos/pic.png' }), first)
-    assert.equal(statSync(copied[0]).mtimeMs, before)
+    assert.deepEqual(registeredIn(host), [PIXEL_PNG, PIXEL_PNG])
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'missing.png' }), { src: null })
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'anim.gif' }), { src: null })
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'huge.jpg' }), { src: null })
+    // None of those reached Orca; one that does and is refused there is named by the panel too.
+    assert.equal(host.callsOf('images.register').length, 2)
+    assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'broken.png' }), { src: null })
+    assert.equal(host.callsOf('images.register').length, 3)
+    // Nothing written to the plugin's folder: an installed copy is checked against its hash.
+    assert.deepEqual(pluginFiles(), before)
     await worker.deactivate()
   } finally {
-    for (const file of copied) rmSync(file, { force: true })
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('two vaults with an image of the same name answer each its own picture', async () => {
+  const roots = [makeVault(), makeVault()]
+  const pictures = [PIXEL_PNG, renderPng(swatchScene('#3366cc'), null)]
+  try {
+    roots.forEach((root, index) => writeFileSync(join(root, 'same.png'), pictures[index]))
+    const host = mockHost({ storage: { vaults: roots } })
+    const worker = await mountWorker(main, { host })
+    const answers = [await worker.request('notes.image', { vault: roots[0], target: 'same.png' }), await worker.request('notes.image', { vault: roots[1], target: 'same.png' })]
+    assert.deepEqual(answers, pictures.map((bytes) => ({ src: nameOf(bytes) })))
+    assert.notEqual(answers[0].src, answers[1].src)
+    await worker.deactivate()
+  } finally {
+    for (const root of roots) rmSync(root, { recursive: true, force: true })
   }
 })
 
@@ -166,47 +219,39 @@ test('finds the files a note links to, and opens none that is missing or could r
   }
 })
 
-test('draws a flowchart and a row of badges as PNG files in the plugin cache, once, and nothing for another diagram', async () => {
-  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
-  const copied: string[] = []
-  // A drawing is named by what it draws, so one every run draws shares its file with the runs beside
-  // it (one removing it while another renames onto it: EPERM on Windows, or a write that is no longer
-  // "once"): the flowchart's node and the badge's message (an address's text, never its alt) hold a
-  // token of this run's own, and another token must name another file.
-  const token = () => randomUUID().replaceAll('-', '')
-  const mine = token()
-  const flowchart = (id: string) => `flowchart TD\nA${id} --> B`
-  const badgeOf = (id: string) => ({ items: [{ alt: 'MIT', url: `https://img.shields.io/badge/license-${id.slice(0, 12)}-blue` }], centre: true })
+test('draws a flowchart, a row of badges and section lines as PNGs registered with Orca, and nothing for another diagram', async () => {
+  const before = pluginFiles()
+  const host = mockHost({ storage: { vaults: [] } })
+  const worker = await mountWorker(main, { host })
   try {
-    const code = flowchart(mine)
+    /** Whether the name is the one of a PNG the worker registered. */
+    const png = (src: string | null): boolean => registeredIn(host).some((bytes) => nameOf(bytes) === src && bytes.toString('latin1', 1, 4) === 'PNG')
+    const rules = await worker.request('notes.rules', { colors: ['#3366cc', 'red'] })
+    assert.ok(png(rules.srcs[0]), String(rules.srcs[0]).slice(0, 40))
+    assert.equal(rules.srcs[1], null)
+    assert.ok(png((await worker.request('notes.swatches', { colors: ['#3366cc'] })).srcs[0]))
+    const code = 'flowchart TD\nA --> B'
     const first = await worker.request('notes.diagram', { code, scheme: 'dark' })
-    // With no system font there is nothing to draw with: the panel shows the code.
-    if (first.src === null) return
-    copied.push(join(main.CACHE_DIR, first.src.slice('cache/'.length)))
-    assert.ok(/^cache\/[0-9a-f]{24}\.png$/.test(first.src), String(first.src))
-    assert.ok(first.width > 0)
-    assert.equal(readFileSync(copied[0]).toString('latin1', 1, 4), 'PNG')
-    // A copy keeps its source's time, so a second write would pass for the first: date the file an hour back and see it stay.
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
-    utimesSync(copied[0], hourAgo, hourAgo)
-    const before = statSync(copied[0]).mtimeMs
-    assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
-    assert.equal(statSync(copied[0]).mtimeMs, before)
     assert.deepEqual(await worker.request('notes.diagram', { code: 'pie\n"a": 1', scheme: 'dark' }), { src: null, width: 0 })
-    const badges = await worker.request('notes.badges', badgeOf(mine))
-    if (badges.src) copied.push(join(main.CACHE_DIR, badges.src.slice('cache/'.length)))
-    assert.ok(badges.src && /^cache\/[0-9a-f]{24}\.png$/.test(badges.src), String(badges.src))
+    // With no system font there is nothing to draw text with: the panel shows the code.
+    if (first.src === null) return
+    assert.ok(png(first.src))
+    assert.ok(first.width > 0)
+    // Drawn once, registered each time its name is sent: Orca may have dropped it since.
+    const registered = host.callsOf('images.register').length
+    assert.deepEqual(await worker.request('notes.diagram', { code, scheme: 'dark' }), first)
+    assert.equal(host.callsOf('images.register').length, registered + 1)
+    const badges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
+    assert.ok(png(badges.src))
     assert.notEqual(badges.src, first.src)
-    // Another run's token is another file, so no other run makes or removes this one.
-    const other = token()
-    const otherFlowchart = await worker.request('notes.diagram', { code: flowchart(other), scheme: 'dark' })
-    const otherBadges = await worker.request('notes.badges', badgeOf(other))
-    for (const drawn of [otherFlowchart, otherBadges]) if (drawn.src) copied.push(join(main.CACHE_DIR, drawn.src.slice('cache/'.length)))
-    assert.ok(otherFlowchart.src && otherFlowchart.src !== first.src, String(otherFlowchart.src))
-    assert.ok(otherBadges.src && otherBadges.src !== badges.src, String(otherBadges.src))
-    await worker.deactivate()
+    // Another drawing is another picture, under another name.
+    const otherFlowchart = await worker.request('notes.diagram', { code: 'flowchart TD\nC --> D', scheme: 'dark' })
+    const otherBadges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-Apache-blue' }], centre: true })
+    assert.ok(png(otherFlowchart.src) && otherFlowchart.src !== first.src, String(otherFlowchart.src))
+    assert.ok(png(otherBadges.src) && otherBadges.src !== badges.src, String(otherBadges.src))
   } finally {
-    for (const file of copied) rmSync(file, { force: true })
+    await worker.deactivate()
+    assert.deepEqual(pluginFiles(), before)
   }
 })
 
@@ -292,150 +337,33 @@ test("the worker's storage keys are the one vault list, and none starts with pan
   assert.ok(!vaultsKey.startsWith('panel.'))
 })
 
-/**
- * Counts the renames that finish a cache write, fails the first `failures` of them, and names
- * the files this test's own writes made (`made`: each partial and each target), so a test removes
- * only those: other runs may share the folder, and what is new in it is not all this test's.
- */
-function watchCacheWrites(failures = 0): { renames: number; made: string[]; restore: () => void } {
-  const real = cacheIo.rename
-  const watch = {
-    renames: 0,
-    made: [] as string[],
-    restore: () => void (cacheIo.rename = real)
-  }
-  let left = failures
-  cacheIo.rename = async (from, to) => {
-    watch.renames++
-    watch.made.push(String(from), String(to))
-    if (left-- > 0) throw new Error('planted failure')
-    return real(from, to)
-  }
-  return watch
-}
-
-/** The partial files of this test's own writes still in the folder. */
-const partialsLeft = (watch: { made: string[] }) => watch.made.filter((file) => file.endsWith('.part') && existsSync(file))
-const removeMade = (watch: { made: string[] }) => {
-  for (const file of watch.made) rmSync(file, { force: true })
-}
-
-test('requests that come at once for one new drawing all answer the same file, written once', async () => {
-  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [] } }) })
-  const watch = watchCacheWrites()
+test('requests that come at once for one drawing all answer the same name, and each registers it', async () => {
+  const host = mockHost({ storage: { vaults: [] } })
+  const worker = await mountWorker(main, { host })
   try {
-    const code = `flowchart TD\nA${process.pid}x${Date.now()} --> B`
-    const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.diagram', { code, scheme: 'dark' })))
-    // With no system font there is nothing to draw with: every answer is the code.
-    if (answers[0].src === null) return
+    // A section line: shapes alone, drawn with or without a system font.
+    const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.rules', { colors: ['#3366cc'] })))
+    assert.ok(answers[0].srcs[0], String(answers[0].srcs[0]))
     for (const answer of answers) assert.deepEqual(answer, answers[0])
-    assert.equal(readFileSync(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length))).toString('latin1', 1, 4), 'PNG')
-    assert.equal(watch.renames, 1)
-    assert.deepEqual(partialsLeft(watch), [])
-    assert.equal(inFlightPartials.size, 0)
+    const registered = registeredIn(host)
+    assert.equal(registered.length, 6)
+    for (const bytes of registered) assert.equal(nameOf(bytes), answers[0].srcs[0])
   } finally {
-    watch.restore()
     await worker.deactivate()
-    removeMade(watch)
   }
 })
 
-test('requests that come at once for one new vault image all answer the same file, copied once', async () => {
+test('requests that come at once for one vault image all answer the same name, and each registers it', async () => {
   const root = makeVault()
-  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
-  const watch = watchCacheWrites()
+  const host = mockHost({ storage: { vaults: [root] } })
+  const worker = await mountWorker(main, { host })
   try {
-    writeFileSync(join(root, 'once.png'), `png bytes of ${root}`)
+    writeFileSync(join(root, 'once.png'), PIXEL_PNG)
     const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.image', { vault: root, target: 'once.png' })))
-    assert.ok(answers[0].src, String(answers[0].src))
-    for (const answer of answers) assert.deepEqual(answer, answers[0])
-    assert.equal(readFileSync(join(main.CACHE_DIR, answers[0].src.slice('cache/'.length)), 'utf8'), `png bytes of ${root}`)
-    assert.equal(watch.renames, 1)
-    assert.deepEqual(partialsLeft(watch), [])
-    assert.equal(inFlightPartials.size, 0)
+    for (const answer of answers) assert.deepEqual(answer, { src: nameOf(PIXEL_PNG) })
+    assert.deepEqual(registeredIn(host), Array.from({ length: 6 }, () => PIXEL_PNG))
   } finally {
-    watch.restore()
     await worker.deactivate()
-    removeMade(watch)
     rmSync(root, { recursive: true, force: true })
-  }
-})
-
-test('a cache write that fails is answered as an error to every request waiting on it, leaves no partial file, and the next request tries again', async () => {
-  const root = makeVault()
-  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
-  const watch = watchCacheWrites(1)
-  try {
-    writeFileSync(join(root, 'retry.png'), `png bytes of ${root}`)
-    const failed = await Promise.allSettled(Array.from({ length: 4 }, () => worker.request('notes.image', { vault: root, target: 'retry.png' })))
-    for (const result of failed) assert.equal(result.status, 'rejected')
-    assert.equal(watch.renames, 1)
-    assert.deepEqual(partialsLeft(watch), [])
-    assert.equal(inFlightPartials.size, 0)
-    const again = await Promise.all(Array.from({ length: 4 }, () => worker.request('notes.image', { vault: root, target: 'retry.png' })))
-    assert.ok(again[0].src, String(again[0].src))
-    for (const answer of again) assert.deepEqual(answer, again[0])
-    assert.equal(readFileSync(join(main.CACHE_DIR, again[0].src.slice('cache/'.length)), 'utf8'), `png bytes of ${root}`)
-    assert.equal(watch.renames, 2)
-    assert.equal(inFlightPartials.size, 0)
-  } finally {
-    watch.restore()
-    await worker.deactivate()
-    removeMade(watch)
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
-test('a vault image copied now is dated now, whatever the age of the original, so a prune does not take it first', async () => {
-  const root = makeVault()
-  const worker = await mountWorker(main, { host: mockHost({ storage: { vaults: [root] } }) })
-  const watch = watchCacheWrites()
-  try {
-    writeFileSync(join(root, 'old.png'), `old png of ${root}`)
-    const longAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
-    utimesSync(join(root, 'old.png'), longAgo, longAgo)
-    const { src } = await worker.request('notes.image', { vault: root, target: 'old.png' })
-    assert.ok(src, String(src))
-    const copy = join(main.CACHE_DIR, src.slice('cache/'.length))
-    assert.ok(Date.now() - statSync(copy).mtimeMs < 60 * 1000, 'the copy keeps the original time')
-    // Asking again still writes nothing and does not touch it (it is a day before it would).
-    const dated = statSync(copy).mtimeMs
-    await worker.request('notes.image', { vault: root, target: 'old.png' })
-    assert.equal(statSync(copy).mtimeMs, dated)
-    assert.equal(watch.renames, 1)
-  } finally {
-    watch.restore()
-    await worker.deactivate()
-    removeMade(watch)
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
-test('the prune counts and drops a stale partial file, spares the one of a write under way and the file just written', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'obsidian-prune-'))
-  try {
-    const put = (name: string, daysAgo: number) => {
-      writeFileSync(join(dir, name), '0123456789')
-      const when = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000)
-      utimesSync(join(dir, name), when, when)
-    }
-    put('crashed.png.1.2.part', 9)
-    put('live.png.3.4.part', 8)
-    put('old.png', 7)
-    put('fresh.png', 6)
-    put('newest.png', 0)
-    inFlightPartials.add('live.png.3.4.part')
-    try {
-      // counted 40 (the live partial is not counted), 20 allowed: the crashed partial and `old.png` go.
-      await pruneCache('fresh.png', 20, dir)
-    } finally {
-      inFlightPartials.delete('live.png.3.4.part')
-    }
-    assert.deepEqual(readdirSync(dir).sort(), ['fresh.png', 'live.png.3.4.part', 'newest.png'])
-    // The file just written is kept even when it alone is over the limit.
-    await pruneCache('newest.png', 1, dir)
-    assert.ok(readdirSync(dir).includes('newest.png'))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
   }
 })

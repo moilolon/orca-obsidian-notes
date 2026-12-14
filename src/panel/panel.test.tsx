@@ -6,6 +6,8 @@ import { messagesFor } from './i18n'
 import { treeWork } from './rules/tree'
 
 const VAULT = 'C:\\vault'
+/** A name as Orca gives an image the worker registered. */
+const REGISTERED = `orca-image:${'ab'.repeat(32)}`
 const NOTES: Record<string, string> = {
   'Docs/TODO.md': '---\ntags:\n  - todo\n---\n# TODO\n\n- One\n    - Nested\n\n> [!warning] Careful\n> Only one client.\n\nSee [[Release]] and [[Missing]].\n',
   'Docs/Release.md': '# Release\n'
@@ -65,8 +67,8 @@ function host(vaults: string[] = [VAULT], notes: Record<string, string> = NOTES,
         commandPending = false
         return { pending }
       },
-      'notes.rules': ({ colors }) => (drawn.push('rules'), { srcs: colors.map((color) => `assets/sections/rule-${color.slice(1)}.png`) }),
-      'notes.swatches': ({ colors }) => (drawn.push('swatches'), { srcs: colors.map((color) => `assets/sections/swatch-${color.slice(1)}.png`) }),
+      'notes.rules': ({ colors }) => (drawn.push('rules'), { srcs: colors.map((color) => `orca-image:section-rule-${color.slice(1)}`) }),
+      'notes.swatches': ({ colors }) => (drawn.push('swatches'), { srcs: colors.map((color) => `orca-image:section-swatch-${color.slice(1)}`) }),
       ...more
     }
   })
@@ -245,25 +247,33 @@ test('shows where each search hit matched and says when the list is cut', async 
   await view.unmount()
 })
 
-test('draws an image of the note from the copy the worker made, and names one it could not', async () => {
+test('draws an image of the note under the name the worker sent, and names one it could not', async () => {
   const notes: Record<string, string> = { ...NOTES, 'Docs/Release.md': '# Release\n![[pic.png]]\n![[huge.png]]\n' }
+  const asked: string[] = []
   const view = await mount(panel, {
     host: mockHost({
       requests: {
         'vaults.list': () => ({ vaults: [VAULT] }),
-        'notes.tree': () => ({ truncated: false, limit: 4000, items: [] }),
         'notes.read': ({ path }) => ({ path, title: 'Release', text: notes[path] }),
-        'notes.backlinks': () => ({ results: [] }),
-        'notes.image': ({ target }) => ({ src: target === 'pic.png' ? 'cache/abc.png' : null })
+        'notes.tree': () => ({ truncated: false, limit: 4000, items: [] }),
+        'notes.backlinks': () => ({ results: [{ path: 'Docs/Release.md', name: 'Release' }] }),
+        'notes.image': ({ target }) => (asked.push(target), { src: target === 'pic.png' ? REGISTERED : null })
       }
     }),
     locale: 'en',
     persisted: { plugin: { vault: VAULT, lastNote: 'Docs/Release.md' } }
   })
   await view.settled()
-  assert.equal(view.find({ type: 'Image' })?.props.src, 'cache/abc.png')
+  assert.equal(view.find({ type: 'Image' })?.props.src, REGISTERED)
   assert.ok(view.find({ text: '(huge.png)' }), view.summary().join(' | '))
   assert.deepEqual(view.warnings, [])
+  assert.deepEqual(asked, ['pic.png', 'huge.png'])
+  // Opened again, its pictures are asked for again, so the worker registers them again: Orca
+  // may have dropped them. What was shown stays meanwhile.
+  await view.press({ type: 'ListItem', text: /^Release/ })
+  await view.settled()
+  assert.deepEqual(asked, ['pic.png', 'huge.png', 'pic.png', 'huge.png'])
+  assert.equal(view.find({ type: 'Image' })?.props.src, REGISTERED)
   await view.unmount()
 })
 
@@ -367,7 +377,7 @@ test('every way of linking one note is drawn as a found link when the note exist
   await view.unmount()
 })
 
-test('an image inside a link is handed to Markdown as the image when its copy exists, and as its alt text, still linked, when it does not', async () => {
+test('an image inside a link is handed to Markdown as the image when it is registered, and as its alt text, still linked, when it is not', async () => {
   const notes = { 'Note.md': 'A linked image: [![A linked swatch](Pictures/swatch.png)](https://example.com/linked)\n\nA badge [![b](https://img.shields.io/x.svg)](https://e.com) in text' }
   const shown = async (src: string | null): Promise<string[]> => {
     const view = await mount(panel, { host: host([VAULT], notes, undefined, DOCS, { 'notes.image': () => ({ src }) }), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Note.md' } } })
@@ -376,7 +386,7 @@ test('an image inside a link is handed to Markdown as the image when its copy ex
     await view.unmount()
     return content
   }
-  assert.deepEqual(await shown('cache/swatch.png'), ['A linked image: [![A linked swatch](cache/swatch.png)](https://example.com/linked)\n\nA badge [*(b)*](https://e.com) in text'])
+  assert.deepEqual(await shown(REGISTERED), [`A linked image: [![A linked swatch](${REGISTERED})](https://example.com/linked)\n\nA badge [*(b)*](https://e.com) in text`])
   assert.deepEqual(await shown(null), ['A linked image: [*(A linked swatch)*](https://example.com/linked)\n\nA badge [*(b)*](https://e.com) in text'])
 })
 
@@ -609,7 +619,7 @@ test('draws the line in each section’s color until the person turns it off', a
   const testHost = host([VAULT], notes)
   const view = await mount(panel, { host: testHost, locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md' } } })
   await view.settled()
-  const lines = () => view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('assets/sections/'))
+  const lines = () => view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('orca-image:section-'))
   assert.equal(lines().length, 2, view.summary().join(' | '))
   assert.ok(drawn.length > 0)
   drawn.length = 0
@@ -682,7 +692,7 @@ test('with the lines off from the start, a note is read without asking the worke
   const view = await mount(panel, { host: host([VAULT], notes), locale: 'en', persisted: { plugin: { vault: VAULT, lastNote: 'Docs/TODO.md', sectionLines: false } } })
   await view.settled()
   assert.ok(view.find({ type: 'Heading', text: 'Goal' }), view.summary().join(' | '))
-  assert.equal(view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('assets/sections/')).length, 0)
+  assert.equal(view.findAll({ type: 'Image' }).filter((image) => String(image.props.src).startsWith('orca-image:section-')).length, 0)
   assert.deepEqual(drawn, [], 'with the lines off the worker is not asked for them')
   assert.deepEqual(view.errors, [])
   await view.unmount()

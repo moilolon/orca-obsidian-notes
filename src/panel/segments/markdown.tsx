@@ -16,9 +16,10 @@ function shownInstead(image: InlineImage): string {
 }
 
 /**
- * Markdown with its vault images pointed at their copies in the plugin, the only files Orca's
- * Markdown shows; a web image, or one not ready yet, is not taken from the plugin's own files: its
- * alt text stands for it, so that the person knows a picture is there. Lined up as its HTML block says.
+ * Markdown with its vault images under the names Orca gave them (`orca-image:`), the only
+ * images of the note Orca's Markdown shows; a web image, one not ready yet or one Orca refuses
+ * shows its alt text instead, so that the person knows a picture is there. Lined up as its HTML
+ * block says.
  */
 export function MarkdownView(segment: Extract<Segment, { kind: 'markdown' }>) {
   const images = read(imageSources)

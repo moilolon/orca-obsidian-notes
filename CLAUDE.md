@@ -83,7 +83,7 @@ code.
       Orca gives a panel no way to scroll, so a new key draws the box again, at its top. The
       button raises it, and so does a view switched to or a note opened from another (a
       followed link, back or forward), so each is read from its start. It costs one line of
-      room for the note, and the pictures load again from the cache on each draw.
+      room for the note, and the pictures load again from what Orca keeps on each draw.
     - `host.ts`: the one place the state and the actions take Orca's runtime from, which keeps `orca` out of them and lets a test run them without it: `atom`
       with its persistence, `derived`, `read`, `set`, `env` (language and theme), `request` and
       `on` for the worker, `openUrl`, and the panel's end as a signal. It imports nothing:
@@ -112,7 +112,8 @@ code.
       never `orca` or a view.
     - `actions/`: what the panel does, and the only modules that call `plugin.request`:
       `navigation.ts` (the view shown and the trail), `note.ts` (opening a note, following its
-      links, and the pictures a note needs: its images and what the worker draws), `vaults.ts` (the vault list, the tree and its filter and folding), `start.ts` (the panel's start: the vault
+      links, and the pictures a note needs: its images and what the worker draws, asked again
+      each time a note is opened, since Orca may have dropped one), `vaults.ts` (the vault list, the tree and its filter and folding), `start.ts` (the panel's start: the vault
       list and its retries, the order of the start and the search command, following the disk;
       `panel.tsx` calls `startPanel` once it is mounted), `search.ts` (the search, the tags and the folding of the results),
       `agents.ts` (sending the open note to an agent: the targets and the press that sends;
@@ -150,7 +151,7 @@ code.
       the file of its kind: a new kind is a file and a line there, within the 64 files below.
       What they share (alignment, the bullet column) is in `ui.tsx`. A `fold` segment (a `<details>` block) is drawn with Orca's `Collapsible`
       (`open` and `onChange`, never `defaultOpen`); a callout with `fold` is a `Box` row (`gap` xs, `align` start) of a `Box` that grows and shrinks, holding the plain `Callout` (its own icon, tone and title, and its body only when open), and beside it a small ghost `IconButton` (`expand` closed, `collapse` open; label "Show"/"Hide", `foldShow`/`foldHide` in `i18n.ts`) at the right of the title row: Orca's `Callout` holds no control on its title row and draws a title of its own when given none, so neither a `Collapsible` in it nor a title-less `Callout` gives the plain row; and the closed ones are as the note has them until a press (`setFold`, `folds` in `state.ts`, by its key from `layoutOf`), so a redraw of the note,
-      a tick in it, or the same note read again, leaves them as they were; another note set clears them. They are kept by kind, title and a count of equal ones (`layoutOf`), so a block added above leaves the others as they were; one renamed or reordered among equal ones takes another's state. A `<details>` with no summary reads "Details" (`i18n.ts`). `markdown.tsx` points a text's vault images at their copies; an image that cannot be drawn (a web one, a missing one, one not ready) leaves its alt text, in italics and parentheses, where it was.
+      a tick in it, or the same note read again, leaves them as they were; another note set clears them. They are kept by kind, title and a count of equal ones (`layoutOf`), so a block added above leaves the others as they were; one renamed or reordered among equal ones takes another's state. A `<details>` with no summary reads "Details" (`i18n.ts`). `markdown.tsx` points a text's vault images at the names Orca gave them; an image that cannot be drawn (a web one, a missing one, one not ready, one Orca refuses) leaves its alt text, in italics and parentheses, where it was.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. Beside it,
       `fixtures/markdown/` is a second one, kept in its own folder so those scenarios never read it: an
@@ -250,15 +251,15 @@ code.
       host API 1.10 (`orca.api`; a missing or odd one counts as older), `agents.list` cannot be
       asked per workspace: no running agent is offered, and a running target is refused. Its tests
       use a stand-in host and never start an agent or type into a terminal.
-    - `cache.ts`: copies the images to `cache/` of a development folder, because Orca's
-      `Image` only shows the plugin's own files; it writes there only when it must, since every
-      write reloads the plugin and a write per view loops, and requests that come at once for one
-      file share one write (`writeOnce`, a partial name of its own, dated now). An installed copy (its folder named
-      by a 64-digit hash) writes nothing: Orca checks it against its hash, and a file added to it
-      turns the whole plugin `errored` (`declarative content changed since it was reviewed`), not
-      only its panel (seen once, `docs/plan.md` section 2). There the section lines come from
-      `assets/sections/` (drawn by `node assets/draw-sections.mjs`, from `sections-ahead.ts`; a
-      test fails when they are stale), and images, badges and diagrams show as text.
+    - `pictures.ts`: the vault's images and the drawings, registered with Orca
+      (`images.register`, host API 1.11), which keeps their bytes in memory and names each
+      `orca-image:<sha256>`; the panel gets the name. A picture is registered every time its
+      name is sent, never the name kept: Orca drops the least shown past 64 MiB. A drawing is
+      two pixels per CSS pixel, one when two would pass Orca's 4096 a side (`drawingScale`), and
+      none past it at one. Nothing is
+      written to the plugin's folder: Orca checks an installed plugin against its hash, and a
+      file added to it turns the whole plugin `errored` (`declarative content changed since it
+      was reviewed`), not only its panel (seen once, `docs/plan.md` section 2).
     - The drawings: `mermaid.ts` (flowcharts parsed and laid out in ranks; a wide left-to-right
       chart goes top to bottom to fit the sidebar; other diagrams stay as code), `badges.ts`
       (README badges from their shields.io address, nothing downloaded) and `scenes.ts` (the
@@ -294,9 +295,11 @@ code.
   The person can turn the lines off with a switch on the vaults page (`sectionLines` in `state.ts`,
   on by default, persisted under the plugin's own key, no new access): off, the headings keep their
   room and the neutral band, and the reading view does not ask the worker for the lines.
-- Orca's `Image`, and the images inside its `Markdown`, show only `.png`, `.jpg`/`.jpeg` and
-  `.webp` files of the plugin, never SVG, and `Markdown` draws every image the full width,
-  whatever its `width`: what needs a size or alignment is a segment the panel draws itself.
+- Orca's `Image`, and the images inside its `Markdown`, show static PNG, JPEG and WebP images
+  up to 8 MiB and 4096 pixels a side, as files of the plugin or under the `orca-image:` name
+  its worker registered (stablyai/orca#52947), never SVG, a `data:` address or a web address,
+  and `Markdown` draws every image the full width, whatever its `width`: what needs a size or
+  alignment is a segment the panel draws itself.
 - Orca's `Markdown` opens only `http`, `https` and `mailto` links: a link to a note or a file in
   it is text that does nothing. So `inline.ts` turns the paragraphs and lists that have such
   links into runs, which the panel draws itself (`segments/runs.tsx`): the text as `Text`, each
@@ -333,7 +336,6 @@ npm test              # orca plugin test .
 npm run check         # orca plugin check: renders each scenario of panel.check.ts
 npm run validate      # orca plugin validate: the manifest and its access list
 powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover and preview
-node assets/draw-sections.mjs                        # redraws the section lines shipped in assets/sections/
 ```
 
 All four must exit 0 before a pull request. `.github/workflows/checks.yml` runs the types, the
@@ -362,13 +364,13 @@ latest release (its Linux package). The job is `checks`, the status the `main` r
   (`plugin_invalid`). For that time, and for a live check of a branch, it runs from a clean copy
   outside the repository:
     1. `git archive <ref> | tar -x -C <dir>`, with `<dir>` a new, empty folder outside the
-       repository (no worktrees, no `.git`, no `cache/`). It needs no `npm install`: the
+       repository (no worktrees, no `.git`). It needs no `npm install`: the
        plugin has no runtime dependencies.
     2. `orca plugin dev unload` the folder loaded before, then the owner loads `<dir>`
        (`orca plugin dev load <dir>`). A folder Orca has not approved needs the owner's
        approval; never pass `--approve`.
-  For the next round, extract the new ref into the same `<dir>` (empty it first, but for its
-  `cache/`): Orca reloads it once. When the work ends and its worktrees are removed, unload the
+  For the next round, extract the new ref into the same `<dir>` (empty it first): Orca reloads
+  it once. When the work ends and its worktrees are removed, unload the
   copy and the owner loads the checkout again.
 - `node_modules` is shared by every worktree (an Orca shared path): never `npm install` from a
   worktree.

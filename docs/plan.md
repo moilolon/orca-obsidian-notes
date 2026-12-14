@@ -26,8 +26,8 @@ phases here first, and who reads and approves them before any worker is sent, is
    Its other writes are the vault list, in the plugin's own storage, what the panel
    remembers (the persisted atoms of `src/panel/state.ts`), which the panel keeps in that
    same storage under keys starting `panel.` (the components runtime's own earlier keeping of it
-   is copied once, only where the storage has no value of its own, and never erased), and, in a development folder only, the
-   pictures of its own `cache/` folder: an installed copy writes nothing there.
+   is copied once, only where the storage has no value of its own, and never erased): an installed
+   plugin's folder is checked against its hash, so nothing is ever written there.
 3. Nothing is downloaded: a README badge is drawn from its address, never fetched. A note's
    text reaches an agent in a single case: the person sends it to one of their Orca (phase 6),
    one note per send, never by itself. Opening a note in Obsidian, or a file in the system's
@@ -176,7 +176,7 @@ by keeping both. A phase that has to rewrite a shared module (the shell, `state.
 
 What `CLAUDE.md`, *Structure*, says of a module is a promise too: that `src/markdown/` is pure
 and `noteSegments` the one way a note becomes segments, what `src/panel/state.ts` and
-`src/panel/actions/` hold and import, how a view renders, and when `src/worker/cache.ts` writes.
+`src/panel/actions/` hold and import, how a view renders, and that `src/worker/pictures.ts` writes nothing.
 The table adds what it does not say.
 
 | Module | Promise |
@@ -186,7 +186,7 @@ The table adds what it does not say.
 | `src/panel/segments/` | A drawer renders as a view does, and takes its segment and, to color a heading, the index of its section: nothing else of the note. From phase 1 the drawer of tasks also takes the panel's day. |
 | `src/worker/vault-list.ts` | The only reader of the vault list, and the guard of what the panel may reach. |
 | `src/worker/vault-index.ts` | A vault's tree and files, kept while a watcher says when the disk changes; without a watcher, read on every request. |
-| `src/worker/cache.ts` | The only writer of `cache/`. |
+| `src/worker/pictures.ts` | Every picture the panel shows, registered with Orca each time its name is sent; it writes nothing. |
 
 ## 4. How a phase is proven and merged
 

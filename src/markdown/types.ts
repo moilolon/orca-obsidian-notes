@@ -29,7 +29,7 @@ export type CalloutSegment = {
 }
 
 export type Segment =
-  /** `images`: the vault images it shows, which the panel points at their copies in the plugin. */
+  /** `images`: the vault images it shows, which the panel points at the names Orca gave them. */
   | { kind: 'markdown'; text: string; images?: InlineImage[]; align?: Align }
   /**
    * `text` is the heading without its marks: what a heading with no `runs` draws, and the note's title when it is the `#` one that opens the note. A section's color comes from its place among the note's `##` headings (`sections.ts`), not from the text. `runs`: set on a
@@ -125,7 +125,7 @@ export type Task = {
   plain?: true
   /** On a `plain` item that links to a note or a file: its text as runs the panel draws, so the links can be pressed. */
   runs?: Inline[]
-  /** On a `plain` item with vault images in its text: the panel points them at their copies. */
+  /** On a `plain` item with vault images in its text: the panel points them at the names Orca gave them. */
   images?: InlineImage[]
 }
 

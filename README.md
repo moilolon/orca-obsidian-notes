@@ -79,9 +79,8 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   character, one that only looks like `status` or `completedDate`, CRLF line ends, a byte-order
   mark), and with the same guards as a tick. Nothing else of a vault is ever
   written.
-  It also keeps the list of vaults and, when it runs from a development folder, a copy of the images it shows and the pictures it draws in
-  its `cache/` folder (up to 200 MB). Installed, it writes nothing there: images, badges and
-  diagrams show as text until Orca can show pictures a plugin makes.
+  It also keeps the list of vaults. The images it shows and the pictures it draws go to Orca,
+  which keeps them in memory, never on disk, and the panel gets a name for each.
 - **A shortcut to the search.** The command *Obsidian: Search notes* (`Ctrl+Alt+O`, `Cmd+Option+O`
   on macOS; you can change it in Orca's shortcuts) shows the panel on its search. To show it,
   the worker runs a command outside its access list, Orca's own launcher with
@@ -124,7 +123,7 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | Orca `>=1.4.248` | The version the plugin needs (`engines.orca` in the manifest) |
 | Access | `trusted-worker`, `storage:own` for the list of vaults and what the panel remembers (the open note, the trail, the open folders and its switches), and, to send a note to an agent, `workspace:read` and `agent:read` (list your workspaces and agents), `agent:launch` (start an agent) and `terminal:send` (type into a terminal). Orca words the last two as starting agents and typing into terminals, local and SSH: the plugin keeps to this machine itself. Orca asks for the approval on install |
 | Vaults | Added in the panel's settings with the folder picker or by pasting the path; no environment variables |
-| Limits | Notes up to 1 MiB, 4000 entries in the tree (2000 rows drawn at once), 50 search results, 50 backlinks, images up to 10 MiB and a 200 MB image cache |
+| Limits | Notes up to 1 MiB, 4000 entries in the tree (2000 rows drawn at once), 50 search results, 50 backlinks, images up to 8 MiB and 4096 pixels a side |
 
 ---
 

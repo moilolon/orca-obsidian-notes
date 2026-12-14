@@ -5,9 +5,9 @@
  * of the person's: ticking or unticking a task (`notes.tick`, `tick.ts`), which changes that task's
  * line of the note and nothing else of it, and completing or reopening a task note that does not
  * recur (`notes.completeTask`, `task-note-write.ts`), which changes up to three lines of its front matter. A note leaves the plugin in a single case: the person sends it to an
- * agent of their Orca (`agents.send`, `agents.ts`). Its other writes are the vault list, in the plugin's own storage,
- * and the pictures of its `cache/` folder. Every disk read is asynchronous, so a long search never
- * holds up the panel's other requests.
+ * agent of their Orca (`agents.send`, `agents.ts`). Its only other write is the vault list, in the plugin's own storage:
+ * pictures are registered with Orca, in memory. Every disk read is asynchronous, so a long search
+ * never holds up the panel's other requests.
  *
  * @module
  */
@@ -17,21 +17,18 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { agentTargets, sendNote } from './agents'
 import { badgeOf, badgesScene } from './badges'
 import { localDay } from '../markdown/task-fields'
-import { cachedImage, cachedScene, predrawn } from './cache'
 import { pickFolder } from './folder-picker'
 import { openPanel } from './launcher'
 import { flowchartScene } from './mermaid'
 import { backlinks, forgetLinks, readNote, searchVault, vaultTags } from './notes'
 import { openFile, openUrl } from './open'
+import { imageData, sceneData } from './pictures'
 import { measure, ruleScene, swatchScene } from './scenes'
 import { completeTaskNote } from './task-note-write'
 import { tickNote } from './tick'
 import { isInside, isRunnable, noteTitle, obsidianUrl, resolveAttachment, resolveWikilink, toKey } from './vault'
 import { forget, forgetAll, MAX_TREE_ENTRIES, vaultIndex } from './vault-index'
 import { invalid, knownVault, noteInVault, sameFolder, storedVaults, VAULTS_KEY } from './vault-list'
-
-/** Where the pictures are written: the tests look there. */
-export { CACHE_DIR } from './cache'
 
 /** The launcher the command uses: the tests put a stand-in here so no test runs Orca's CLI. */
 export const launch = { openPanel }
@@ -144,22 +141,22 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('notes.image', async ({ vault, target }) => {
     const { root, index } = await vaultIndex(orca, vault)
     const key = resolveAttachment(index.images, target)
-    return { src: key ? await cachedImage(root, key) : null }
+    return { src: key ? await imageData(orca, root, key) : null }
   })
 
   orca.panels.handle('notes.diagram', async ({ code, scheme }) => {
     const scene = flowchartScene(code, scheme === 'light' ? 'light' : 'dark', (text, size) => measure(text, size))
-    return scene ? cachedScene(scene) : { src: null, width: 0 }
+    return scene ? sceneData(orca, scene) : { src: null, width: 0 }
   })
 
-  orca.panels.handle('notes.badges', async ({ items, centre }) => cachedScene(badgesScene(items.map((item) => badgeOf(item.alt, item.url)), measure, centre === true)))
+  orca.panels.handle('notes.badges', async ({ items, centre }) => sceneData(orca, badgesScene(items.map((item) => badgeOf(item.alt, item.url)), measure, centre === true)))
 
   orca.panels.handle('notes.rules', async ({ colors }) => ({
-    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? predrawn('rule', color) ?? (await cachedScene(ruleScene(color.toLowerCase()))).src : null)))
+    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? (await sceneData(orca, ruleScene(color.toLowerCase()))).src : null)))
   }))
 
   orca.panels.handle('notes.swatches', async ({ colors }) => ({
-    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? predrawn('swatch', color) ?? (await cachedScene(swatchScene(color.toLowerCase()))).src : null)))
+    srcs: await Promise.all(colors.map(async (color) => (/^#[0-9a-f]{6}$/i.test(color) ? (await sceneData(orca, swatchScene(color.toLowerCase()))).src : null)))
   }))
 
   orca.panels.handle('notes.resolveFiles', async ({ vault, targets }) => {
