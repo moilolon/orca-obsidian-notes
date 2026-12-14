@@ -79,8 +79,8 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
   character, one that only looks like `status` or `completedDate`, CRLF line ends, a byte-order
   mark), and with the same guards as a tick. Nothing else of a vault is ever
   written.
-  It also keeps the list of vaults. The images it shows and the pictures it draws go to the panel
-  in memory, never to disk.
+  It also keeps the list of vaults. The images it shows and the pictures it draws go to Orca,
+  which keeps them in memory, never on disk, and the panel gets a name for each.
 - **A shortcut to the search.** The command *Obsidian: Search notes* (`Ctrl+Alt+O`, `Cmd+Option+O`
   on macOS; you can change it in Orca's shortcuts) shows the panel on its search. To show it,
   the worker runs a command outside its access list, Orca's own launcher with

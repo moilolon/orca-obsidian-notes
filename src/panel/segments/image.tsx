@@ -9,7 +9,7 @@ import { imageSources, text } from '../state'
 import { imageSize } from '../rules/views'
 import { aligned } from '../ui'
 
-/** An image of the vault: a placeholder while the worker copies it, its name when it cannot. */
+/** An image of the vault: a placeholder until the worker answers its name in Orca, its alt text when there is none. */
 export function ImageView(segment: Extract<Segment, { kind: 'image' }>) {
   const src = read(imageSources)[segment.target]
   if (src === undefined) return <Skeleton shape="block" label={text('loadingImage')} />

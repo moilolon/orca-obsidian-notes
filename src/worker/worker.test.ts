@@ -1,7 +1,7 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +12,24 @@ import { VAULTS_KEY as vaultsKey } from './vault-list'
 
 /** The plugin's own folder, which the worker must never write to. */
 const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+
+/**
+ * Every file under the plugin's folder, with its size and time, so a file added, changed or
+ * removed anywhere in it shows. `node_modules` (the development types, shared by every
+ * worktree), `.git` and the agents' worktrees under `.claude/worktrees/` are not the plugin's.
+ */
+function pluginFiles(dir = PLUGIN_ROOT, prefix = ''): string[] {
+  const skipped = new Set(['node_modules', '.git', '.claude/worktrees'])
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => !skipped.has(`${prefix}${entry.name}`))
+    .flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return pluginFiles(path, `${prefix}${entry.name}/`)
+      const { size, mtimeMs } = statSync(path)
+      return [`${prefix}${entry.name} ${size} ${mtimeMs}`]
+    })
+    .sort()
+}
 
 /** A PNG of one pixel: Orca reads an image's header before it registers it. */
 const PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
@@ -146,7 +164,7 @@ test('registers a vault image with Orca each time it is asked for, and sends not
     writeFileSync(join(root, 'Adjuntos', 'anim.gif'), 'gif bytes')
     writeFileSync(join(root, 'Adjuntos', 'huge.jpg'), Buffer.alloc(8 * 1024 * 1024 + 1))
     writeFileSync(join(root, 'Adjuntos', 'broken.png'), 'not the bytes of a PNG')
-    const before = readdirSync(PLUGIN_ROOT).sort()
+    const before = pluginFiles()
     const host = mockHost({ storage: { vaults: [root] } })
     const worker = await mountWorker(main, { host })
     const first = await worker.request('notes.image', { vault: root, target: 'pic.png' })
@@ -162,7 +180,7 @@ test('registers a vault image with Orca each time it is asked for, and sends not
     assert.deepEqual(await worker.request('notes.image', { vault: root, target: 'broken.png' }), { src: null })
     assert.equal(host.callsOf('images.register').length, 3)
     // Nothing written to the plugin's folder: an installed copy is checked against its hash.
-    assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
+    assert.deepEqual(pluginFiles(), before)
     await worker.deactivate()
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -202,7 +220,7 @@ test('finds the files a note links to, and opens none that is missing or could r
 })
 
 test('draws a flowchart, a row of badges and section lines as PNGs registered with Orca, and nothing for another diagram', async () => {
-  const before = readdirSync(PLUGIN_ROOT).sort()
+  const before = pluginFiles()
   const host = mockHost({ storage: { vaults: [] } })
   const worker = await mountWorker(main, { host })
   try {
@@ -233,7 +251,7 @@ test('draws a flowchart, a row of badges and section lines as PNGs registered wi
     assert.ok(png(otherBadges.src) && otherBadges.src !== badges.src, String(otherBadges.src))
   } finally {
     await worker.deactivate()
-    assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
+    assert.deepEqual(pluginFiles(), before)
   }
 })
 

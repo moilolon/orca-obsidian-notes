@@ -151,7 +151,7 @@ code.
       the file of its kind: a new kind is a file and a line there, within the 64 files below.
       What they share (alignment, the bullet column) is in `ui.tsx`. A `fold` segment (a `<details>` block) is drawn with Orca's `Collapsible`
       (`open` and `onChange`, never `defaultOpen`); a callout with `fold` is a `Box` row (`gap` xs, `align` start) of a `Box` that grows and shrinks, holding the plain `Callout` (its own icon, tone and title, and its body only when open), and beside it a small ghost `IconButton` (`expand` closed, `collapse` open; label "Show"/"Hide", `foldShow`/`foldHide` in `i18n.ts`) at the right of the title row: Orca's `Callout` holds no control on its title row and draws a title of its own when given none, so neither a `Collapsible` in it nor a title-less `Callout` gives the plain row; and the closed ones are as the note has them until a press (`setFold`, `folds` in `state.ts`, by its key from `layoutOf`), so a redraw of the note,
-      a tick in it, or the same note read again, leaves them as they were; another note set clears them. They are kept by kind, title and a count of equal ones (`layoutOf`), so a block added above leaves the others as they were; one renamed or reordered among equal ones takes another's state. A `<details>` with no summary reads "Details" (`i18n.ts`). `markdown.tsx` points a text's vault images at the names Orca gave them; an image that cannot be drawn (a web one, a missing one, one not ready) leaves its alt text, in italics and parentheses, where it was.
+      a tick in it, or the same note read again, leaves them as they were; another note set clears them. They are kept by kind, title and a count of equal ones (`layoutOf`), so a block added above leaves the others as they were; one renamed or reordered among equal ones takes another's state. A `<details>` with no summary reads "Details" (`i18n.ts`). `markdown.tsx` points a text's vault images at the names Orca gave them; an image that cannot be drawn (a web one, a missing one, one not ready, one Orca refuses) leaves its alt text, in italics and parentheses, where it was.
     - `fixtures/vault/`: an invented vault the scenarios of `panel.check.ts` read from disk (no real
       name, path or content), reached from the check file by `import.meta.url`. Beside it,
       `fixtures/markdown/` is a second one, kept in its own folder so those scenarios never read it: an
@@ -254,7 +254,9 @@ code.
     - `pictures.ts`: the vault's images and the drawings, registered with Orca
       (`images.register`, host API 1.11), which keeps their bytes in memory and names each
       `orca-image:<sha256>`; the panel gets the name. A picture is registered every time its
-      name is sent, never the name kept: Orca drops the least shown past 64 MiB. Nothing is
+      name is sent, never the name kept: Orca drops the least shown past 64 MiB. A drawing is
+      two pixels per CSS pixel, one when two would pass Orca's 4096 a side (`drawingScale`), and
+      none past it at one. Nothing is
       written to the plugin's folder: Orca checks an installed plugin against its hash, and a
       file added to it turns the whole plugin `errored` (`declarative content changed since it
       was reviewed`), not only its panel (seen once, `docs/plan.md` section 2).
