@@ -176,7 +176,7 @@ by keeping both. A phase that has to rewrite a shared module (the shell, `state.
 
 What `CLAUDE.md`, *Structure*, says of a module is a promise too: that `src/markdown/` is pure
 and `noteSegments` the one way a note becomes segments, what `src/panel/state.ts` and
-`src/panel/actions/` hold and import, how a view renders, and when `src/worker/cache.ts` writes.
+`src/panel/actions/` hold and import, how a view renders, and that `src/worker/pictures.ts` writes nothing.
 The table adds what it does not say.
 
 | Module | Promise |
