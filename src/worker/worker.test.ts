@@ -1,11 +1,14 @@
 // Runs src/worker/worker.ts's activate(orca) over a mock host and a real temporary vault on disk.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderPng } from './raster'
+import { swatchScene } from './scenes'
 import * as main from './worker'
+import { VAULTS_KEY as vaultsKey } from './vault-list'
 
 /** The plugin's own folder, which the worker must never write to. */
 const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -166,6 +169,22 @@ test('registers a vault image with Orca each time it is asked for, and sends not
   }
 })
 
+test('two vaults with an image of the same name answer each its own picture', async () => {
+  const roots = [makeVault(), makeVault()]
+  const pictures = [PIXEL_PNG, renderPng(swatchScene('#3366cc'), null)]
+  try {
+    roots.forEach((root, index) => writeFileSync(join(root, 'same.png'), pictures[index]))
+    const host = mockHost({ storage: { vaults: roots } })
+    const worker = await mountWorker(main, { host })
+    const answers = [await worker.request('notes.image', { vault: roots[0], target: 'same.png' }), await worker.request('notes.image', { vault: roots[1], target: 'same.png' })]
+    assert.deepEqual(answers, pictures.map((bytes) => ({ src: nameOf(bytes) })))
+    assert.notEqual(answers[0].src, answers[1].src)
+    await worker.deactivate()
+  } finally {
+    for (const root of roots) rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('finds the files a note links to, and opens none that is missing or could run code', async () => {
   const root = makeVault()
   try {
@@ -206,6 +225,12 @@ test('draws a flowchart, a row of badges and section lines as PNGs registered wi
     assert.equal(host.callsOf('images.register').length, registered + 1)
     const badges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-MIT-blue' }], centre: true })
     assert.ok(png(badges.src))
+    assert.notEqual(badges.src, first.src)
+    // Another drawing is another picture, under another name.
+    const otherFlowchart = await worker.request('notes.diagram', { code: 'flowchart TD\nC --> D', scheme: 'dark' })
+    const otherBadges = await worker.request('notes.badges', { items: [{ alt: 'MIT', url: 'https://img.shields.io/badge/license-Apache-blue' }], centre: true })
+    assert.ok(png(otherFlowchart.src) && otherFlowchart.src !== first.src, String(otherFlowchart.src))
+    assert.ok(png(otherBadges.src) && otherBadges.src !== badges.src, String(otherBadges.src))
   } finally {
     await worker.deactivate()
     assert.deepEqual(readdirSync(PLUGIN_ROOT).sort(), before)
@@ -225,6 +250,102 @@ test('finds the notes with a tag in their property, and those nested under it', 
     assert.deepEqual(nested.results.map((hit) => hit.path), ['Docs/Release.md'])
     await worker.deactivate()
   } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the search command posts to the panel, runs the launcher once and keeps the flag until the panel asks', async () => {
+  const opened: string[] = []
+  main.launch.openPanel = async () => void opened.push('open')
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.command('notes.search')
+  assert.deepEqual(opened, ['open'])
+  assert.deepEqual(worker.posts.map((post) => post.event), ['notes.searchCommand'])
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: true })
+  // Asking clears it: a panel opened later does not jump to the search.
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
+  await worker.deactivate()
+})
+
+test('when the launcher fails the command still tells the panel, logs why and leaves no flag', async () => {
+  main.launch.openPanel = async () => {
+    throw new Error('launcher exited with 1')
+  }
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.command('notes.search')
+  assert.deepEqual(worker.posts.map((post) => post.event), ['notes.searchCommand'])
+  assert.ok(worker.logs.some((line) => line.includes('launcher exited with 1')), worker.logs.join(' | '))
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
+  await worker.deactivate()
+})
+
+test('one launcher runs at a time: a press while it runs joins it, and its failure leaves no flag a later run needs', async () => {
+  let runs = 0
+  let finish: (error?: Error) => void = () => {}
+  main.launch.openPanel = () => {
+    runs++
+    return new Promise<void>((done, fail) => {
+      finish = (error) => (error ? fail(error) : done())
+    })
+  }
+  const worker = await mountWorker(main, { host: mockHost() })
+  const first = worker.command('notes.search')
+  const second = worker.command('notes.search')
+  await new Promise((tick) => setTimeout(tick, 5))
+  assert.equal(runs, 1)
+  finish(new Error('launcher exited with 1'))
+  await Promise.all([first, second])
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: false })
+  // A press after it ended is a new run, and its flag stays.
+  const third = worker.command('notes.search')
+  await new Promise((tick) => setTimeout(tick, 5))
+  assert.equal(runs, 2)
+  finish()
+  await third
+  assert.deepEqual(await worker.request('notes.searchPending'), { pending: true })
+  await worker.deactivate()
+})
+
+test("the worker's storage keys are the one vault list, and none starts with panel., where the panel keeps what it remembers", () => {
+  const dir = new URL('.', import.meta.url)
+  const keys = new Set<string>()
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.ts') || file.includes('.test.')) continue
+    const source = readFileSync(new URL(file, dir), 'utf8')
+    for (const [, key] of source.matchAll(/storage\.(?:get|set|delete)\(\s*([^,)\s]+)/g)) keys.add(key)
+  }
+  assert.deepEqual([...keys], ['VAULTS_KEY'])
+  assert.equal(vaultsKey, 'vaults')
+  assert.ok(!vaultsKey.startsWith('panel.'))
+})
+
+test('requests that come at once for one drawing all answer the same name, and each registers it', async () => {
+  const host = mockHost({ storage: { vaults: [] } })
+  const worker = await mountWorker(main, { host })
+  try {
+    // A section line: shapes alone, drawn with or without a system font.
+    const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.rules', { colors: ['#3366cc'] })))
+    assert.ok(answers[0].srcs[0], String(answers[0].srcs[0]))
+    for (const answer of answers) assert.deepEqual(answer, answers[0])
+    const registered = registeredIn(host)
+    assert.equal(registered.length, 6)
+    for (const bytes of registered) assert.equal(nameOf(bytes), answers[0].srcs[0])
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('requests that come at once for one vault image all answer the same name, and each registers it', async () => {
+  const root = makeVault()
+  const host = mockHost({ storage: { vaults: [root] } })
+  const worker = await mountWorker(main, { host })
+  try {
+    writeFileSync(join(root, 'once.png'), PIXEL_PNG)
+    const answers = await Promise.all(Array.from({ length: 6 }, () => worker.request('notes.image', { vault: root, target: 'once.png' })))
+    for (const answer of answers) assert.deepEqual(answer, { src: nameOf(PIXEL_PNG) })
+    assert.deepEqual(registeredIn(host), Array.from({ length: 6 }, () => PIXEL_PNG))
+  } finally {
+    await worker.deactivate()
     rmSync(root, { recursive: true, force: true })
   }
 })

@@ -6,6 +6,7 @@
 import { List, ListItem, read } from 'orca'
 import type { Segment } from '../../markdown/types'
 import { followLink, openFile } from '../actions/note'
+import { placedLink } from '../rules/views'
 import { guarded, note, text, type ResolvedLink } from '../state'
 
 /** A link of the note as a row; a link to no note is drawn, but cannot be pressed. */
@@ -28,6 +29,6 @@ export function FileItem(link: ResolvedLink) {
 /** Files on lines of their own, as rows where the note has them: pressing one opens it. */
 export function FilesView(segment: Extract<Segment, { kind: 'files' }>) {
   const placed = read(note)?.placed || []
-  const resolved = segment.items.map((item, index) => placed.find((link) => link.target === item.target) || { ...item, key: index })
+  const resolved = segment.items.map((item, index) => placedLink(placed, item, index))
   return <List label={text('files')}>{resolved.map(FileItem)}</List>
 }

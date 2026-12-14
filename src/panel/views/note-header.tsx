@@ -3,14 +3,18 @@
  *
  * @module
  */
-import { Badge, Box, Button, Heading, IconButton, Image, KeyValue, read, Row, Separator, set, Stack, Text } from 'orca'
-import { LONG_PROPERTY_CHARS, splitTags } from '../../markdown/front-matter'
+import { Badge, Box, Button, Callout, Heading, IconButton, Image, KeyValue, List, ListItem, read, Row, Select, Separator, Spinner, Stack, Text, type OrcaNode } from 'orca'
 import { folderCrumbs, splitTitle } from '../../markdown/sections'
+import { taskNotePressable } from '../../markdown/task-note-edit'
+import type { TaskNote } from '../../markdown/task-note'
 import type { Property } from '../../markdown/types'
+import { chooseKind, chooseWorkspace, closeSend, dismissNoteNotSent, sendTo, shownKind, toggleSend } from '../actions/agents'
+import { completeTaskNote, followLink, togglePropertiesOpen } from '../actions/note'
 import { showInTree } from '../actions/navigation'
+import { headerProperties, projectLink, runningAgentDescription, runningAgentTitle, taskNoteChips } from '../rules/views'
 import { FilesView } from '../segments/files'
-import { folderName, imageSources, propertiesOpen, text, vault, type OpenNote } from '../state'
-import { TagChip } from '../ui'
+import { agentTargets, folderName, guarded, imageSources, noteNotSent, propertiesOpen, sendError, sendFor, sendKey, sendWorkspace, sending, text, today, vault, type OpenNote, type ResolvedLink } from '../state'
+import { SectionHeader, TagChip } from '../ui'
 
 /**
  * The files a property links to, a row each that opens it, under the list of properties: its
@@ -53,6 +57,190 @@ function LongText(property: Property) {
 }
 
 /**
+ * A task note's fields as chips, in the order of its properties: status, priority, due and
+ * scheduled day, recurrence, whether today is among the completed days, contexts and projects.
+ * A project that is a link is a small button that opens its note. `day` is the panel's local day.
+ */
+function TaskChips(task: TaskNote, day: string, links: readonly ResolvedLink[]) {
+  const chips: OrcaNode[] = taskNoteChips(task, day).map((chip) => (chip.tone ? <Badge tone={chip.tone}>{chip.label}</Badge> : <Badge>{chip.label}</Badge>))
+  for (const project of task.projects) {
+    const found = projectLink(project, links)
+    chips.push(
+      found ? (
+        <Button
+          variant="outline"
+          size="xs"
+          icon="link"
+          disabled={found.missing}
+          tooltip={found.missing ? text('linkMissing') : text('openProject', { name: project.target ?? '' })}
+          onPress={() => guarded(() => followLink(found.link))}
+        >
+          {project.label}
+        </Button>
+      ) : (
+        <Badge>{project.label}</Badge>
+      )
+    )
+  }
+  return chips.length ? (
+    <Row gap="xs" align="center" wrap>
+      {chips}
+    </Row>
+  ) : null
+}
+
+/**
+ * The control that completes a task note, or undoes that: only for a note whose front matter the
+ * worker can change (`taskNotePressable`, the same answer it checks). The undo says it sets the
+ * status to open, since the note no longer says what it was before.
+ */
+function TaskControl(open: OpenNote) {
+  const press = taskNotePressable(open.frontMatter, open.onlyLf)
+  if (!press) return null
+  const label = text(press === 'complete' ? 'completeTaskNote' : 'reopenTaskNote')
+  return (
+    <Row gap="xs">
+      <Button variant="outline" size="xs" icon={press === 'complete' ? 'check' : 'refresh'} tooltip={label} onPress={() => guarded(() => completeTaskNote(press === 'complete'))}>
+        {label}
+      </Button>
+    </Row>
+  )
+}
+
+/**
+ * The send to an agent, under the title while it is open: two groups under small heads, the
+ * running agents of this machine as rows and the new agent's selectors and button. A press on a
+ * row or on the button sends at once; picking a kind or a workspace sends nothing.
+ */
+function SendPanel() {
+  const targets = read(agentTargets)
+  const busy = read(sending)
+  const header = (
+    <Row gap="sm" align="center" justify="between">
+      {/* Below the note's title: plain weight, the small size. */}
+      <Text size="sm">{text('sendTitle')}</Text>
+      <IconButton icon="close" label={text('sendClose')} variant="ghost" size="xs" onPress={closeSend} />
+    </Row>
+  )
+  if (!targets) {
+    return (
+      <Stack gap="sm">
+        <Separator />
+        {Card(
+          <Stack gap="sm">
+            {header}
+            <Spinner label={text('sendLooking')} />
+          </Stack>
+        )}
+      </Stack>
+    )
+  }
+  const workspace = read(sendWorkspace)
+  const kind = shownKind(targets.kinds)
+  return (
+    // A rule under the note's title, then the menu as a card of its own with its padding, so it
+    // does not read as part of the title. Inside, a larger gap between the groups (round their
+    // rule) and between the fields and the button than the small one between a head and its content.
+    <Stack gap="sm">
+      <Separator />
+      {Card(
+    <Stack gap="md">
+      {header}
+      {read(sendError) ? <Callout tone="danger">{read(sendError)}</Callout> : null}
+      {busy ? <Spinner label={text('sendSending')} /> : null}
+      {/* Each group is a small-capital head over what belongs to it, and a rule sets the two apart. */}
+      <Stack gap="xs">
+        {SectionHeader(text('sendRunningHead'), targets.running.length)}
+        {targets.shellPath ? <Text muted size="xs">{text('sendShellPath')}</Text> : null}
+        {targets.oldHost ? <Text muted size="xs">{text('sendOldHost')}</Text> : null}
+        {!targets.shellPath && !targets.oldHost && !targets.running.length ? <Text muted size="xs">{text('sendNoRunning')}</Text> : null}
+        {targets.running.length ? (
+          // A hairline on the card's own surface, so the rows read as pressable, and secondary to Start.
+          <Box border radius="md" background="card">
+          <List label={text('sendRunningHead')}>
+            {/* The row is the button: the agent's title, then its kind and workspace, and that it works when it does. */}
+            {targets.running.map((agent) => (
+              <ListItem
+                icon="terminal"
+                title={runningAgentTitle(agent)}
+                description={runningAgentDescription(agent)}
+                disabled={busy}
+                onPress={() => guarded(() => sendTo({ kind: 'running', terminalId: agent.terminalId, workspaceId: agent.workspaceId }))}
+              />
+            ))}
+          </List>
+          </Box>
+        ) : null}
+      </Stack>
+      <Separator />
+      <Stack gap="md">
+        <Stack gap="xs">
+        {SectionHeader(text('sendNewHead'))}
+        {targets.workspaces.length ? (
+          // The kind first, the workspace beside it: in a narrow panel the second goes under. Each
+          // has a small muted label of ours, lighter than the group's head; the Select's own (larger)
+          // one is not drawn and stays for screen readers.
+          <Box direction="row" gap="xs" wrap>
+            <Box grow minWidth={120}>
+              <Text muted size="xs">{text('sendKind')}</Text>
+              <Select
+                label={text('sendKind')}
+                labelHidden
+                value={kind ?? undefined}
+                options={targets.kinds.map((name) => ({ value: name, label: name }))}
+                disabled={busy}
+                onChange={chooseKind}
+              />
+            </Box>
+            <Box grow minWidth={120}>
+              <Text muted size="xs">{text('sendWorkspace')}</Text>
+              <Select
+                label={text('sendWorkspace')}
+                labelHidden
+                value={workspace ?? undefined}
+                placeholder={text('sendWorkspace')}
+                options={targets.workspaces.map((w) => ({ value: w.id, label: w.name }))}
+                disabled={busy}
+                onChange={chooseWorkspace}
+              />
+            </Box>
+          </Box>
+        ) : (
+          <Text muted size="xs">{text('sendNoWorkspace')}</Text>
+        )}
+        </Stack>
+        <Row gap="xs">
+          {/* The menu's one primary action: filled and in the accent, so it stands out on the card. */}
+          <Button
+            variant="solid"
+            tone="accent"
+            size="xs"
+            icon="agent"
+            disabled={busy || workspace === null || kind === null}
+            onPress={() => {
+              if (workspace !== null && kind !== null) guarded(() => sendTo({ kind: 'new', agent: kind, workspaceId: workspace }))
+            }}
+          >
+            {text('sendNewAgent', { agent: kind ?? '' })}
+          </Button>
+        </Row>
+      </Stack>
+    </Stack>
+      )}
+    </Stack>
+  )
+}
+
+/** The menu's own block: a muted card with a hairline and its padding, apart from the note's title above. */
+function Card(children: OrcaNode) {
+  return (
+    <Box border radius="md" background="muted" padding="sm">
+      {children}
+    </Box>
+  )
+}
+
+/**
  * The note's head: the folders it sits in, each opening the notes tree there; the title, the
  * opening `#` heading or the file name; the tags as badges; the other properties folded away.
  * A rule sets it apart from the note.
@@ -60,13 +248,8 @@ function LongText(property: Property) {
 export function NoteHeader(open: OpenNote) {
   const { title, icon, align } = splitTitle(open.segments, open.title)
   const iconSrc = icon ? read(imageSources)[icon] : null
-  const { tags, others } = splitTags(open.properties)
-  // A value too long for a row of the list would be cut: it is drawn under the list, whole.
-  const short = others.filter((property) => !property.files && property.value.length <= LONG_PROPERTY_CHARS)
-  const long = others.filter((property) => !property.files && property.value.length > LONG_PROPERTY_CHARS)
-  const lists = long.filter((property) => property.values.length > 1)
-  // A property that links to files (attachments): rows that open them, under the list.
-  const attached = others.filter((property) => property.files)
+  // A task note's fields are chips under the title, so they leave the list; a value too long for a row would be cut: it is drawn under the list, whole.
+  const { tags, task, others, short, long, lists, attached } = headerProperties(open.properties)
   // The folders the note sits in; the vault itself is the icon before them.
   const folders = folderCrumbs(open.path)
   return (
@@ -89,19 +272,18 @@ export function NoteHeader(open: OpenNote) {
                 ])}
               </Row>
             </Box>
-            {tags.length || others.length ? (
-              <Row gap="xs" align="center" wrap>
-                {/* A tag searches for the notes that share it: a button, at the smallest size Orca has, since its Badge cannot be pressed. */}
-                {tags.map((tag) => (
-                  TagChip(tag, `#${tag}`)
-                ))}
-                {others.length ? (
-                  <Button variant="ghost" size="xs" icon={read(propertiesOpen) ? 'collapse' : 'expand'} onPress={() => set(propertiesOpen, !read(propertiesOpen))}>
-                    {text('propertiesCount', { count: others.length })}
-                  </Button>
-                ) : null}
-              </Row>
-            ) : null}
+            <Row gap="xs" align="center" wrap>
+              <IconButton icon="agent" label={text('sendToAgent')} tooltip={text('sendToAgent')} variant="ghost" size="xs" onPress={() => guarded(toggleSend)} />
+              {/* A tag searches for the notes that share it: a button, at the smallest size Orca has, since its Badge cannot be pressed. */}
+              {tags.map((tag) => (
+                TagChip(tag, `#${tag}`)
+              ))}
+              {others.length ? (
+                <Button variant="ghost" size="xs" icon={read(propertiesOpen) ? 'collapse' : 'expand'} onPress={togglePropertiesOpen}>
+                  {text('propertiesCount', { count: others.length })}
+                </Button>
+              ) : null}
+            </Row>
           </Box>
           {/* The title, after its icon when it has one, lined up as the note's HTML says. The
               spacer starts it where the folder icon above is drawn, 6 pixels inside its button. */}
@@ -114,7 +296,17 @@ export function NoteHeader(open: OpenNote) {
               </Row>
             </Box>
           </Box>
+          {task ? TaskChips(task, read(today), open.links) : null}
+          {task ? TaskControl(open) : null}
         </Stack>
+        {read(noteNotSent) === sendKey(open.path) ? (
+          // A new agent started and never got the note: said here, since the menu closed on the send.
+          <Row gap="xs" align="start">
+            <Box grow minWidth={0}><Callout tone="danger">{text('agentStartedWithoutNote')}</Callout></Box>
+            <IconButton icon="close" label={text('sendClose')} variant="ghost" size="xs" onPress={dismissNoteNotSent} />
+          </Row>
+        ) : null}
+        {read(sendFor) === sendKey(open.path) ? SendPanel() : null}
         {others.length && read(propertiesOpen) ? <Separator /> : null}
       {others.length && read(propertiesOpen) ? (
           <Stack gap="sm">

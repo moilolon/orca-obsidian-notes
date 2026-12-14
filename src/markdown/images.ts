@@ -5,10 +5,10 @@
  *
  * @module
  */
-import { fenceAfter, mapOutsideCode } from './code'
-import { HTML_IMAGE, INLINE_WRAPPER, htmlAttribute } from './html'
+import { ADDRESS_MAX, bareAddress, DATA_ADDRESS, UNESCAPED, fenceAfter, IMAGE_ALT_MAX, IMG_TAG_MAX, mapOutsideCode, TITLE_MAX } from './code'
+import { HTML_IMAGE, INLINE_WRAPPER, alignOf, htmlAttribute, throughTags } from './html'
 import { isImageName, joinNotePath, safeDecode } from './paths'
-import type { BadgeImage, InlineImage } from './types'
+import type { Align, BadgeImage, InlineImage } from './types'
 
 /** The width an image asks for, in pixels: `300`, `300px` or `300x200`; undefined otherwise. */
 function widthOf(text: string | undefined): number | undefined {
@@ -21,7 +21,7 @@ function withWidth<T extends object>(image: T, width: number | undefined): T & {
 }
 
 const IMAGE_EMBED_LINE = /^\s*!\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]\s*$/
-const IMAGE_MARKDOWN_LINE = /^\s*!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)\s*$/
+const IMAGE_MARKDOWN_LINE = new RegExp(String.raw`^\s*!\[([^\]]*)\]\((?:<([^>]+)>|(${bareAddress(1)}))(?:\s+"[^"]*")?\)\s*$`)
 
 /**
  * The image a line holds on its own: `![[pic.png]]` by its name (Obsidian looks it up in the whole
@@ -53,51 +53,61 @@ export function vaultImage(address: string, notePath: string): string | undefine
 
 /**
  * A line that is an HTML `<img>` of the vault alone, `<p>` or `<a>` around it aside: the image
- * it shows. Undefined for any other line.
+ * it shows, on the side its `align` asks for. Undefined for any other line.
  */
-export function htmlImageOnLine(line: string, notePath: string): { target: string; alt: string; width?: number } | undefined {
-  const images = line.match(HTML_IMAGE)
-  if (!images || images.length !== 1 || line.replace(HTML_IMAGE, '').replace(INLINE_WRAPPER, '').trim()) return undefined
+export function htmlImageOnLine(line: string, notePath: string): { target: string; alt: string; width?: number; align?: Align } | undefined {
+  const images: string[] = []
+  const rest = throughTags(line, (head) => head.replace(HTML_IMAGE, (tag) => (images.push(tag), '')))
+  if (images.length !== 1 || throughTags(rest, (head) => head.replace(INLINE_WRAPPER, '')).trim()) return undefined
   const src = htmlAttribute(images[0], 'src') || ''
   const target = vaultImage(src, notePath)
   if (!target) return undefined
   const alt = (htmlAttribute(images[0], 'alt') || '').trim() || target.split('/').pop() || target
-  return withWidth({ target, alt }, widthOf(htmlAttribute(images[0], 'width')))
+  const align = alignOf(images[0])
+  return withWidth({ target, alt, ...(align ? { align } : {}) }, widthOf(htmlAttribute(images[0], 'width')))
 }
 
 /** `![alt](address "title")`: the address in group 2 or 3. */
-const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\s*\)/g
+const MARKDOWN_IMAGE = new RegExp(UNESCAPED + String.raw`!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(\s*(?:<([^>]{1,${ADDRESS_MAX}})>|(${DATA_ADDRESS}|${bareAddress(1)}))(?:\s+"[^"]{0,${TITLE_MAX}}")?\s*\)`, 'g')
 
 /**
  * The text with each image's address changed by `change`, given the image as written: Markdown
  * images and HTML `<img>`, outside code. `change` answers the new address, or null to drop the
- * image. Web images are passed too; images of no kind it knows keep their address.
+ * image, which `dropped` then stands for (nothing, unless it says: the alt text, say). Web images
+ * are passed too; images of no kind it knows keep their address. `code`, when given, says which
+ * lines are code another way (an indented code block, `codeLines`), whose images are text.
  */
-export function mapImages(text: string, notePath: string, change: (image: InlineImage) => string | null): string {
+export function mapImages(
+  text: string,
+  notePath: string,
+  change: (image: InlineImage) => string | null,
+  dropped: (image: InlineImage) => string = () => '',
+  code?: readonly boolean[]
+): string {
   let fence: string | null = null
   return text
     .split('\n')
-    .map((line) => {
+    .map((line, at) => {
       const next = fenceAfter(line, fence)
-      const inCode = fence !== null || next !== null
+      const inCode = fence !== null || next !== null || Boolean(code?.[at])
       fence = next
       if (inCode) return line
       return mapOutsideCode(line, (prose) =>
-        prose
-          .replace(HTML_IMAGE, (tag) => {
+        throughTags(prose, (head) =>
+          head.replace(HTML_IMAGE, (tag) => {
             const src = htmlAttribute(tag, 'src') || ''
             const image = imageOf(src, (htmlAttribute(tag, 'alt') || '').trim(), notePath)
             if (!image) return tag
             const to = change(image)
-            if (to === null) return ''
+            if (to === null) return dropped(image)
             return tag.replace(/(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `$1"${to}"`)
           })
-          .replace(MARKDOWN_IMAGE, (whole, alt: string, angled?: string, bare?: string) => {
-            const image = imageOf(angled || bare || '', alt.trim(), notePath)
-            if (!image) return whole
-            const to = change(image)
-            return to === null ? '' : `![${alt}](${to})`
-          })
+        ).replace(MARKDOWN_IMAGE, (whole, alt: string, angled?: string, bare?: string) => {
+          const image = imageOf(angled || bare || '', alt.trim(), notePath)
+          if (!image) return whole
+          const to = change(image)
+          return to === null ? dropped(image) : `![${alt}](${to})`
+        })
       )
     })
     .join('\n')
@@ -110,7 +120,16 @@ function imageOf(src: string, alt: string, notePath: string): InlineImage | null
 }
 
 /** A badge as Markdown (`![alt](url)`, maybe inside a link) or as an HTML `<img>`. */
-const BADGE_TOKEN = /\[!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)\]\([^)]*\)|!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\b[^>]*>/gi
+// The title starts after white space, so the address and the title never match the same characters.
+const BADGE_ADDRESS = String.raw`\s*<?(${DATA_ADDRESS}|${bareAddress(1, '>')})>?(?:\s[^)]{0,${TITLE_MAX}})?`
+const BADGE_TOKEN = new RegExp(
+  [
+    String.raw`\[!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${BADGE_ADDRESS}\)\]\((?:${DATA_ADDRESS}|[^)]{0,${ADDRESS_MAX}})\)`,
+    String.raw`!\[([^\]]{0,${IMAGE_ALT_MAX}})\]\(${BADGE_ADDRESS}\)`,
+    String.raw`<img\b[^>]{0,${IMG_TAG_MAX}}>`
+  ].join('|'),
+  'gi'
+)
 
 /**
  * The web images a line holds and nothing else, links and wrappers aside: a README's badges,
@@ -125,15 +144,21 @@ export function badgesOnLine(line: string): BadgeImage[] | null {
     found.push({ alt: (tag ? htmlAttribute(whole, 'alt') || '' : linkedAlt ?? alt ?? '').trim(), url: address })
     return ''
   })
-  return found.length && !rest.replace(INLINE_WRAPPER, '').trim() ? found : null
+  return found.length && !throughTags(rest, (head) => head.replace(INLINE_WRAPPER, '')).trim() ? found : null
 }
 
-/** The images a piece of Markdown shows, each once. */
-export function inlineImages(text: string, notePath: string): InlineImage[] {
+/** The images a piece of Markdown shows, each once; `code` as `mapImages` reads it. */
+export function inlineImages(text: string, notePath: string, code?: readonly boolean[]): InlineImage[] {
   const found = new Map<string, InlineImage>()
-  mapImages(text, notePath, (image) => {
-    if (!found.has(image.src)) found.set(image.src, image)
-    return image.src
-  })
+  mapImages(
+    text,
+    notePath,
+    (image) => {
+      if (!found.has(image.src)) found.set(image.src, image)
+      return image.src
+    },
+    undefined,
+    code
+  )
   return [...found.values()]
 }

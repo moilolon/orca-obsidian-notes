@@ -3,9 +3,10 @@
  *
  * @module
  */
-import { plugin, read, set } from 'orca'
-import { foldedGroups, guarded, query, results, resultsTruncated, vault, vaultTags } from '../state'
-import { showView } from './navigation'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
+import { foldedGroups, guarded, query, recent, results, resultsTruncated, tagOrder, vault, vaultTags } from '../state'
+import { scrollToTop, showView } from './navigation'
 
 /** The search that waits for the person to stop typing. */
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -50,6 +51,32 @@ export async function loadTags(): Promise<void> {
 
 /** Shows the notes that have a tag, in the search view. */
 export async function searchTag(tag: string): Promise<void> {
+  scrollToTop()
   showView('search')
   await search(`#${tag}`)
+}
+
+/** Folds or unfolds one folder's group of results. */
+export function toggleGroup(name: string, folded: boolean): void {
+  set(foldedGroups, folded ? read(foldedGroups).filter((group) => group !== name) : [...read(foldedGroups), name])
+}
+
+/** Unfolds every group of results. */
+export function expandGroups(): void {
+  set(foldedGroups, [])
+}
+
+/** Folds the groups named. */
+export function collapseGroups(names: string[]): void {
+  set(foldedGroups, names)
+}
+
+/** How the tags are ordered; remembered. */
+export function setTagOrder(order: 'used' | 'az'): void {
+  set(tagOrder, order)
+}
+
+/** Forgets the notes read last. */
+export function clearRecent(): void {
+  set(recent, [])
 }

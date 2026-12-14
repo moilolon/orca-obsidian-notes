@@ -3,8 +3,9 @@
  *
  * @module
  */
-import { read, set } from 'orca'
-import { expanded, note, steps, stepsAt, view, type View } from '../state'
+import { read, set } from '../host'
+import { plugin } from '../plugin'
+import { expanded, note, steps, stepsAt, toTop, view, type View } from '../state'
 
 /** The trail keeps this many steps: the oldest go first. */
 const MAX_STEPS = 50
@@ -18,8 +19,14 @@ export function recordStep(step: string): void {
   set(stepsAt, next.length - 1)
 }
 
+/** Draws the box the views scroll in again, at its top: what is shown next is read from its start. */
+export function scrollToTop(): void {
+  set(toTop, read(toTop) + 1)
+}
+
 /** Shows a view, and adds it to the trail: the open note when it is the reading view. */
 export function showView(next: View): void {
+  if (read(view) !== next) scrollToTop()
   set(view, next)
   const open = read(note)
   if (next !== 'reading') recordStep(next)
@@ -36,4 +43,28 @@ export function showInTree(path: string): void {
   const ancestors = parts.map((_part, index) => parts.slice(0, index + 1).join('/'))
   set(expanded, [...new Set([...read(expanded), ...ancestors])])
   showView('notes')
+}
+
+/**
+ * The "Search notes" command arrived (the worker's post, or its flag when the panel opened for
+ * it): shows the search view and clears the worker's flag, so a panel opened later does not jump.
+ */
+export async function searchFromCommand(): Promise<void> {
+  showView('search')
+  try {
+    // The post reached this panel, so the flag is done with.
+    await plugin.request('notes.searchPending')
+  } catch {
+    // The worker is gone: nothing was left to clear.
+  }
+}
+
+/** A panel that mounts asks whether the command opened it: if so, it shows the search view. */
+export async function searchIfCommanded(): Promise<void> {
+  try {
+    const { pending } = await plugin.request('notes.searchPending')
+    if (pending) showView('search')
+  } catch {
+    // No worker answer: the panel starts as it always does.
+  }
 }

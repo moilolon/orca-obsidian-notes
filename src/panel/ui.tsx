@@ -1,9 +1,10 @@
 /**
- * The blocks more than one view draws.
+ * The blocks more than one view draws, and how a segment of a note lines up: alignment and the bullet column.
  *
  * @module
  */
-import { Box, Button, env, Text } from 'orca'
+import { Box, Button, env, Row, Text } from 'orca'
+import type { Align } from '../markdown/types'
 import { searchTag } from './actions/search'
 import { guarded, text } from './state'
 
@@ -33,3 +34,12 @@ export function SectionHeader(title: string, count?: number) {
     </Box>
   )
 }
+
+/** Lined up as its HTML block says: centred or to the right; as it was when it says nothing. */
+export function aligned(align: Align | undefined, node: ReturnType<typeof Text>) {
+  if (!align) return node
+  return <Row justify={align === 'center' ? 'center' : 'end'}>{node}</Row>
+}
+
+/** As wide as the bullet column of Orca's Markdown lists, so a task's text lines up with theirs. */
+export const TASK_BOX_WIDTH = 22

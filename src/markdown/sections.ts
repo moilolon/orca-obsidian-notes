@@ -5,7 +5,7 @@
  *
  * @module
  */
-import type { Align, Crumb, Segment } from './types'
+import type { Align, CalloutSegment, Crumb, Segment } from './types'
 
 /** The folders a note sits in, outermost first: `A/B/note.md` gives `A` and `A/B`. */
 export function folderCrumbs(notePath: string): Crumb[] {
@@ -26,15 +26,39 @@ export function splitTitle(segments: readonly Segment[], fileTitle: string): { t
 }
 
 /**
- * The section each segment belongs to, from 0: every `##` heading starts the next one, and
- * what comes before the first heading counts as section 0.
+ * What the panel needs of a note's body that its order says: `sections`, the section of each segment, a
+ * `##` heading inside a details block starting one as it does outside; and `keys`, what each fold
+ * (a `fold` segment, a callout with `fold`) is remembered by: its kind and title, with a count
+ * after it for equal ones in the order they come, so an edit that adds a block above leaves the
+ * state of the others where it was.
  */
-export function sectionIndexes(segments: readonly Segment[]): number[] {
+export type Layout = { sections: Map<Segment, number>; keys: Map<object, string> }
+
+export function layoutOf(body: readonly Segment[]): Layout {
+  const sections = new Map<Segment, number>()
+  const keys = new Map<object, string>()
+  const seen = new Map<string, number>()
   let section = -1
-  return segments.map((segment) => {
+  const key = (item: object, name: string): void => {
+    const count = seen.get(name) ?? 0
+    seen.set(name, count + 1)
+    keys.set(item, `${name}#${count}`)
+  }
+  const callout = (item: CalloutSegment): void => {
+    if (item.fold) key(item, `callout:${item.title}`)
+    for (const inner of item.nested || []) callout(inner.callout)
+  }
+  const visit = (segment: Segment): void => {
     if (segment.kind === 'heading' && segment.level === 2) section++
-    return Math.max(section, 0)
-  })
+    sections.set(segment, Math.max(section, 0))
+    if (segment.kind === 'callout') callout(segment)
+    if (segment.kind === 'fold') {
+      key(segment, `details:${segment.title}`)
+      segment.segments.forEach(visit)
+    }
+  }
+  body.forEach(visit)
+  return { sections, keys }
 }
 
 /**

@@ -5,9 +5,10 @@
  */
 import { env, Image, Markdown, read, Skeleton } from 'orca'
 import type { Segment } from '../../markdown/types'
-import { loadDiagram } from '../actions/drawings'
+import { loadDiagram } from '../actions/note'
 import { diagramSources, text } from '../state'
-import { aligned, imageSize } from './layout'
+import { imageSize } from '../rules/views'
+import { aligned } from '../ui'
 
 /**
  * A Mermaid diagram drawn in the colors of Orca's theme (a switch draws it again); as code

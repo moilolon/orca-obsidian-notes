@@ -8,4 +8,4 @@ inside of a plugin, not a library: read it to find your way around the code.
 | `protocol` | The contract between the panel and the worker |
 | `markdown/` | A note's text into what the panel draws. Pure: the panel loads it and the worker reads it too |
 | `panel/` | The sidebar panel: its shell and state, `actions/` (the only modules that ask the worker), `views/` and `segments/` |
-| `worker/` | The Node worker: the vaults, the notes, the cache, and the drawings it turns into PNG files |
+| `worker/` | The Node worker: the vaults, the notes, the pictures it registers with Orca, and the drawings it turns into PNG images |

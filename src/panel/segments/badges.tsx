@@ -5,9 +5,10 @@
  */
 import { Badge, Image, read, Row } from 'orca'
 import type { Segment } from '../../markdown/types'
-import { loadBadges } from '../actions/drawings'
+import { loadBadges } from '../actions/note'
 import { badgeSources } from '../state'
-import { aligned, imageSize } from './layout'
+import { imageSize } from '../rules/views'
+import { aligned } from '../ui'
 
 /**
  * README badges, drawn by the worker from their addresses as one picture per row (Orca shows
