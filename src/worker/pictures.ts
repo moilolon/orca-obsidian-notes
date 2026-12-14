@@ -3,8 +3,13 @@
  *
  * The vault's images are read from the disk and the drawings rendered to PNG. Orca keeps the
  * bytes (`images.register`) and gives a name, `orca-image:<sha256>`, which its `Image` and
- * `Markdown` take as an address. Nothing is written: an installed plugin's folder is checked
- * against its hash each time the panel mounts, so a file written there breaks the panel.
+ * `Markdown` take as an address. Nothing is written: Orca checks an installed plugin's folder
+ * against its hash, and a file added to it turns the whole plugin `errored`, not only its panel
+ * (`docs/plan.md`, section 2).
+ *
+ * A drawing is drawn at two pixels per CSS pixel, so it stays sharp on dense screens, but Orca
+ * takes no image over 4096 pixels a side: one that would pass it is drawn at one pixel per CSS
+ * pixel, and one that passes it even so is not drawn.
  *
  * Orca keeps the pictures in memory and drops the least shown ones past its limit, so a
  * picture is registered every time its name is sent, and no name is kept here: the same bytes
@@ -52,22 +57,33 @@ export async function imageData(orca: OrcaWorkerApi, root: string, key: string):
   return registered(orca, await readFile(real))
 }
 
+/** Orca registers no image wider or taller than this, in pixels. */
+export const MAX_IMAGE_SIDE = 4096
+
+/** The pixels per CSS pixel a scene is drawn at: 2, or 1 when 2 would pass Orca's side, or null when 1 passes it too. */
+export function drawingScale(scene: Scene): 2 | 1 | null {
+  const fits = (scale: number): boolean => Math.ceil(scene.width * scale) <= MAX_IMAGE_SIDE && Math.ceil(scene.height * scale) <= MAX_IMAGE_SIDE
+  return fits(2) ? 2 : fits(1) ? 1 : null
+}
+
 /** The PNG of each scene already drawn, by what it draws: the section lines are asked for on every note. */
 const drawn = new Map<string, Uint8Array>()
 const MAX_DRAWN = 200
 
 /**
  * A scene drawn as a PNG, by its name in Orca; `width` is its size in CSS pixels. `src` is
- * null when the scene has text and the system has no font to draw it with, or when Orca
- * refuses the drawing.
+ * null when the scene has text and the system has no font to draw it with, when it is over
+ * 4096 pixels a side even at one pixel per CSS pixel, or when Orca refuses the drawing.
  */
 export async function sceneData(orca: OrcaWorkerApi, scene: Scene): Promise<{ src: string | null; width: number }> {
   const fonts = systemFonts()
   if (!fonts && scene.shapes.some((shape) => shape.kind === 'text')) return { src: null, width: scene.width }
+  const scale = drawingScale(scene)
+  if (scale === null) return { src: null, width: scene.width }
   const key = JSON.stringify(scene)
   let png = drawn.get(key)
   if (png === undefined) {
-    png = renderPng(scene, fonts)
+    png = renderPng(scene, fonts, scale)
     if (drawn.size >= MAX_DRAWN) drawn.delete(drawn.keys().next().value as string)
     drawn.set(key, png)
   }
