@@ -8,7 +8,7 @@
 [![No build step](https://img.shields.io/badge/TypeScript-no%20build%20step-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#-how-it-works)
 [![Obsidian](https://img.shields.io/badge/Reads-Obsidian%20vaults-7C3AED?style=for-the-badge&logo=obsidian&logoColor=white)](https://obsidian.md/)
 
-<img src="assets/cover.png" alt="The plugin's name next to a side panel showing a note: its tags, sections with color bands, an image and the notes linking to it" width="820">
+<img src="assets/cover.png" alt="The plugin's name next to a side panel showing a note of a demo vault: its tags, sections with color bands, an image and links to other notes" width="820">
 
 </div>
 
@@ -36,6 +36,36 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 
 ---
 
+## 🖼️ A look
+
+Captured from the panel itself, reading the invented vault in `src/panel/fixtures/demo-vault`.
+
+**Notes in a tree.** The folders and notes of the vault, with the number in each folder.
+
+<p align="center">
+  <img src="assets/screenshots/tree-dark.png" alt="A tree of the folders and notes of a demo vault, with the number of notes in each folder and the open note highlighted" width="820">
+</p>
+
+**A note as written.** Its folder, tags and properties, a color for each section, images, callouts and buttons that open the notes it links to.
+
+<p align="center">
+  <img src="assets/screenshots/note-dark.png" alt="An open note in the panel: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes" width="820">
+</p>
+
+**Search.** By name and by content, grouped by folder, each result with the line that matched.
+
+<p align="center">
+  <img src="assets/screenshots/search-dark.png" alt="The search view with the word beds typed: seven results grouped by folder, each with the line of the note that matched" width="820">
+</p>
+
+**Callouts and tasks.** Callouts in their colors, tasks with their dates and repeats, and the links of each note.
+
+<p align="center">
+  <img src="assets/screenshots/callouts-dark.png" alt="A note with a danger callout, a repeating task with its chips and, below, the links of the note" width="820">
+</p>
+
+---
+
 ## 📦 What it includes
 
 | Part | What it holds |
@@ -43,9 +73,9 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 | `orca-plugin.json` | The manifest: the Obsidian panel, the worker, the icon and cover, and the `trusted-worker` access with its own storage |
 | `src/protocol.ts` | The contract between the panel and the worker |
 | `src/markdown/` | The Markdown reading: a note's text into the segments the panel draws (`segments.ts`) |
-| `src/panel/` | The panel (`panel.tsx`), the texts in English, Spanish, Korean and Japanese (`i18n.ts`) and the scenarios of `orca plugin check` (`panel.check.ts`) |
+| `src/panel/` | The panel (`panel.tsx`), the texts in English, Spanish, Korean and Japanese (`i18n.ts`), the scenarios of `orca plugin check` (`panel.check.ts`) and the invented vaults the tests and the captures read (`fixtures/`) |
 | `src/worker/` | The worker (`worker.ts`): vaults, search, backlinks and file watching, plus path handling, the folder picker and the drawing of Mermaid flowcharts and badges |
-| `assets/` | The icon, the cover and the social preview, and the script that draws them (`draw-images.ps1`) |
+| `assets/` | The icon, the cover, the social preview and the gallery, the captures of the panel they are drawn from, and the script that draws them (`draw-images.ps1`) |
 | `site/` | The [project's page](https://moilolon.github.io/orca-obsidian-notes/): a cover and the code reference, made with TypeDoc |
 | `.github/` | The `checks.yml` and `pages.yml` workflows, the labeler, Dependabot and `CODEOWNERS` |
 | `*.test.ts`, `*.test.tsx` | The tests, next to each module |

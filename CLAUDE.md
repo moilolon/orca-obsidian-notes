@@ -318,11 +318,29 @@ code.
   (`typedoc.json`, intro in `reference.md`) writes the reference to `out/reference/`. It has its
   own `package.json` because TypeDoc supports TypeScript up to 6 and the plugin uses 7. The
   workflow builds it.
-- `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws, from
-  shapes, `icon.png` (the plugin's and the project's icon in Orca), `cover.png` (also the
-  plugin's cover) and the GitHub social preview (`social-preview.png`, uploaded by hand in
-  Settings). The base is shared by every repo (the one in `moilolon/workbench`); only the repo's
-  own part changes here. It is saved as UTF-8 with BOM, or PowerShell 5.1 breaks the accents.
+- `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws `icon.png`
+  (the plugin's and the project's icon in Orca) from shapes, and `cover.png` (also the plugin's
+  cover), the GitHub social preview (`social-preview.png`, uploaded by hand in Settings) and the
+  gallery (`assets/screenshots/<view>-dark.png`, the manifest's `screenshots`) around captures of
+  the real panel: `Draw-Screenshot` puts `assets/screenshots/cover.png` in the cover's window and
+  `Save-Gallery` puts each `assets/screenshots/panel/<view>-dark.png` in its own image. The base is
+  shared by every repo (the one in `moilolon/workbench`); only the repo's own part changes here. It
+  is saved as UTF-8 with BOM, or PowerShell 5.1 breaks the accents.
+- **Captures:** the panel's captures are taken with `orca plugin shot local.notes --theme dark
+  --out <file>` while Orca's window is minimized (the command shows nothing and never raises the
+  window), reading the invented vault `src/panel/fixtures/demo-vault/` that the plugin is given
+  for the time of the captures (its panel's *Vaults* page or `orca plugin dev request
+  local.notes vaults.add`) and loses afterwards (`vaults.remove`); the tests' vault is
+  `fixtures/vault/`, which the captures never use. `assets/screenshots/cover.png` is the open note
+  `Garden/Raised beds`, the same capture as `panel/note-dark.png`; the others are the tree with all
+  folders open, the search for `beds`, and the note `Garden/Compost`. `--act` drives the panel
+  before the capture, but its effects reach the capture one run late and its atoms are put back
+  afterwards, so each view is an `--act` run that gets the panel there (with filler presses
+  such as `{"press":{"text":"↑"}}` so the redraws land) followed at once by a run without `--act`
+  that takes the capture; never capture the Vaults page or a vault that is not the demo one,
+  which would show paths and notes of this PC. `--theme light` repaints only the accents and
+  keeps the panel's dark ground, so the gallery is dark only. Redraw with `draw-images.ps1`
+  afterwards.
 
 ## Development
 
@@ -332,7 +350,7 @@ npm run typecheck     # orca plugin types, then tsc, emitting nothing
 npm test              # orca plugin test .
 npm run check         # orca plugin check: renders each scenario of panel.check.ts
 npm run validate      # orca plugin validate: the manifest and its access list
-powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover and preview
+powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover, preview and gallery
 node assets/draw-sections.mjs                        # redraws the section lines shipped in assets/sections/
 ```
 
