@@ -318,11 +318,41 @@ code.
   (`typedoc.json`, intro in `reference.md`) writes the reference to `out/reference/`. It has its
   own `package.json` because TypeDoc supports TypeScript up to 6 and the plugin uses 7. The
   workflow builds it.
-- `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws, from
-  shapes, `icon.png` (the plugin's and the project's icon in Orca), `cover.png` (also the
-  plugin's cover) and the GitHub social preview (`social-preview.png`, uploaded by hand in
-  Settings). The base is shared by every repo (the one in `moilolon/workbench`); only the repo's
-  own part changes here. It is saved as UTF-8 with BOM, or PowerShell 5.1 breaks the accents.
+- `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws `icon.png`
+  (the plugin's and the project's icon in Orca) from shapes, and `cover.png` (also the plugin's
+  cover), the GitHub social preview (`social-preview.png`, uploaded by hand in Settings) and the
+  gallery (`assets/screenshots/<view>-dark.png`, the manifest's `screenshots`) around captures of
+  the real panel: `Draw-Screenshot` puts `assets/screenshots/cover.png` in the cover's window and
+  `Save-Gallery` puts each `assets/screenshots/panel/<view>-dark.png` in its own image. The base is
+  shared by every repo (the one in `moilolon/workbench`); only the repo's own part changes here. It
+  is saved as UTF-8 with BOM, or PowerShell 5.1 breaks the accents.
+- **Gallery captures:** the images of `assets/screenshots/panel/` are taken with `orca plugin shot
+  local.notes --theme dark --out <file>` (no `--width`: the panel comes out 614×1282; `--height`
+  is only for editors) while Orca's window is minimized, and they read the invented vault
+  `src/panel/fixtures/demo-vault/`, never the tests' `fixtures/vault/`. Never capture the Vaults
+  page or any vault that is not the demo one: they show paths and notes of the person's PC.
+    - Give the plugin the demo vault, with `<repo>` the absolute path of the checkout:
+      `orca plugin dev request local.notes vaults.add --data '{"path":"<repo>\\src\\panel\\fixtures\\demo-vault"}'`
+      (on Windows; use forward slashes elsewhere). The open panel does not read the vault list
+      again until it is mounted anew: in it, the Vaults page (`{"press":{"label":"Vaults"}}`)
+      then `{"press":{"label":"Use demo-vault"}}` switches to the demo vault, and where the
+      panel was already remounted it starts on it when it is the only vault. Afterwards take it
+      away with `orca plugin dev request local.notes vaults.remove --data '{"path":"<the same path>"}'`
+      and check that the person's vaults and active vault are as before.
+    - What was observed with Orca 1.4.309, not a rule of Orca: an `--act` run does not show its
+      effects in its own capture, and they are undone soon after. A view was taken by an `--act`
+      run that gets the panel there, followed at once by a run without `--act` that is the
+      capture; a few seconds' wait undid it. A press needs the control it names to be drawn
+      already, so the lists put filler presses (`T` below) between steps.
+    - `T` is `{"press":{"text":"↑"}}`. The lists, one per view, each followed by
+      `orca plugin shot local.notes --theme dark --out assets/screenshots/panel/<view>-dark.png`:
+        - `tree`: `[{"press":{"text":"Notes"}},T,T,T,{"press":{"label":"Expand all folders"}},T,T]`
+        - `note` (Raised beds): `[{"press":{"text":"Notes"}},T,T,T,{"press":{"label":"Expand all folders"}},T,T,{"selectItem":{"label":"Notes tree"},"key":"Garden/Raised beds.md"},T,T,T]`
+        - `callouts`: the `note` list with the key `Garden/Compost.md`.
+        - `search`: `[{"press":{"text":"Search"}},T,T,T,{"type":{"label":"Search"},"text":"beds","submit":true,"replace":true},T,T,T]`
+    - `assets/screenshots/cover.png` is a copy of `panel/note-dark.png`. `--theme light` was
+      applied (`themeApplied` true) but left the panel's dark ground, so the gallery is dark only.
+      Then redraw with `draw-images.ps1`.
 
 ## Development
 
@@ -332,7 +362,7 @@ npm run typecheck     # orca plugin types, then tsc, emitting nothing
 npm test              # orca plugin test .
 npm run check         # orca plugin check: renders each scenario of panel.check.ts
 npm run validate      # orca plugin validate: the manifest and its access list
-powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover and preview
+powershell -NoProfile -File assets/draw-images.ps1   # redraws the icon, cover, preview and gallery
 node assets/draw-sections.mjs                        # redraws the section lines shipped in assets/sections/
 ```
 
