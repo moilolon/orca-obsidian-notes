@@ -321,38 +321,46 @@ code.
 - `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws `icon.png`
   (the plugin's and the project's icon in Orca) from shapes, and `cover.png` (also the plugin's
   cover), the GitHub social preview (`social-preview.png`, uploaded by hand in Settings) and the
-  gallery (`assets/screenshots/<view>-dark.png`, the manifest's `screenshots`) around captures of
+  gallery (`assets/screenshots/<view>-<theme>.png`, the manifest's `screenshots`: the three tabs, each in
+  light and dark) around captures of
   the real panel: `Draw-Screenshot` puts `assets/screenshots/cover.png` in the cover's window and
-  `Save-Gallery` puts each `assets/screenshots/panel/<view>-dark.png` in its own image. The base is
+  `Save-Gallery` puts each `assets/screenshots/panel/<view>-<theme>.png` in its own image (the
+  window around it is the same dark one in both themes). The base is
   shared by every repo (the one in `moilolon/workbench`); only the repo's own part changes here. It
   is saved as UTF-8 with BOM, or PowerShell 5.1 breaks the accents.
-- **Gallery captures:** the images of `assets/screenshots/panel/` are taken with `orca plugin shot
-  local.notes --theme dark --out <file>` (no `--width`: the panel comes out 614×1282; `--height`
-  is only for editors) while Orca's window is minimized, and they read the invented vault
-  `src/panel/fixtures/demo-vault/`, never the tests' `fixtures/vault/`. Never capture the Vaults
-  page or any vault that is not the demo one: they show paths and notes of the person's PC.
-    - Give the plugin the demo vault, with `<repo>` the absolute path of the checkout:
-      `orca plugin dev request local.notes vaults.add --data '{"path":"<repo>\\src\\panel\\fixtures\\demo-vault"}'`
-      (on Windows; use forward slashes elsewhere). The open panel does not read the vault list
-      again until it is mounted anew: in it, the Vaults page (`{"press":{"label":"Vaults"}}`)
-      then `{"press":{"label":"Use demo-vault"}}` switches to the demo vault, and where the
-      panel was already remounted it starts on it when it is the only vault. Afterwards take it
-      away with `orca plugin dev request local.notes vaults.remove --data '{"path":"<the same path>"}'`
-      and check that the person's vaults and active vault are as before.
+- **Gallery captures:** the images of `assets/screenshots/panel/` (`tree`, `search` and `note`,
+  each `-light` and `-dark`) are taken with `orca plugin shot local.notes --out <file>`, no
+  `--theme` (it does not change the theme for real: `themeApplied` true left the panel's old
+  ground) and no `--width` (the panel comes out 614×1282; `--height` is only for editors), with
+  Orca set to that theme by the owner and its window minimized. They read the invented vault
+  `src/panel/fixtures/demo-vault/` of the main checkout, never the tests' `fixtures/vault/`. Never
+  capture the Vaults page or any vault that is not the demo one: they show paths and notes of the
+  person's PC. A capture is a PNG written outside the repository (`--out` to a scratch folder) and
+  copied in afterwards: Orca watches the plugin's folder and its worktrees, so writing in a
+  worktree (or `npm install`) while capturing reloads the plugin.
+    - Give the plugin the demo vault, with `<checkout>` the absolute path of the main checkout:
+      `orca plugin dev request local.notes vaults.add --data '{"path":"<checkout>\\src\\panel\\fixtures\\demo-vault"}'`
+      (on Windows; use forward slashes elsewhere). The open panel keeps the vault list it read when
+      it mounted: open another panel of Orca (`orca plugin open <other plugin> --panel <id>`) and
+      then this one (`orca plugin open local.notes --panel notes`) to mount it anew, after which the
+      vault list has both vaults. Do not remove the person's vault or restart the plugin. Afterwards take the demo one away with
+      `orca plugin dev request local.notes vaults.remove --data '{"path":"<the same path>"}'`, open
+      the plugin's own panel again, and check that the person's vaults and active vault are as
+      before. With two vaults the header shows the vault selector, which the one-vault captures lack.
     - What was observed with Orca 1.4.309, not a rule of Orca: an `--act` run does not show its
-      effects in its own capture, and they are undone soon after. A view was taken by an `--act`
-      run that gets the panel there, followed at once by a run without `--act` that is the
-      capture; a few seconds' wait undid it. A press needs the control it names to be drawn
-      already, so the lists put filler presses (`T` below) between steps.
-    - `T` is `{"press":{"text":"↑"}}`. The lists, one per view, each followed by
-      `orca plugin shot local.notes --theme dark --out assets/screenshots/panel/<view>-dark.png`:
-        - `tree`: `[{"press":{"text":"Notes"}},T,T,T,{"press":{"label":"Expand all folders"}},T,T]`
-        - `note` (Raised beds): `[{"press":{"text":"Notes"}},T,T,T,{"press":{"label":"Expand all folders"}},T,T,{"selectItem":{"label":"Notes tree"},"key":"Garden/Raised beds.md"},T,T,T]`
-        - `callouts`: the `note` list with the key `Garden/Compost.md`.
-        - `search`: `[{"press":{"text":"Search"}},T,T,T,{"type":{"label":"Search"},"text":"beds","submit":true,"replace":true},T,T,T]`
-    - `assets/screenshots/cover.png` is a copy of `panel/note-dark.png`. `--theme light` was
-      applied (`themeApplied` true) but left the panel's dark ground, so the gallery is dark only.
-      Then redraw with `draw-images.ps1`.
+      effects in its own capture, and they are undone seconds after, the vault switch included. So
+      each view is one `--act` run (at most 20 actions) that switches to the demo vault and gets the
+      panel to the view, followed at once, in the same shell command, by a run without `--act` that
+      is the capture. A press needs the control it names to be drawn already, so the lists put
+      filler presses (`T` below) between steps; more filler, or a pause, and the capture finds the
+      person's vault again: look at each one, and a capture that shows anything but the demo vault
+      is deleted, not kept. Images may still be loading: repeat it.
+    - `T` is `{"press":{"text":"↑"}}`, `V` is `{"press":{"label":"Vaults"}},T,T,{"press":{"label":"Use demo-vault"}},T,T`. The lists, one per view, each `[V, …]`:
+        - `tree` (Raised beds highlighted): `{"press":{"text":"Notes"}},T,T,{"press":{"label":"Expand all folders"}},T,T,{"selectItem":{"label":"Notes tree"},"key":"Garden/Raised beds.md"},T,{"press":{"text":"Notes"}},T`
+        - `note` (Raised beds): the same up to the `selectItem`, then `T,T`.
+        - `search`: `{"press":{"text":"Search"}},T,T,{"type":{"label":"Search"},"text":"beds","submit":true,"replace":true},T,T,T`
+    - `assets/screenshots/cover.png` is a copy of `panel/note-dark.png`. After the six captures are
+      in place, redraw with `draw-images.ps1`.
 
 ## Development
 

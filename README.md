@@ -38,30 +38,33 @@ An Orca plugin that reads the notes of an Obsidian vault in the sidebar, without
 
 ## 🖼️ A look
 
-Captured from the panel itself, reading the invented vault in `src/panel/fixtures/demo-vault`.
+Captured from the panel itself, reading the invented vault in `src/panel/fixtures/demo-vault`, in Orca's light and dark themes: the one that matches yours shows here.
 
 **Notes in a tree.** The folders and notes of the vault, with the number in each folder.
 
 <p align="center">
-  <img src="assets/screenshots/tree-dark.png" alt="A tree of the folders and notes of a demo vault, with the number of notes in each folder and the open note highlighted" width="820">
-</p>
-
-**A note as written.** Its folder, tags and properties, a color for each section, images, callouts and buttons that open the notes it links to.
-
-<p align="center">
-  <img src="assets/screenshots/note-dark.png" alt="An open note in the panel: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes" width="820">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/tree-dark.png">
+  <img src="assets/screenshots/tree-light.png" alt="A tree of the folders and notes of a demo vault, with the number of notes in each folder and a note highlighted" width="820">
+</picture>
 </p>
 
 **Search the vault.** By name and by content, grouped by folder, each result with the line that matched.
 
 <p align="center">
-  <img src="assets/screenshots/search-dark.png" alt="The search view with the word beds typed: seven results grouped by folder, each with the line of the note that matched" width="820">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/search-dark.png">
+  <img src="assets/screenshots/search-light.png" alt="The search view with the word beds typed: seven results grouped by folder, each with the line of the note that matched" width="820">
+</picture>
 </p>
 
-**Callouts and tasks.** Callouts in their colors, tasks with their dates and repeats, and the links of each note.
+**A note as written.** Its folder, tags and properties, a color for each section, images, callouts and buttons that open the notes it links to.
 
 <p align="center">
-  <img src="assets/screenshots/callouts-dark.png" alt="A note with a danger callout, a repeating task with its chips and, below, the links of the note" width="820">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/note-dark.png">
+  <img src="assets/screenshots/note-light.png" alt="An open note in the panel: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes" width="820">
+</picture>
 </p>
 
 ---
