@@ -1,10 +1,12 @@
 ﻿# Dibuja la portada del README (assets/cover.png, 1600x1000), el icono (assets/icon.png, 256x256,
 # el que Orca enseña como icono del proyecto), la vista previa de GitHub
 # (assets/social-preview.png, 1280x640, que se sube a mano en Settings si el repo es público) y la
-# galería (assets/screenshots/<vista>-dark.png, 1600x1000), oscuras. La portada y la galería llevan
-# capturas del panel de verdad (assets/screenshots/cover.png y assets/screenshots/panel/<vista>-dark.png,
-# hechas con `orca plugin shot local.notes` sobre el vault de demostración
-# src/panel/fixtures/demo-vault y Orca minimizado); el icono sale de formas.
+# galería (assets/screenshots/<vista>-<tema>.png, 1600x1000): las tres pestañas del panel, cada una
+# en claro y en oscuro. La portada y la galería llevan capturas del panel de verdad
+# (assets/screenshots/cover.png y assets/screenshots/panel/<vista>-<tema>.png), hechas con
+# `orca plugin shot local.notes` sobre el vault de demostración src/panel/fixtures/demo-vault, con
+# Orca minimizado y en el tema de la captura (sin --theme, que no lo cambia de verdad); el icono
+# sale de formas. Cómo se repiten las capturas: CLAUDE.md, *Gallery captures*.
 # Desde la raíz del repo: powershell -NoProfile -File assets/draw-images.ps1
 Add-Type -AssemblyName System.Drawing
 
@@ -214,8 +216,10 @@ Save-Images $cover
 
 # La galería del manifiesto: una imagen por vista, con la captura de assets/screenshots/panel/<Name>.png.
 Save-Gallery $cover @(
+  @{ Name = 'tree-light'; Title = 'Notes in a tree'; Text = @('Folders and notes of the vault,', 'with the count of each folder,', 'filtered as you type.') },
+  @{ Name = 'search-light'; Title = 'Search the vault'; Text = @('Results grouped by folder,', 'with the line that', 'matched in each note.') },
+  @{ Name = 'note-light'; Title = 'A note as written'; Text = @('Tags, a color for each section,', 'an image, a callout', 'and links that open notes.') },
   @{ Name = 'tree-dark'; Title = 'Notes in a tree'; Text = @('Folders and notes of the vault,', 'with the count of each folder,', 'filtered as you type.') },
-  @{ Name = 'note-dark'; Title = 'A note as written'; Text = @('Tags, a color for each section,', 'an image, a callout', 'and links that open notes.') },
   @{ Name = 'search-dark'; Title = 'Search the vault'; Text = @('Results grouped by folder,', 'with the line that', 'matched in each note.') },
-  @{ Name = 'callouts-dark'; Title = 'Callouts and tasks'; Text = @('Callouts in their colors,', 'tasks that repeat, and', 'the links of each note.') }
+  @{ Name = 'note-dark'; Title = 'A note as written'; Text = @('Tags, a color for each section,', 'an image, a callout', 'and links that open notes.') }
 )

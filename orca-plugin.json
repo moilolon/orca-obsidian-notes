@@ -62,24 +62,40 @@
   ],
   "screenshots": [
     {
-      "path": "assets/screenshots/tree-dark.png",
-      "alt": "A tree of the folders and notes of a demo vault, with the number of notes in each folder and the open note highlighted",
-      "caption": "Notes in a tree"
+      "path": "assets/screenshots/tree-light.png",
+      "alt": "The folders and notes of a demo vault in a tree, with the number of notes in each folder, on a light background",
+      "caption": "Notes in a tree",
+      "theme": "light"
     },
     {
-      "path": "assets/screenshots/note-dark.png",
-      "alt": "An open note in the panel: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes",
-      "caption": "A note as written"
+      "path": "assets/screenshots/tree-dark.png",
+      "alt": "The folders and notes of a demo vault in a tree, with the number of notes in each folder, on a dark background",
+      "caption": "Notes in a tree",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/search-light.png",
+      "alt": "The search view with the word \"beds\" typed: seven results grouped by folder, each with the line that matched, on a light background",
+      "caption": "Search the vault",
+      "theme": "light"
     },
     {
       "path": "assets/screenshots/search-dark.png",
-      "alt": "The search view with the word \"beds\" typed: seven results grouped by folder, each with the line of the note that matched",
-      "caption": "Search the vault"
+      "alt": "The search view with the word \"beds\" typed: seven results grouped by folder, each with the line that matched, on a dark background",
+      "caption": "Search the vault",
+      "theme": "dark"
     },
     {
-      "path": "assets/screenshots/callouts-dark.png",
-      "alt": "A note with a danger callout, a repeating task with its chips and, below, the links of the note",
-      "caption": "Callouts and tasks"
+      "path": "assets/screenshots/note-light.png",
+      "alt": "An open note: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes, on a light background",
+      "caption": "A note as written",
+      "theme": "light"
+    },
+    {
+      "path": "assets/screenshots/note-dark.png",
+      "alt": "An open note: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes, on a dark background",
+      "caption": "A note as written",
+      "theme": "dark"
     }
   ]
 }
