@@ -52,7 +52,7 @@ Captured from the panel itself, reading the invented vault in `src/panel/fixture
   <img src="assets/screenshots/note-dark.png" alt="An open note in the panel: its folder, tags, colored section headings, an image, a callout and buttons that link to other notes" width="820">
 </p>
 
-**Search.** By name and by content, grouped by folder, each result with the line that matched.
+**Search the vault.** By name and by content, grouped by folder, each result with the line that matched.
 
 <p align="center">
   <img src="assets/screenshots/search-dark.png" alt="The search view with the word beds typed: seven results grouped by folder, each with the line of the note that matched" width="820">

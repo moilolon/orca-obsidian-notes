@@ -215,7 +215,7 @@ Save-Images $cover
 # La galería del manifiesto: una imagen por vista, con la captura de assets/screenshots/panel/<Name>.png.
 Save-Gallery $cover @(
   @{ Name = 'tree-dark'; Title = 'Notes in a tree'; Text = @('Folders and notes of the vault,', 'with the count of each folder,', 'filtered as you type.') },
-  @{ Name = 'note-dark'; Title = 'A note as written'; Text = @('Tags, a color for each section,', 'images, tasks with their dates', 'and links that open notes.') },
+  @{ Name = 'note-dark'; Title = 'A note as written'; Text = @('Tags, a color for each section,', 'an image, a callout', 'and links that open notes.') },
   @{ Name = 'search-dark'; Title = 'Search the vault'; Text = @('Results grouped by folder,', 'with the line that', 'matched in each note.') },
   @{ Name = 'callouts-dark'; Title = 'Callouts and tasks'; Text = @('Callouts in their colors,', 'tasks that repeat, and', 'the links of each note.') }
 )
