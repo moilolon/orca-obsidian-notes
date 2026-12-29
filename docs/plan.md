@@ -67,9 +67,9 @@ told again.
 - Loading a plugin that runs code needs the owner's approval (`CLAUDE.md`, *Loading the
   plugin*), and so does every later change to its access list, and every change of the version of a
   development folder (seen on the clean copy on 2026-12-10; not seen for an installed copy):
-  the branch of a `feature` or `bugfix` pull request, and `main` after its merge, ask the
-  owner again. Unit tests, `plugin check` and
-  `plugin validate` need none.
+  the branch of a pull request whose title releases a version (`feature`, `bugfix`, `hotfix`, or
+  any type with a `!`), and `main` after its merge, ask the owner again. Unit tests,
+  `plugin check` and `plugin validate` need none.
 - `orca plugin shot --scenario` draws inside Orca's window and sometimes draws something
   else than the scenario asked (`CLAUDE.md`, *Captures*). Seen on 2026-12-10, each time with
   exit 0: with the window visible, twice, Orca's own sidebar, the person's sessions in it;
