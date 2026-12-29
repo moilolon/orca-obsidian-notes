@@ -59,8 +59,8 @@ type(scope): description
 ## This repo
 
 - **Catalog:** the Orca Community Plugins catalog lists each new tag on its next run, as
-  `moilolon.notes`, and never accepts a moved tag: every merged `feature` or `bugfix` reaches
-  whoever installed the plugin from it.
+  `moilolon.notes`, and never accepts a moved tag: every merged pull request whose title
+  releases a version reaches whoever installed the plugin from it.
 - **In Orca**, the plugin runs from this folder as a development plugin (`orca plugin dev load .`,
   `local.notes`): Orca reloads it on every file change, so what the main checkout has, its branch
   and its uncommitted edits, is what runs; nothing needs reinstalling. While workers build a
