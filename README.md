@@ -80,7 +80,7 @@ Captured from the panel itself, reading the invented vault in `src/panel/fixture
 | `src/worker/` | The worker (`worker.ts`): vaults, search, backlinks and file watching, plus path handling, the folder picker and the drawing of Mermaid flowcharts and badges |
 | `assets/` | The icon, the cover, the social preview and the gallery, the captures of the panel they are drawn from, and the script that draws them (`draw-images.ps1`) |
 | `site/` | The [project's page](https://moilolon.github.io/orca-obsidian-notes/): a cover and the code reference, made with TypeDoc |
-| `.github/` | The `checks.yml` and `pages.yml` workflows, the labeler, Dependabot and `CODEOWNERS` |
+| `.github/` | The `checks.yml`, `pages.yml`, `version.yml` and `release.yml` workflows, the labeler, Dependabot and `CODEOWNERS` |
 | `*.test.ts`, `*.test.tsx` | The tests, next to each module |
 
 ---
